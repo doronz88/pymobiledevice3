@@ -958,10 +958,27 @@ async def to_cdp(target: CdpTarget, websocket: WebSocket) -> None:
         await websocket.send_json(message)
 
 
+def _origin_allowed(websocket: WebSocket) -> bool:
+    """Whether the handshake may proceed. Browsers let any web page open a websocket to loopback,
+    so only clients that send no Origin (VS Code's js-debug, Puppeteer, ...), Chrome's own DevTools
+    frontend, and the frontend this bridge serves on a loopback address are let in."""
+    origin = websocket.headers.get("origin")
+    if origin is None:
+        return True
+    if urlsplit(origin).scheme == "devtools":
+        return True
+    host = websocket.headers.get("host", "")
+    return origin in (f"http://{host}", f"https://{host}") and _is_loopback(f"http://{host}")
+
+
 @app.websocket("/devtools/browser/{connection_id}")
 async def browser_debugger(websocket: WebSocket, connection_id: str):
     """Browser-level endpoint (the one /json/version advertises): flat-session Target-domain
     debugging for Chrome-compatible clients such as VS Code's js-debug and Puppeteer."""
+    if not _origin_allowed(websocket):
+        logger.warning(f"rejecting websocket from origin {websocket.headers.get('origin')}")
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     browser = CdpBrowser(
         app.state.inspector,
@@ -977,6 +994,10 @@ async def browser_debugger(websocket: WebSocket, connection_id: str):
 
 @app.websocket("/devtools/page/{page_id}")
 async def page_debugger(websocket: WebSocket, page_id: str):
+    if not _origin_allowed(websocket):
+        logger.warning(f"rejecting websocket from origin {websocket.headers.get('origin')}")
+        await websocket.close(code=1008)
+        return
     try:
         application, page = app.state.inspector.find_page_id(page_id)
     except KeyError:

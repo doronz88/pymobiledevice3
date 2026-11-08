@@ -36,6 +36,7 @@ from pymobiledevice3.services.web_protocol.cdp_server import (
     PAUSE_NEW_TARGETS_HINT,
     _fetch,
     _frontend_base,
+    _origin_allowed,
     app,
     bridge_version,
     targets_html,
@@ -5399,3 +5400,26 @@ async def testp_cdp_server_reaches_a_child_frame_after_it_navigates(lockdown: Lo
             ), "a world that is gone is refused, not answered from the top frame"
         finally:
             await client.close()
+
+
+@pytest.mark.parametrize(
+    ("headers", "allowed"),
+    [
+        ({"host": "127.0.0.1:9222"}, True),
+        ({"host": "127.0.0.1:9222", "origin": "http://127.0.0.1:9222"}, True),
+        ({"host": "localhost:9222", "origin": "http://localhost:9222"}, True),
+        ({"host": "127.0.0.1:9222", "origin": "devtools://devtools"}, True),
+        ({"host": "127.0.0.1:9222", "origin": "http://attacker.example"}, False),
+        ({"host": "127.0.0.1:9222", "origin": "http://localhost:9222"}, False),
+        ({"host": "attacker.example:9222", "origin": "http://attacker.example:9222"}, False),
+    ],
+)
+def test_websocket_origin_is_checked(headers: dict[str, str], allowed: bool) -> None:
+    """A web page in the developer's browser must not be able to drive the device's pages."""
+
+    class _Socket:
+        pass
+
+    socket_ = _Socket()
+    socket_.headers = headers  # type: ignore[attr-defined]
+    assert _origin_allowed(cast(Any, socket_)) is allowed
