@@ -6,6 +6,7 @@ from typing import Any, Optional, cast
 import pytest
 import typer
 from apple_symbols import DeviceSupportSymbols, KernelImage, KernelSymbols, SymbolImage
+from apple_symbols.remote import RemoteQuery
 from pycrashreport.symbols import SymbolServerError
 
 from pymobiledevice3.cli.developer.dvt import core_profile_session
@@ -228,20 +229,19 @@ def symbol_server(monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, ...]]:
         asked.append((server,))
         return server
 
-    def userland_symbols(client: object, product_type: str, build_version: str) -> _ServerSymbols:
-        asked.append((client, product_type, build_version))
-        return _ServerSymbols()
+    def fetch(query: RemoteQuery) -> tuple[_ServerSymbols, Optional[_ServerKernelSymbols]]:
+        # everything the frames of the stackshot ask, which the server is asked for in one request
+        asked.append((
+            query.client,
+            query.device,
+            query.build,
+            sorted(query.userland.cache_addresses),
+            {image_uuid: sorted(offsets) for image_uuid, offsets in query.kernel.offsets.items()},
+        ))
+        return _ServerSymbols(), _ServerKernelSymbols() if KERNEL_UUID.lower() in query.kernel.offsets else None
 
     monkeypatch.setattr(core_profile_session.symbol_server_client, "connect", connect)
-
-    def kernel_symbols_of_build(
-        client: object, product_type: str, build_version: str, image_uuids: list[str]
-    ) -> Optional[_ServerKernelSymbols]:
-        asked.append((client, product_type, build_version, image_uuids))
-        return _ServerKernelSymbols() if KERNEL_UUID in image_uuids else None
-
-    monkeypatch.setattr(core_profile_session.symbol_server_client, "userland_symbols", userland_symbols)
-    monkeypatch.setattr(core_profile_session.symbol_server_client, "kernel_symbols_of_build", kernel_symbols_of_build)
+    monkeypatch.setattr(core_profile_session.symbol_server_client, "fetch", fetch)
     return asked
 
 
@@ -250,7 +250,7 @@ def test_stackshot_symbolicates_with_a_symbol_server(
 ) -> None:
     core_profile_session.stackshot(service_provider=SERVICE_PROVIDER, symbol_server=SERVER)
 
-    assert symbol_server == [(SERVER,), (SERVER, "iPhone15,2", "20A362"), (SERVER, "iPhone15,2", "20A362", [])]
+    assert symbol_server == [(SERVER,), (SERVER, "iPhone15,2", "20A362", [0x180000010, 0x180000020], {})]
     assert capsys.readouterr().out.splitlines() == [
         "launchd [1]  1 threads",
         "  Thread 7",
@@ -322,7 +322,7 @@ def test_stackshot_symbolicates_kernel_frames_with_a_symbol_server(
 
     core_profile_session.stackshot(service_provider=SERVICE_PROVIDER, symbol_server=SERVER, process="kernel_task")
 
-    assert symbol_server[-1] == (SERVER, "iPhone15,2", "20A362", [KERNEL_UUID])
+    assert symbol_server[-1][4] == {KERNEL_UUID: [0x20]}
     assert capsys.readouterr().out.splitlines() == [
         "kernel_task [0]  1 threads",
         "  Thread 3",
