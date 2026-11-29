@@ -70,7 +70,9 @@ AllProcessesOption = Annotated[
 ]
 RunningOption = Annotated[
     bool,
-    typer.Option("--running", "-r", help="Print the threads of a panic or a stackshot report which were on a CPU."),
+    typer.Option(
+        "--running", "-r", help="Print the threads of a panic, a stackshot or a spindump report which were on a CPU."
+    ),
 ]
 SymbolServerOption = Annotated[
     Optional[str],

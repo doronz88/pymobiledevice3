@@ -211,7 +211,9 @@ def test_crash_parse_lists_the_threads_of_a_stackshot(
 
 @pytest.mark.asyncio
 async def test_crash_shell_parse_lists_the_threads_of_a_stackshot(capsys: pytest.CaptureFixture[str]) -> None:
-    shell = CrashReportsShell(cast(CrashReportsManager, _ShellManager({"stacks.ips": _STACKSHOT})))
+    shell = CrashReportsShell(cast(CrashReportsManager, _ShellManager({"/Retired/stacks.ips": _STACKSHOT})))
+
+    shell.cwd = "/Retired"  # a relative name resolves against the working directory
 
     assert await shell.run_line("parse stacks.ips -r -p food") == 0
     out = capsys.readouterr().out
@@ -271,8 +273,9 @@ def test_crash_parse_lists_the_call_trees_of_a_spindump_and_the_threads_of_a_cra
     assert "Event: disk writes" in out
     assert "Process: food (pid 77, samples: 5 (100%))" in out
     assert "<Kernel mode>" in out
-    with pytest.raises(typer.BadParameter, match="--running applies to panic and stackshot reports only"):
-        crash_module.crash_parse(_FAKE_SERVICE_PROVIDER, "/food.diskwrites_resource.ips", running=True)
+    # a spindump holds the threads which were on a CPU too
+    crash_module.crash_parse(_FAKE_SERVICE_PROVIDER, "/food.diskwrites_resource.ips", running=True)
+    assert "Event: disk writes" in capsys.readouterr().out
 
     monkeypatch.setattr(crash_module, "CrashReportsManager", _fake_manager([crash]))
     crash_module.crash_parse(_FAKE_SERVICE_PROVIDER, "/food.ips", all_processes=True)
@@ -299,7 +302,7 @@ def test_crash_parse_rejects_processes_a_report_does_not_hold(monkeypatch: pytes
 async def test_crash_shell_parse_takes_the_same_options(
     kernel_symbols: KernelSymbols, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    shell = CrashReportsShell(cast(CrashReportsManager, _ShellManager({"panic-full.ips": _PANIC_WITH_PROCESSES})))
+    shell = CrashReportsShell(cast(CrashReportsManager, _ShellManager({"/panic-full.ips": _PANIC_WITH_PROCESSES})))
 
     assert await shell.run_line("parse panic-full.ips") == 0
     out = capsys.readouterr().out

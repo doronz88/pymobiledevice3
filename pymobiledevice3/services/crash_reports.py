@@ -78,7 +78,7 @@ def print_crash_report(
     :param kernel_symbols: Names the kernel frames of a panic or a stackshot report.
     :param processes: Name or pid of the processes of the report to print the call stacks of.
     :param all_processes: Print the call stacks of every process of the report, or of every thread of a crash.
-    :param running: Print the threads of a panic or a stackshot report which were on a CPU.
+    :param running: Print the threads of a panic, a stackshot or a spindump report which were on a CPU.
     :param symbol_server: URL of a symbolicator server to name frames with, before the symbols of this
         host. Defaults to the one of `PYCRASHREPORT_SERVER`.
     :raises ValueError: for processes asked of a report which holds none, or not the ones asked for.
@@ -522,12 +522,17 @@ class CrashReportsShell(AfcShell):
         :param kernel_signatures: Local directory of `ipsw` kernel signatures, to name the kernel functions of a panic or a stackshot
         :param process: Name or pid of a process of a panic, a stackshot or a spindump to print the stacks of (repeatable)
         :param all: Print the stacks of every process of a panic, a stackshot or a spindump, or of every thread of a crash
-        :param running: Print the threads of a panic or a stackshot which were on a CPU
+        :param running: Print the threads of a panic, a stackshot or a spindump which were on a CPU
         :param symbol_server: URL of a symbolicator server to name frames with, instead of the one of PYCRASHREPORT_SERVER
         """
         kernel_symbols = self._load_kernel_symbols(kernelcache, kernel_signatures)
         print_crash_report(
-            await self._manager.parse(filename), kernel_symbols, process or [], all, running, symbol_server
+            await self._manager.parse(self.relative_path(filename)),
+            kernel_symbols,
+            process or [],
+            all,
+            running,
+            symbol_server,
         )
 
     @shell_command
@@ -556,12 +561,12 @@ class CrashReportsShell(AfcShell):
         :param kernel_signatures: Local directory of `ipsw` kernel signatures, to name the kernel functions of a panic or a stackshot
         :param process: Name or pid of a process of a panic, a stackshot or a spindump to print the stacks of (repeatable)
         :param all: Print the stacks of every process of a panic, a stackshot or a spindump, or of every thread of a crash
-        :param running: Print the threads of a panic or a stackshot which were on a CPU
+        :param running: Print the threads of a panic, a stackshot or a spindump which were on a CPU
         :param symbol_server: URL of a symbolicator server to name frames with, instead of the one of PYCRASHREPORT_SERVER
         """
         kernel_symbols = self._load_kernel_symbols(kernelcache, kernel_signatures)
         latest_reports = await self._manager.parse_latest(
-            path=path,
+            path=self.relative_path(path),
             match=match or [],
             match_insensitive=match_insensitive or [],
             count=count,
@@ -583,4 +588,4 @@ class CrashReportsShell(AfcShell):
 
         :param path: Directory to clear
         """
-        await self._manager.clear(path)
+        await self._manager.clear(self.relative_path(path))

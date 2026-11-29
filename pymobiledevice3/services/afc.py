@@ -1774,7 +1774,7 @@ class AfcShell(InteractiveShell):
 
         await self.afc.pull(
             remote_path,
-            local_path,
+            os.path.expanduser(local_path),
             callback=log,
             src_dir=self.cwd,
             ignore_errors=ignore_errors,
@@ -1793,7 +1793,7 @@ class AfcShell(InteractiveShell):
         def log(src: str, dst: str):
             print(f"{src} --> {dst}")
 
-        await self.afc.push(local_path, self.relative_path(remote_path), callback=log)
+        await self.afc.push(os.path.expanduser(local_path), self.relative_path(remote_path), callback=log)
 
     @shell_command
     async def _do_head(self, filename: RemotePath, *, lines: Annotated[int, Arg("-n")] = 10):
