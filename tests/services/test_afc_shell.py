@@ -163,7 +163,9 @@ async def test_sha1sum_touch_truncate(shell: AfcShell, afc: AfcService, capfd: p
     assert await afc.get_file_contents(f"{TEST_DIR}/blob.bin") == BINARY[:3]
 
 
-async def test_push_and_pull_round_trip(shell: AfcShell, tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
+async def test_push_and_pull_round_trip(
+    shell: AfcShell, tmp_path: Path, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "local source.bin"
     source.write_bytes(BINARY)
     pulled = tmp_path / "pulled"
@@ -171,6 +173,14 @@ async def test_push_and_pull_round_trip(shell: AfcShell, tmp_path: Path, capfd: 
     assert await shell.run_line(f"push '{source}' 'sub dir/pushed.bin'") == 0
     assert await shell.run_line(f"pull 'sub dir/pushed.bin' '{pulled}'") == 0
     assert (pulled / "pushed.bin").read_bytes() == BINARY
+
+    # a local path may start with the home directory
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (pulled / "pushed.bin").unlink()
+    assert await shell.run_line("pull 'sub dir/pushed.bin' ~/pulled") == 0
+    assert (pulled / "pushed.bin").read_bytes() == BINARY
+    assert await shell.run_line("push ~/pulled/pushed.bin again.bin") == 0
+    assert await shell.afc.get_file_contents(f"{TEST_DIR}/again.bin") == BINARY
 
 
 async def test_help_describes_the_commands(shell: AfcShell, capfd: pytest.CaptureFixture[str]) -> None:
