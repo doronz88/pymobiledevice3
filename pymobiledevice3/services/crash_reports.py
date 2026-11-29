@@ -527,7 +527,12 @@ class CrashReportsShell(AfcShell):
         """
         kernel_symbols = self._load_kernel_symbols(kernelcache, kernel_signatures)
         print_crash_report(
-            await self._manager.parse(filename), kernel_symbols, process or [], all, running, symbol_server
+            await self._manager.parse(self.relative_path(filename)),
+            kernel_symbols,
+            process or [],
+            all,
+            running,
+            symbol_server,
         )
 
     @shell_command
@@ -561,7 +566,7 @@ class CrashReportsShell(AfcShell):
         """
         kernel_symbols = self._load_kernel_symbols(kernelcache, kernel_signatures)
         latest_reports = await self._manager.parse_latest(
-            path=path,
+            path=self.relative_path(path),
             match=match or [],
             match_insensitive=match_insensitive or [],
             count=count,
@@ -583,4 +588,4 @@ class CrashReportsShell(AfcShell):
 
         :param path: Directory to clear
         """
-        await self._manager.clear(path)
+        await self._manager.clear(self.relative_path(path))
