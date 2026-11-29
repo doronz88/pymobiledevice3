@@ -22,6 +22,7 @@ from apple_symbols import (
     UserlandSymbolSource,
     find_device_support_symbols,
 )
+from apple_symbols.remote import RemoteQuery
 from pycrashreport import server as symbol_server_client
 from pycrashreport.crash_report import SERVER_ENVVAR
 from pycrashreport.symbols import KernelSymbolChain, SymbolServerError, UserlandSymbolChain
@@ -458,14 +459,14 @@ def _load_server_stackshot_symbols(
     if symbol_server is None or product_type is None or build_version is None:
         return None, None
     try:
-        client = symbol_server_client.connect(symbol_server)
-        return (
-            symbol_server_client.userland_symbols(client, product_type, build_version),
-            # A stackshot does not tell which kernelcache the device runs, only its kernel images
-            symbol_server_client.kernel_symbols_of_build(
-                client, product_type, build_version, kernel_image_uuids(stackshot)
-            ),
-        )
+        # A stackshot does not tell which kernelcache the device runs: the server takes the one of the build
+        # which holds the kernel images of its frames
+        query = RemoteQuery(symbol_server_client.connect(symbol_server), product_type, build_version)
+        # Resolved once with symbols which only note what they are asked, so the server is asked for all of
+        # it in one request. Otherwise it is asked for every image of the build, and for every function of
+        # each image a frame is in.
+        resolve_stackshot(stackshot, query.userland, query.kernel)
+        return symbol_server_client.fetch(query)
     except SymbolServerError as e:
         logger.error(str(e))
         raise typer.Exit(1) from e
