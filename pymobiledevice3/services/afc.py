@@ -414,7 +414,7 @@ class AfcService(LockdownService):
                     if length != 8:
                         self.logger.error("Status length != 8")
                     status = parse_afc_status(data)
-                elif header.operation != AfcOpcode.DATA:
+                elif header.operation not in (AfcOpcode.DATA, AfcOpcode.FILE_OPEN_RES, AfcOpcode.FILE_TELL_RES):
                     self.logger.debug("Unexpected AFC opcode %s", header.operation)
 
                 fut = self._afc_pending.pop(header.packet_num, None)
