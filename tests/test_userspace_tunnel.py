@@ -37,6 +37,7 @@ pytest.importorskip("pmd_pytcp")
 
 from pmd_pytcp.stack import sysctl
 
+from pymobiledevice3.lockdown import RECONNECT_RETRY_INTERVAL_SECONDS
 from pymobiledevice3.remote import userspace_tunnel
 from pymobiledevice3.remote.userspace_tunnel import UserspaceDialPlane, UserspaceTun
 from pymobiledevice3.service_connection import close_stream_writer
@@ -744,6 +745,71 @@ async def test_explicit_remotepairing_with_no_answer_is_a_reconnectable_miss(rem
     with pytest.raises(DeviceNotFoundError, match="did not answer") as exc_info:
         await userspace_tunnel._create_remotepairing_tunnel_provider("PAIRING-ID")
     assert exc_info.value.udid == "PAIRING-ID"
+
+
+@pytest.fixture
+def remotepairing_dial(monkeypatch):
+    """Fake connecting to a RemotePairing device at an address; record each address dialled."""
+
+    class State:
+        def __init__(self) -> None:
+            self.dialled: list[tuple[str, str, int]] = []
+            self.refusals = 0  # connections refused before the device answers
+
+    state = State()
+
+    async def connect(remote_identifier, hostname, port, autopair=True, connect_timeout=None):
+        state.dialled.append((remote_identifier, hostname, port))
+        if state.refusals:
+            state.refusals -= 1
+            raise ConnectionRefusedError
+        return _FakeRemotePairing(remote_identifier)
+
+    monkeypatch.setattr(
+        userspace_tunnel.tunnel_service, "create_core_device_tunnel_service_using_remotepairing", connect
+    )
+    return state
+
+
+async def test_explicit_remotepairing_at_an_address_connects_there_without_browsing(
+    remotepairing_lookup, remotepairing_dial
+):
+    # The altIRK only matches bonjour answers, so a record without it is fine at a known address.
+    remotepairing_lookup.records = ["PAIRING-ID"]
+    remotepairing_lookup.stale = {"PAIRING-ID"}
+
+    provider = await userspace_tunnel._create_remotepairing_tunnel_provider(None, ("192.0.2.1", 49152))
+
+    assert remotepairing_dial.dialled == [("PAIRING-ID", "192.0.2.1", 49152)]
+    assert remotepairing_lookup.asked == []
+    assert provider.service.remote_identifier == "PAIRING-ID"
+
+
+async def test_explicit_remotepairing_at_an_address_that_refuses_is_a_reconnectable_miss(
+    remotepairing_lookup, remotepairing_dial
+):
+    remotepairing_lookup.records = ["PAIRING-ID"]
+    remotepairing_dial.refusals = 1
+
+    with pytest.raises(DeviceNotFoundError, match=r"at 192\.0\.2\.1:49152") as exc_info:
+        await userspace_tunnel._create_remotepairing_tunnel_provider("PAIRING-ID", ("192.0.2.1", 49152))
+    assert exc_info.value.udid == "PAIRING-ID"
+
+
+async def test_remotepairing_wait_at_an_address_paces_its_tries(remotepairing_lookup, remotepairing_dial, monkeypatch):
+    # A refused connection fails quickly, so without a pause the wait would spin.
+    remotepairing_lookup.records = ["PAIRING-ID"]
+    remotepairing_dial.refusals = 2
+    pauses: list[float] = []
+
+    async def sleep(delay):
+        pauses.append(delay)
+
+    monkeypatch.setattr(userspace_tunnel.asyncio, "sleep", sleep)
+
+    assert await userspace_tunnel.wait_for_remotepairing_device(None, ("192.0.2.1", 49152)) == "PAIRING-ID"
+    assert len(remotepairing_dial.dialled) == 3
+    assert pauses == [RECONNECT_RETRY_INTERVAL_SECONDS] * 2
 
 
 async def test_explicit_remotepairing_establishes_through_the_named_device_without_usbmux(

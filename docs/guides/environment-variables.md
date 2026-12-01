@@ -41,6 +41,7 @@ Set a variable for the current shell session like this:
 | `PYMOBILEDEVICE3_NATIVE` | `1` | Same as `--native`: piggyback Apple's `remoted` tunnel via `remotepairingd`. macOS only, no root, opt-in (see [Native remoted tunnel](network-stacks.md#native-remoted-tunnel-macos-only)). |
 | `PYMOBILEDEVICE3_USERSPACE` | `1` | Same as `--userspace`: force the in-process pure-Python userspace tunnel. |
 | `PYMOBILEDEVICE3_REMOTEPAIRING` | `1` | Same as `--remotepairing`: build the userspace tunnel over RemotePairing, found over bonjour, for a device paired with `remote pair`, e.g. an Apple TV. `PYMOBILEDEVICE3_UDID` then holds the identifier the RemotePairing record is stored under (`remote_<id>.plist`). |
+| `PYMOBILEDEVICE3_REMOTEPAIRING_HOST` | `HOST[:PORT]` | Same as `--remotepairing-host`: like `PYMOBILEDEVICE3_REMOTEPAIRING`, but connect to the device at this address instead of browsing bonjour for it. PORT defaults to 49152. |
 | `PYMOBILEDEVICE3_TUNNEL` | `UDID`, `UDID:PORT` or `UDID@HOST[:PORT]` | Same as `--tunnel`: take the tunnel from a running `tunneld`; the `@HOST` form bridges through a remote tunneld's `WS /connect`. An empty UDID picks the only tunnel, or prompts. |
 
 `--rsd`, `--tunnel`, `--userspace` and `--native` are mutually exclusive, so set at most one of

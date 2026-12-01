@@ -302,6 +302,14 @@ Requirements:
   pymobiledevice3 developer dvt screenshot --remotepairing --udid <RECORD-ID> screen.png
   ```
 
+  Where bonjour does not reach the device, e.g. over a VPN, `--remotepairing-host HOST[:PORT]`
+  (or `PYMOBILEDEVICE3_REMOTEPAIRING_HOST`) connects to it at that address instead. PORT defaults
+  to 49152.
+
+  ```shell
+  pymobiledevice3 developer dvt screenshot --remotepairing-host 192.0.2.1 screen.png
+  ```
+
 What works over the userspace tunnel: the host-initiated developer services (`dvt`, `fetch-symbols`,
 `core-device …`), and the device-initiated AV/HID paths — `display serve-web`, `display serve-vnc`,
 `display start-video-stream` / `start-audio-stream`, and the HID gesture commands.
