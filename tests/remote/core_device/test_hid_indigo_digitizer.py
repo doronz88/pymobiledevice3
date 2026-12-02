@@ -1,7 +1,10 @@
+import asyncio
 from typing import cast
 
 import pytest
+from typer.testing import CliRunner
 
+from pymobiledevice3 import __main__
 from pymobiledevice3.remote.core_device import hid_service
 from pymobiledevice3.remote.core_device.hid_service import (
     DIGITIZER_EDGE_BOTTOM,
@@ -123,3 +126,38 @@ async def test_close_without_a_connection_does_not_wait(monkeypatch):
 
     monkeypatch.setattr(hid_service.asyncio, "sleep", sleep)
     await hid_service.IndigoHIDService(RemoteServiceDiscoveryService(("127.0.0.1", 0))).close()
+
+
+@pytest.mark.asyncio
+async def test_close_cancelled_during_the_wait_still_closes(monkeypatch):
+    closed = []
+
+    class Connection:
+        async def close(self):
+            closed.append(True)
+
+    async def sleep(delay):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(hid_service.asyncio, "sleep", sleep)
+    service = hid_service.IndigoHIDService(RemoteServiceDiscoveryService(("127.0.0.1", 0)))
+    service._service = cast(RemoteXPCConnection, Connection())
+    with pytest.raises(asyncio.CancelledError):
+        await service.close()
+    assert closed == [True]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["tap", "200", "400"],
+        ["drag", "0.5", "0.5", "0.5", "1.5"],
+        ["drag", "0.5", "0.5", "0.5", "0.6", "--steps", "0"],
+        ["drag", "0.5", "0.5", "0.5", "0.6", "--second", "0.5", "0.5", "0.5", "2"],
+    ],
+)
+def test_hid_touch_commands_reject_out_of_range_values_as_usage_errors(argv):
+    # Pixel coordinates are an easy mistake: universal-hid-service takes 0..65535
+    result = CliRunner().invoke(__main__.app, ["developer", "core-device", "hid", *argv])
+    assert result.exit_code == 2
+    assert "Invalid value" in result.output
