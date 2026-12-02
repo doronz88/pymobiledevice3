@@ -53,6 +53,7 @@ from pmd_pytcp.stack.link import LinkApi
 import pymobiledevice3.remote.tunnel_service as tunnel_service
 from pymobiledevice3.common import get_home_folder
 from pymobiledevice3.exceptions import (
+    ConnectionTerminatedError,
     DeviceNotFoundError,
     InvalidServiceError,
     PyMobileDevice3Exception,
@@ -831,7 +832,7 @@ async def _connect_remotepairing_record(
             return await tunnel_service.create_core_device_tunnel_service_using_remotepairing(
                 record, address[0], address[1], connect_timeout=REMOTEPAIRING_CONNECT_TIMEOUT
             )
-        except (OSError, asyncio.TimeoutError):
+        except (ConnectionTerminatedError, asyncio.IncompleteReadError, asyncio.TimeoutError, OSError):
             return None
     services = await tunnel_service.get_remote_pairing_tunnel_services(
         bonjour_timeout=REMOTEPAIRING_BONJOUR_TIMEOUT, udid=record, first_address_only=True

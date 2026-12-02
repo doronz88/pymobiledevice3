@@ -25,6 +25,7 @@ import pytest
 
 from pymobiledevice3.exceptions import (
     ConnectionFailedToUsbmuxdError,
+    ConnectionTerminatedError,
     DeviceNotFoundError,
     InvalidServiceError,
     NoDeviceConnectedError,
@@ -754,7 +755,8 @@ def remotepairing_dial(monkeypatch):
     class State:
         def __init__(self) -> None:
             self.dialled: list[tuple[str, str, int]] = []
-            self.refusals = 0  # connections refused before the device answers
+            self.refusals = 0  # connections that fail before the device answers
+            self.error: BaseException = ConnectionRefusedError()
 
     state = State()
 
@@ -762,7 +764,7 @@ def remotepairing_dial(monkeypatch):
         state.dialled.append((remote_identifier, hostname, port))
         if state.refusals:
             state.refusals -= 1
-            raise ConnectionRefusedError
+            raise state.error
         return _FakeRemotePairing(remote_identifier)
 
     monkeypatch.setattr(
@@ -785,11 +787,21 @@ async def test_explicit_remotepairing_at_an_address_connects_there_without_brows
     assert provider.service.remote_identifier == "PAIRING-ID"
 
 
-async def test_explicit_remotepairing_at_an_address_that_refuses_is_a_reconnectable_miss(
-    remotepairing_lookup, remotepairing_dial
+@pytest.mark.parametrize(
+    "error",
+    [
+        ConnectionRefusedError(),
+        asyncio.TimeoutError(),
+        ConnectionTerminatedError(),
+        asyncio.IncompleteReadError(b"", 2),
+    ],
+)
+async def test_explicit_remotepairing_at_an_address_that_does_not_answer_is_a_reconnectable_miss(
+    remotepairing_lookup, remotepairing_dial, error
 ):
     remotepairing_lookup.records = ["PAIRING-ID"]
     remotepairing_dial.refusals = 1
+    remotepairing_dial.error = error
 
     with pytest.raises(DeviceNotFoundError, match=r"at 192\.0\.2\.1:49152") as exc_info:
         await userspace_tunnel._create_remotepairing_tunnel_provider("PAIRING-ID", ("192.0.2.1", 49152))
