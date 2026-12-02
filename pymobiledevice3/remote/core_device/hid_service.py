@@ -451,6 +451,14 @@ class IndigoHIDService(RemoteService):
     def __init__(self, rsd: RemoteServiceDiscoveryService):
         super().__init__(rsd, self.SERVICE_NAME)
 
+    async def close(self) -> None:
+        # dtuhidd dispatches messages async; if we close immediately the FIN can arrive
+        # before the last enqueued body gets delivered to the handler and the message is
+        # dropped during channel cancel.
+        if self._service is not None:
+            await asyncio.sleep(0.1)
+        await super().close()
+
     async def send_button(self, usage_page: int, usage_code: int, state: int) -> None:
         """Send an ``IndigoButtonEvent`` — a single hardware-button state change.
 

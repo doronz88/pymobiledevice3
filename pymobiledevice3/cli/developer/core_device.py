@@ -709,10 +709,6 @@ async def _send_button_press(
         await service.send_button(usage_page, usage_code, HID_BUTTON_STATE_UP)
     else:
         await service.send_button(usage_page, usage_code, state.to_hid_state())
-    # dtuhidd dispatches messages async; if we close immediately the FIN can arrive
-    # before the last enqueued body gets delivered to the handler and the message is
-    # dropped during channel cancel.
-    await asyncio.sleep(0.1)
 
 
 @hid_cli.command("button")
@@ -781,7 +777,6 @@ async def core_device_hid_tap(
     """Tap at (X, Y). Unlike universal-hid-service, needs no media stream."""
     async with IndigoHIDService(service_provider) as service:
         await service.tap(x, y, hold, target)
-        await asyncio.sleep(0.1)
 
 
 @hid_cli.command("drag")
@@ -806,7 +801,6 @@ async def core_device_hid_drag(
     """Drag from (X1, Y1) to (X2, Y2). Unlike universal-hid-service, needs no media stream."""
     async with IndigoHIDService(service_provider) as service:
         await service.drag(x1, y1, x2, y2, steps, duration, _DIGITIZER_EDGES[edge], second, target)
-        await asyncio.sleep(0.1)
 
 
 # ---------------------------------------------------------------------------

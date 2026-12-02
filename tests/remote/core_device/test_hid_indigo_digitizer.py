@@ -1,3 +1,5 @@
+from typing import cast
+
 import pytest
 
 from pymobiledevice3.remote.core_device import hid_service
@@ -10,6 +12,7 @@ from pymobiledevice3.remote.core_device.hid_service import (
     build_digitizer_event,
 )
 from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService
+from pymobiledevice3.remote.remotexpc import RemoteXPCConnection
 from pymobiledevice3.remote.xpc_message import XpcUInt64Type
 
 
@@ -93,3 +96,30 @@ async def test_drag_off_the_screen_sends_nothing(monkeypatch):
     with pytest.raises(ValueError):
         await service.drag(0.5, 0.5, 0.5, 1.2, steps=4, duration=0)
     assert sent == []
+
+
+@pytest.mark.asyncio
+async def test_close_waits_for_dtuhidd_before_closing(monkeypatch):
+    events = []
+
+    class Connection:
+        async def close(self):
+            events.append("close")
+
+    async def sleep(delay):
+        events.append(delay)
+
+    monkeypatch.setattr(hid_service.asyncio, "sleep", sleep)
+    service = hid_service.IndigoHIDService(RemoteServiceDiscoveryService(("127.0.0.1", 0)))
+    service._service = cast(RemoteXPCConnection, Connection())
+    await service.close()
+    assert events == [0.1, "close"]
+
+
+@pytest.mark.asyncio
+async def test_close_without_a_connection_does_not_wait(monkeypatch):
+    async def sleep(delay):
+        raise AssertionError("waited")
+
+    monkeypatch.setattr(hid_service.asyncio, "sleep", sleep)
+    await hid_service.IndigoHIDService(RemoteServiceDiscoveryService(("127.0.0.1", 0))).close()
