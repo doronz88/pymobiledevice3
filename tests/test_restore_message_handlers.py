@@ -1,8 +1,9 @@
 import tempfile
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from pymobiledevice3.exceptions import RestoreFailedError
 from pymobiledevice3.restore.restore import Restore
 from pymobiledevice3.restore.restore_options import SUPPORTED_MESSAGE_TYPES, RestoreOptions
 
@@ -66,3 +67,24 @@ def test_restore_options_advertise_supported_async_data_types(macos: bool) -> No
     else:
         options = RestoreOptions()
     assert options.to_dict()["SupportedAsyncDataTypes"]["URLAsset"] is True
+
+
+@pytest.mark.asyncio
+async def test_failed_status_is_acknowledged_and_raises_the_device_description():
+    restore = _restore()
+    restore._restored = Mock(send=AsyncMock())
+    description = {"EncodedObjectType": "CFStringRef", "Content": "update not allowed 27.2.1 < 27.3\n"}
+    user_info = {"EncodedObjectType": "CFDictionaryRef", "Content": {"NSDescription": description}}
+    error = {"EncodedObjectType": "CFErrorRef", "Content": {"Code": 68, "UserInfo": user_info}}
+    with pytest.raises(RestoreFailedError, match=r"status 68: update not allowed 27\.2\.1 < 27\.3$") as e:
+        await restore.handle_status_msg({"Status": 68, "Error": error})
+    assert e.value.status == 68
+    restore._restored.send.assert_awaited_once_with({"MsgType": "ReceivedFinalStatusMsg"})
+
+
+@pytest.mark.asyncio
+async def test_failed_status_without_a_description_falls_back_to_the_known_error():
+    restore = _restore()
+    restore._restored = Mock(send=AsyncMock())
+    with pytest.raises(RestoreFailedError, match="status 6: disk failure"):
+        await restore.handle_status_msg({"Status": 6})
