@@ -18,13 +18,15 @@ Read this file when the request touches transport selection, iOS 17+ developer s
   (`PYMOBILEDEVICE3_REMOTEPAIRING=1` is equivalent). `--udid` names the identifier its
   RemotePairing record is stored under (`remote_<id>.plist`), required when there are several
   records. Never implicit.
+- `--remotepairing-host HOST[:PORT]` is `--remotepairing` at a known address instead of bonjour,
+  e.g. over a VPN (`PYMOBILEDEVICE3_REMOTEPAIRING_HOST` is equivalent). PORT defaults to 49152.
 - `--native` (**macOS only, opt-in**) forces the no-root native tunnel that piggybacks
   Apple's `remoted` (`PYMOBILEDEVICE3_NATIVE=1` is equivalent): no `sudo`, no entitlement, no Xcode,
   faster host->device and lower latency than the userspace stack. It shares a single device-side RSD
   connection with `remoted`, so the two evict each other: expect intermittent resets, and it can
   leave Xcode/`devicectl` without the device. Don't use it while the user is working in Xcode.
-- `--rsd`, `--tunnel`, `--userspace`, and `--native` are mutually exclusive. `--remotepairing` may
-  be combined only with `--userspace`.
+- `--rsd`, `--tunnel`, `--userspace`, and `--native` are mutually exclusive. `--remotepairing` and
+  `--remotepairing-host` may be combined only with `--userspace`.
 - `--mobdev2` / `--mobdev2-host HOSTNAME` run classic lockdown services over the network (TCP
   62078) instead of USB: `--mobdev2` finds the device over bonjour, `--mobdev2-host` connects to a
   known address. The device must already be paired with this host (over USB, or with

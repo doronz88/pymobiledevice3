@@ -69,6 +69,8 @@ Guidance for AI coding agents and automation contributors working in this reposi
   Wi-Fi or Ethernet (`PYMOBILEDEVICE3_REMOTEPAIRING=1`). `--udid` names the identifier the
   RemotePairing record is stored under (`remote_<id>.plist`), required when there are
   several records. Opt-in only: a usbmux miss never browses the network.
+- `--remotepairing-host HOST[:PORT]` is `--remotepairing` at a known address instead of
+  bonjour, e.g. over a VPN (`PYMOBILEDEVICE3_REMOTEPAIRING_HOST`). PORT defaults to 49152.
 - `--native` (**macOS only**, opt-in) reaches the tunnel by piggybacking Apple's
   own `remoted` tunnel via the `remotepairingd` service — **no `sudo`/root, no
   entitlement, no Xcode**. It rides the kernel-routable tunnel (faster
@@ -85,7 +87,7 @@ Guidance for AI coding agents and automation contributors working in this reposi
   the retry the CLI performs when a command turns out to need a tunnel). Built-in
   default: `userspace`. `=tunneld` opts out of the no-root default entirely.
 - `--rsd`, `--tunnel`, `--userspace` and `--native` are mutually exclusive.
-  `--remotepairing` may be combined only with `--userspace`.
+  `--remotepairing` and `--remotepairing-host` may be combined only with `--userspace`.
 
 ## Testing Expectations
 

@@ -61,6 +61,7 @@ USERSPACE_ENV_VAR = "PYMOBILEDEVICE3_USERSPACE"
 NATIVE_ENV_VAR = "PYMOBILEDEVICE3_NATIVE"
 # Build the no-root userspace tunnel over RemotePairing (found over bonjour) instead of USB.
 REMOTEPAIRING_ENV_VAR = "PYMOBILEDEVICE3_REMOTEPAIRING"
+REMOTEPAIRING_HOST_ENV_VAR = "PYMOBILEDEVICE3_REMOTEPAIRING_HOST"
 # Overrides which transport the automatic fallback prefers — both the required-RSD default and the
 # `__main__` retry. One of "native" (built-in default on macOS), "userspace" (built-in default
 # elsewhere), or "tunneld".
@@ -245,11 +246,17 @@ def resolved_udid() -> Optional[str]:
 # (an empty one picks interactively). `--reconnect` waits for that device in tunneld's listing:
 # over Wi-Fi it never appears on usbmux.
 _resolved_tunnel: Optional[str] = None
+_resolved_remotepairing_address: Optional[tuple[str, int]] = None
 
 
 def resolved_tunnel() -> Optional[str]:
     """The ``--tunnel`` value naming the device the current command runs against, if any."""
     return _resolved_tunnel
+
+
+def resolved_remotepairing_address() -> Optional[tuple[str, int]]:
+    """The (host, port) of --remotepairing-host, once the command's dependency resolved it."""
+    return _resolved_remotepairing_address
 
 
 def _record_resolved(provider: LockdownServiceProvider) -> LockdownServiceProvider:
@@ -373,6 +380,17 @@ async def get_mobdev2_devices(udid: Optional[str] = None) -> list[TcpLockdownCli
     return []
 
 
+def _split_host_port(address: str, default_port: int) -> tuple[str, int]:
+    """Split ``HOST[:PORT]``."""
+    if address.count(":") > 1 and not address.startswith("["):
+        # bare IPv6 host without a port
+        return address, default_port
+    host, _, port = address.rpartition(":")
+    if not host or not port.isdigit():
+        host, port = address, str(default_port)
+    return host.strip("[]"), int(port)
+
+
 def _parse_tunnel_spec(tunnel: str) -> tuple[str, TunneldAddress, Optional[bool]]:
     """Split a --tunnel value into (udid, tunneld address, bridge).
 
@@ -389,14 +407,7 @@ def _parse_tunnel_spec(tunnel: str) -> tuple[str, TunneldAddress, Optional[bool]
     # removed ':UDS_PATH' spec) falls through to the clear error below
     if at_index != -1 and (colon_index == -1 or at_index < colon_index):
         udid, address = spec[:at_index], spec[at_index + 1 :]
-        if address.count(":") > 1 and not address.startswith("["):
-            # bare IPv6 host without a port
-            host, port = address, str(TUNNELD_DEFAULT_ADDRESS[1])
-        else:
-            host, _, port = address.rpartition(":")
-            if not host or not port.isdigit():
-                host, port = address, str(TUNNELD_DEFAULT_ADDRESS[1])
-        return udid, (host.strip("[]"), int(port)), True
+        return udid, _split_host_port(address, TUNNELD_DEFAULT_ADDRESS[1]), True
     udid, sep, address = spec.partition(":")
     if not sep:
         return udid, TUNNELD_DEFAULT_ADDRESS, None
@@ -603,6 +614,18 @@ def make_rsd_dependency(*, allow_none: bool) -> Callable[..., Optional[RemoteSer
                 rich_help_panel=DEVICE_OPTIONS_PANEL_TITLE,
             ),
         ] = False,
+        remotepairing_host: Annotated[
+            Optional[str],
+            typer.Option(
+                metavar="HOST[:PORT]",
+                envvar=REMOTEPAIRING_HOST_ENV_VAR,
+                help=dedent("""\
+                    Like --remotepairing, but connect to the device at this address instead of browsing bonjour
+                    for it, e.g. over a VPN. PORT defaults to 49152.
+                """),
+                rich_help_panel=DEVICE_OPTIONS_PANEL_TITLE,
+            ),
+        ] = None,
         native: Annotated[
             bool,
             typer.Option(
@@ -629,6 +652,7 @@ def make_rsd_dependency(*, allow_none: bool) -> Callable[..., Optional[RemoteSer
         explicit_tunnel_sources = sum([rsd is not None, tunnel is not None, userspace, native])
         if explicit_tunnel_sources > 1:
             ctx.fail("Illegal usage: --rsd, --tunnel, --userspace and --native are mutually exclusive.")
+        remotepairing = remotepairing or remotepairing_host is not None
         if remotepairing and (rsd is not None or tunnel is not None or native):
             ctx.fail("Illegal usage: --remotepairing is mutually exclusive with --rsd, --tunnel and --native.")
 
@@ -637,8 +661,15 @@ def make_rsd_dependency(*, allow_none: bool) -> Callable[..., Optional[RemoteSer
             # target comes straight from --udid / the env var: the identifier of its RemotePairing record.
             from pymobiledevice3.remote import userspace_tunnel
 
+            global _resolved_remotepairing_address
+            if remotepairing_host is not None:
+                _resolved_remotepairing_address = _split_host_port(
+                    remotepairing_host, userspace_tunnel.REMOTEPAIRING_DEFAULT_PORT
+                )
             return cli_loop.run_until_complete(
-                userspace_tunnel.establish_userspace_rsd(serial=_cli_udid(), remotepairing=True)
+                userspace_tunnel.establish_userspace_rsd(
+                    serial=_cli_udid(), remotepairing=True, remotepairing_address=_resolved_remotepairing_address
+                )
             )
 
         if native:

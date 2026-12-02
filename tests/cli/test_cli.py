@@ -88,7 +88,39 @@ def test_remotepairing_builds_the_userspace_tunnel_for_the_named_record(monkeypa
     rsd = rsd_dependency(ctx=None, rsd=None, tunnel=None, userspace=False, remotepairing=True, native=False)
 
     assert rsd == "rsd"
-    assert calls == [{"serial": "PAIRING-ID", "remotepairing": True}]
+    assert calls == [{"serial": "PAIRING-ID", "remotepairing": True, "remotepairing_address": None}]
+
+
+@pytest.mark.parametrize(
+    ("host", "address"),
+    [
+        ("phone.example", ("phone.example", 49152)),
+        ("192.0.2.1:6000", ("192.0.2.1", 6000)),
+        ("2001:db8::1", ("2001:db8::1", 49152)),
+        ("[2001:db8::1]:6000", ("2001:db8::1", 6000)),
+    ],
+)
+def test_remotepairing_host_connects_to_that_address(monkeypatch, host, address):
+    from pymobiledevice3.remote import userspace_tunnel
+
+    calls = []
+
+    async def establish_userspace_rsd(**kwargs):
+        calls.append(kwargs)
+        return "rsd"
+
+    monkeypatch.setattr(userspace_tunnel, "establish_userspace_rsd", establish_userspace_rsd)
+    monkeypatch.setattr(cli_common, "_resolved_remotepairing_address", None)
+    monkeypatch.setattr(sys, "argv", ["pymobiledevice3"])
+    monkeypatch.delenv(cli_common.UDID_ENV_VAR, raising=False)
+    rsd_dependency = cli_common.make_rsd_dependency(allow_none=True)
+
+    rsd_dependency(
+        ctx=None, rsd=None, tunnel=None, userspace=False, remotepairing=False, remotepairing_host=host, native=False
+    )
+
+    assert calls == [{"serial": None, "remotepairing": True, "remotepairing_address": address}]
+    assert cli_common.resolved_remotepairing_address() == address
 
 
 def test_cli_from_python_m_with_invalid_option():
@@ -338,10 +370,10 @@ def test_reconnect_with_remotepairing_waits_over_bonjour(monkeypatch):
     from pymobiledevice3.remote import userspace_tunnel
 
     _patch_isolated_asyncio_run(monkeypatch)
-    waited: list[Optional[str]] = []
+    waited: list[tuple[Optional[str], Optional[tuple[str, int]]]] = []
 
-    async def wait_for_remotepairing_device(serial):
-        waited.append(serial)
+    async def wait_for_remotepairing_device(serial, address):
+        waited.append((serial, address))
         return serial
 
     async def no_usbmux(*args, **kwargs):
@@ -359,17 +391,51 @@ def test_reconnect_with_remotepairing_waits_over_bonjour(monkeypatch):
 
     __main__.main()
 
-    assert waited == ["REC"]
+    assert waited == [("REC", None)]
     assert cli_common.UDID_ENV_VAR not in os.environ
+
+
+def test_reconnect_with_remotepairing_host_waits_at_that_address(monkeypatch):
+    from pymobiledevice3.remote import userspace_tunnel
+
+    _patch_isolated_asyncio_run(monkeypatch)
+    waited = []
+
+    async def wait_for_remotepairing_device(serial, address):
+        waited.append((serial, address))
+        return serial
+
+    invocations = iter([(__main__.ExitCode.ERROR, True), (__main__.ExitCode.SUCCESS, False)])
+    monkeypatch.setattr(__main__, "invoke_cli_with_error_handling", lambda: next(invocations))
+    monkeypatch.setattr(__main__, "RECONNECT", True)
+    monkeypatch.setattr(userspace_tunnel, "wait_for_remotepairing_device", wait_for_remotepairing_device)
+    monkeypatch.setattr(cli_common, "_resolved_remotepairing_address", ("192.0.2.1", 49152))
+    monkeypatch.delenv(cli_common.UDID_ENV_VAR, raising=False)
+    monkeypatch.setattr(
+        sys, "argv", ["pymobiledevice3", "--reconnect", "remote", "rsd-info", "--remotepairing-host", "192.0.2.1"]
+    )
+
+    __main__.main()
+
+    assert waited == [(None, ("192.0.2.1", 49152))]
 
 
 @pytest.mark.parametrize(
     ("argv", "env", "expected"),
-    [([], "0", False), ([], "false", False), ([], "1", True), (["--remotepairing"], None, True), ([], None, False)],
+    [
+        ([], "0", False),
+        ([], "false", False),
+        ([], "1", True),
+        (["--remotepairing"], None, True),
+        (["--remotepairing-host", "h"], None, True),
+        (["--remotepairing-host=h"], None, True),
+        ([], None, False),
+    ],
 )
 def test_remotepairing_env_var_is_read_like_the_option(monkeypatch, argv, env, expected):
     # PYMOBILEDEVICE3_REMOTEPAIRING=0 leaves --remotepairing off, so it must not skip the automatic tunnel retry either.
     monkeypatch.setattr(sys, "argv", ["pymobiledevice3", *argv])
+    monkeypatch.delenv(cli_common.REMOTEPAIRING_HOST_ENV_VAR, raising=False)
     if env is None:
         monkeypatch.delenv(cli_common.REMOTEPAIRING_ENV_VAR, raising=False)
     else:
