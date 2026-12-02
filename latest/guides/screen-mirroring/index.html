@@ -2910,7 +2910,8 @@ reconnect.</p>
 </code></pre></div>
 <p><code>monitor-display-info</code> prints the display information again each time it changes. The touch commands
 of <code>universal-hid-service</code> (<code>tap</code>, <code>drag</code>, ...) also act on the display in use; <code>--touch-service-id</code>
-picks another display's touchscreen, as listed by <code>universal-hid-service list-connected</code>.</p>
+picks another display's touchscreen, as listed by <code>universal-hid-service list-connected</code>. <code>hid tap</code> and
+<code>hid drag</code> touch the main screen, or with <code>--target</code> the display with that <code>displayId</code>.</p>
 <h2 id="camera-and-microphone">Camera and microphone<a class="headerlink" href="#camera-and-microphone" title="Permanent link">&para;</a></h2>
 <p>iOS won't start a mirroring session while a foreground app is using the camera or microphone; Xcode
 has the same restriction. If <strong>Camera</strong>, <strong>Voice Memos</strong> or a similar app is in front, the command
