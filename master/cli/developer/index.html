@@ -10561,12 +10561,12 @@ RSD tunnel otherwise.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>x &lt;float&gt;</code></td>
-<td>X (0..1, 0=left, 1=right) [required]</td>
+<td><code>x &lt;float range&gt;</code></td>
+<td>X (0..1, 0=left, 1=right) [0&lt;=x&lt;=1; required]</td>
 </tr>
 <tr>
-<td><code>y &lt;float&gt;</code></td>
-<td>Y (0..1, 0=top, 1=bottom) [required]</td>
+<td><code>y &lt;float range&gt;</code></td>
+<td>Y (0..1, 0=top, 1=bottom) [0&lt;=x&lt;=1; required]</td>
 </tr>
 </tbody>
 </table>
@@ -10616,20 +10616,20 @@ RSD tunnel otherwise.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>x1 &lt;float&gt;</code></td>
-<td>Start X (0..1) [required]</td>
+<td><code>x1 &lt;float range&gt;</code></td>
+<td>Start X (0..1) [0&lt;=x&lt;=1; required]</td>
 </tr>
 <tr>
-<td><code>y1 &lt;float&gt;</code></td>
-<td>Start Y (0..1) [required]</td>
+<td><code>y1 &lt;float range&gt;</code></td>
+<td>Start Y (0..1) [0&lt;=x&lt;=1; required]</td>
 </tr>
 <tr>
-<td><code>x2 &lt;float&gt;</code></td>
-<td>End X (0..1) [required]</td>
+<td><code>x2 &lt;float range&gt;</code></td>
+<td>End X (0..1) [0&lt;=x&lt;=1; required]</td>
 </tr>
 <tr>
-<td><code>y2 &lt;float&gt;</code></td>
-<td>End Y (0..1) [required]</td>
+<td><code>y2 &lt;float range&gt;</code></td>
+<td>End Y (0..1) [0&lt;=x&lt;=1; required]</td>
 </tr>
 </tbody>
 </table>
@@ -10655,8 +10655,8 @@ RSD tunnel otherwise.</p>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
 <tr>
-<td><code>--steps &lt;int&gt;</code></td>
-<td>Interpolated moves [default: 20]</td>
+<td><code>--steps &lt;int range&gt;</code></td>
+<td>Interpolated moves [default: 20; x&gt;=1]</td>
 </tr>
 <tr>
 <td><code>--duration &lt;float&gt;</code></td>
@@ -10668,7 +10668,7 @@ RSD tunnel otherwise.</p>
 </tr>
 <tr>
 <td><code>--second &lt;float,float,float,float&gt;...</code></td>
-<td>X1 Y1 X2 Y2 of a second finger, e.g. for a pinch</td>
+<td>X1 Y1 X2 Y2 of a second finger, e.g. for a pinch [0&lt;=x&lt;=1]</td>
 </tr>
 <tr>
 <td><code>--target &lt;int&gt;</code></td>
