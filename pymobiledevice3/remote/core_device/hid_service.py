@@ -4,14 +4,9 @@ HID services exposed by the Developer Disk Image's ``dtuhidd`` daemon.
 Two RemoteXPC services are wrapped here:
 
 - :class:`IndigoHIDService` (``com.apple.coredevice.hid.indigo``) — generic HID
-  events. Currently only the button path is implemented: it uses the
-  ``{messageType, payload, featureIdentifier}`` envelope that ``dtuhidd``'s
-  ``IndigoHIDServer`` recognises. Other Indigo event kinds (keyboard, scroll,
-  digitizer, vendor-defined) use Apple's *Mercury* peer-event envelope, whose
-  on-wire form we have not finished reverse-engineering — ``dtuhidd`` receives
-  our dispatch but immediately logs ``Resetting gesture state then canceling``
-  without invoking any of the known handlers. They are intentionally left out
-  until a sniff of a working ``devicectl`` invocation pins down the envelope.
+  events: buttons and touches (digitizer), both in a
+  ``{messageType, payload, featureIdentifier}`` envelope. Scroll and
+  vendor-defined events are not implemented.
 
 - :class:`UniversalHIDServiceService` (``com.apple.coredevice.hid.universalhidservice``)
   — exposes the device's already-registered HID surfaces. ``list_connected_services``
@@ -35,6 +30,20 @@ from pymobiledevice3.remote.xpc_message import XpcInt64Type, XpcUInt64Type
 HID_BUTTON_STATE_DOWN = 1
 HID_BUTTON_STATE_UP = 2
 HID_BUTTON_STATE_CANCELED = 3
+
+DIGITIZER_EVENT_START = 0
+DIGITIZER_EVENT_POSITION = 1
+DIGITIZER_EVENT_END = 2
+
+# A touch with an edge is a system edge gesture, e.g. swiping up from the bottom goes home
+DIGITIZER_EDGE_NONE = 0
+DIGITIZER_EDGE_TOP = 1
+DIGITIZER_EDGE_LEFT = 2
+DIGITIZER_EDGE_BOTTOM = 3
+DIGITIZER_EDGE_RIGHT = 4
+
+# Other targets are display IDs (DeviceInfoService.get_display_info)
+DIGITIZER_TARGET_MAIN_SCREEN = 0
 
 # Wire formats and authentication model for the universalhidservice touch path.
 # Decoded by sniffing Xcode-mirror sessions with ``misc/remotexpc_sniffer.py``.
@@ -405,8 +414,37 @@ def _build_touchscreen_report(slots: Sequence[tuple[int, int, int]], timestamp: 
     return bytes(report)
 
 
+def build_digitizer_event(
+    x: float,
+    y: float,
+    event_type: int,
+    *,
+    second: Optional[tuple[float, float]] = None,
+    edge: int = DIGITIZER_EDGE_NONE,
+    target: int = DIGITIZER_TARGET_MAIN_SCREEN,
+) -> dict[str, Any]:
+    """Build an ``IndigoDigitizerEvent``. Coordinates are fractions (0..1) of the screen; ``second`` is a second
+    finger."""
+    payload: dict[str, Any] = {
+        "pointOne": {"x": float(x), "y": float(y)},
+        "eventType": XpcUInt64Type(event_type),
+        "edge": XpcUInt64Type(edge),
+        "target": XpcUInt64Type(target),
+    }
+    if second is not None:
+        payload["pointTwo"] = {"x": float(second[0]), "y": float(second[1])}
+    for point in payload["pointOne"], payload.get("pointTwo", {"x": 0.0, "y": 0.0}):
+        if not (0 <= point["x"] <= 1 and 0 <= point["y"] <= 1):
+            raise ValueError(f"coordinates must be between 0 and 1, got ({point['x']}, {point['y']})")
+    return {
+        "messageType": "IndigoDigitizerEvent",
+        "payload": payload,
+        "featureIdentifier": "com.apple.coredevice.feature.remote.hid.digitizer",
+    }
+
+
 class IndigoHIDService(RemoteService):
-    """Generic HID events (currently: hardware buttons)."""
+    """Generic HID events: hardware buttons and touches."""
 
     SERVICE_NAME = "com.apple.coredevice.hid.indigo"
 
@@ -430,6 +468,57 @@ class IndigoHIDService(RemoteService):
             },
             "featureIdentifier": "com.apple.coredevice.feature.remote.hid.button",
         })
+
+    async def send_digitizer(
+        self,
+        x: float,
+        y: float,
+        event_type: int,
+        *,
+        second: Optional[tuple[float, float]] = None,
+        edge: int = DIGITIZER_EDGE_NONE,
+        target: int = DIGITIZER_TARGET_MAIN_SCREEN,
+    ) -> None:
+        """Send an ``IndigoDigitizerEvent``, see :func:`build_digitizer_event`."""
+        await self.service.send_request(
+            build_digitizer_event(x, y, event_type, second=second, edge=edge, target=target)
+        )
+
+    async def tap(self, x: float, y: float, hold: float = 0.05, target: int = DIGITIZER_TARGET_MAIN_SCREEN) -> None:
+        await self.send_digitizer(x, y, DIGITIZER_EVENT_START, target=target)
+        await asyncio.sleep(hold)
+        await self.send_digitizer(x, y, DIGITIZER_EVENT_END, target=target)
+
+    async def drag(
+        self,
+        x1: float,
+        y1: float,
+        x2: float,
+        y2: float,
+        steps: int = 20,
+        duration: float = 0.3,
+        edge: int = DIGITIZER_EDGE_NONE,
+        second: Optional[tuple[float, float, float, float]] = None,
+        target: int = DIGITIZER_TARGET_MAIN_SCREEN,
+    ) -> None:
+        """Drag from (x1, y1) to (x2, y2). ``second`` is (x1, y1, x2, y2) of a second finger, e.g. for a pinch."""
+        if steps < 1:
+            raise ValueError("steps must be at least 1")
+        sx1, sy1, sx2, sy2 = second or (0.0, 0.0, 0.0, 0.0)
+        second_end = (sx2, sy2) if second else None
+        # Validate both ends first, so an invalid drag sends nothing
+        build_digitizer_event(x1, y1, DIGITIZER_EVENT_START, second=(sx1, sy1) if second else None)
+        build_digitizer_event(x2, y2, DIGITIZER_EVENT_END, second=second_end)
+        for i in range(steps + 1):
+            t = i / steps
+            other = (sx1 + (sx2 - sx1) * t, sy1 + (sy2 - sy1) * t) if second else None
+            event_type = DIGITIZER_EVENT_START if i == 0 else DIGITIZER_EVENT_POSITION
+            if i:
+                await asyncio.sleep(duration / steps)
+            await self.send_digitizer(
+                x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, event_type, second=other, edge=edge, target=target
+            )
+        await self.send_digitizer(x2, y2, DIGITIZER_EVENT_END, second=second_end, edge=edge, target=target)
 
 
 class UniversalHIDServiceService(RemoteService):

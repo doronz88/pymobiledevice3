@@ -24,7 +24,13 @@ from pymobiledevice3.remote.core_device.display_service import DisplayService
 from pymobiledevice3.remote.core_device.file_service import Domain, DomainName, FileServiceService
 from pymobiledevice3.remote.core_device.hid_service import (
     ASCII_TO_HID,
+    DIGITIZER_EDGE_BOTTOM,
+    DIGITIZER_EDGE_LEFT,
+    DIGITIZER_EDGE_NONE,
+    DIGITIZER_EDGE_RIGHT,
+    DIGITIZER_EDGE_TOP,
     DIGITIZER_SURFACE_TOUCHSCREEN_GESTURE,
+    DIGITIZER_TARGET_MAIN_SCREEN,
     HID_BUTTON_STATE_CANCELED,
     HID_BUTTON_STATE_DOWN,
     HID_BUTTON_STATE_UP,
@@ -620,7 +626,7 @@ async def core_device_screen_capture_screenshot(
 # ---------------------------------------------------------------------------
 hid_cli = InjectingTyper(
     name="hid",
-    help="Send HID button events (com.apple.coredevice.hid.indigo).",
+    help="Send HID button and touch events (com.apple.coredevice.hid.indigo).",
     no_args_is_help=True,
 )
 cli.add_typer(hid_cli)
@@ -742,6 +748,65 @@ async def core_device_hid_raw_button(
     """Send a HID button event by raw usage page/code (for buttons not in the named list)."""
     async with IndigoHIDService(service_provider) as service:
         await _send_button_press(service, _parse_int_auto(usage_page), _parse_int_auto(usage_code), state)
+
+
+class DigitizerEdge(str, Enum):
+    NONE = "none"
+    TOP = "top"
+    LEFT = "left"
+    BOTTOM = "bottom"
+    RIGHT = "right"
+
+
+_DIGITIZER_EDGES = {
+    DigitizerEdge.NONE: DIGITIZER_EDGE_NONE,
+    DigitizerEdge.TOP: DIGITIZER_EDGE_TOP,
+    DigitizerEdge.LEFT: DIGITIZER_EDGE_LEFT,
+    DigitizerEdge.BOTTOM: DIGITIZER_EDGE_BOTTOM,
+    DigitizerEdge.RIGHT: DIGITIZER_EDGE_RIGHT,
+}
+
+TARGET_HELP = "Display to touch: 0 for the main screen, or a display ID from get-display-info"
+
+
+@hid_cli.command("tap")
+@async_command
+async def core_device_hid_tap(
+    service_provider: RSDServiceProviderDep,
+    x: Annotated[float, typer.Argument(help="X (0..1, 0=left, 1=right)")],
+    y: Annotated[float, typer.Argument(help="Y (0..1, 0=top, 1=bottom)")],
+    hold: Annotated[float, typer.Option("--hold", help="Seconds the finger stays down")] = 0.05,
+    target: Annotated[int, typer.Option("--target", help=TARGET_HELP)] = DIGITIZER_TARGET_MAIN_SCREEN,
+) -> None:
+    """Tap at (X, Y). Unlike universal-hid-service, needs no media stream."""
+    async with IndigoHIDService(service_provider) as service:
+        await service.tap(x, y, hold, target)
+        await asyncio.sleep(0.1)
+
+
+@hid_cli.command("drag")
+@async_command
+async def core_device_hid_drag(
+    service_provider: RSDServiceProviderDep,
+    x1: Annotated[float, typer.Argument(help="Start X (0..1)")],
+    y1: Annotated[float, typer.Argument(help="Start Y (0..1)")],
+    x2: Annotated[float, typer.Argument(help="End X (0..1)")],
+    y2: Annotated[float, typer.Argument(help="End Y (0..1)")],
+    steps: Annotated[int, typer.Option("--steps", help="Interpolated moves")] = 20,
+    duration: Annotated[float, typer.Option("--duration", help="Drag time, seconds")] = 0.3,
+    edge: Annotated[
+        DigitizerEdge, typer.Option("--edge", help="Start from a screen edge, e.g. bottom to go home")
+    ] = DigitizerEdge.NONE,
+    second: Annotated[
+        Optional[tuple[float, float, float, float]],
+        typer.Option("--second", help="X1 Y1 X2 Y2 of a second finger, e.g. for a pinch"),
+    ] = None,
+    target: Annotated[int, typer.Option("--target", help=TARGET_HELP)] = DIGITIZER_TARGET_MAIN_SCREEN,
+) -> None:
+    """Drag from (X1, Y1) to (X2, Y2). Unlike universal-hid-service, needs no media stream."""
+    async with IndigoHIDService(service_provider) as service:
+        await service.drag(x1, y1, x2, y2, steps, duration, _DIGITIZER_EDGES[edge], second, target)
+        await asyncio.sleep(0.1)
 
 
 # ---------------------------------------------------------------------------

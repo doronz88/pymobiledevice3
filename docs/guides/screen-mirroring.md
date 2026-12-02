@@ -117,7 +117,8 @@ pymobiledevice3 developer core-device display serve-web --display-id 2
 
 `monitor-display-info` prints the display information again each time it changes. The touch commands
 of `universal-hid-service` (`tap`, `drag`, ...) also act on the display in use; `--touch-service-id`
-picks another display's touchscreen, as listed by `universal-hid-service list-connected`.
+picks another display's touchscreen, as listed by `universal-hid-service list-connected`. `hid tap` and
+`hid drag` touch the main screen, or with `--target` the display with that `displayId`.
 
 ## Camera and microphone
 

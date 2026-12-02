@@ -629,6 +629,16 @@ pymobiledevice3 developer core-device hid button volume-up up
 # Press by raw HID (usage_page, usage_code) — decimal or 0xHEX
 pymobiledevice3 developer core-device hid raw-button 0x0C 0x40 press
 
+# Touch, with X/Y as fractions of the screen (0..1); no media stream needed
+pymobiledevice3 developer core-device hid tap 0.5 0.5
+pymobiledevice3 developer core-device hid drag 0.5 0.8 0.5 0.2
+
+# Swipe up from the bottom edge (home)
+pymobiledevice3 developer core-device hid drag --edge bottom 0.5 0.995 0.5 0.6
+
+# Pinch out with a second finger
+pymobiledevice3 developer core-device hid drag 0.5 0.45 0.5 0.25 --second 0.5 0.55 0.5 0.75
+
 # List the device's registered HID surfaces (each has a _ServiceID).
 # Touch goes via 257 (mainTouchscreen) or 1281 (touchscreenGesture).
 pymobiledevice3 developer core-device universal-hid-service list-connected
@@ -639,6 +649,11 @@ pymobiledevice3 developer core-device universal-hid-service list-connected
 pymobiledevice3 developer core-device universal-hid-service send-report 1281 HEX_REPORT
 
 # --- touch gestures (the media stream they need is managed automatically) ---
+#
+# Each command runs a mirroring session, which takes the device's one media
+# stream and interrupts the camera. For taps and drags with one or two
+# fingers, prefer `hid tap` / `hid drag` above; these are for more fingers,
+# pointer swipes, batched sessions and the keyboard.
 #
 # X/Y are UInt16 (0..65535) normalised across the device's screen, so
 # (0, 0) is top-left and (65535, 65535) is bottom-right regardless of the
