@@ -5845,6 +5845,10 @@
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -5892,6 +5896,10 @@
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -5921,6 +5929,10 @@
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -5966,6 +5978,10 @@
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6009,6 +6025,10 @@
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6035,6 +6055,10 @@
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -6084,6 +6108,10 @@
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6131,6 +6159,10 @@
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6174,6 +6206,10 @@
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6215,6 +6251,10 @@
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -6264,6 +6304,10 @@
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6306,6 +6350,10 @@
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -6351,6 +6399,10 @@
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6383,6 +6435,10 @@
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6409,6 +6465,10 @@
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -6460,6 +6520,10 @@ unfolded: use <code>developer core-device screen-capture screenshot</code> there
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6501,6 +6565,10 @@ unfolded: use <code>developer core-device screen-capture screenshot</code> there
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -6552,6 +6620,10 @@ with leaks(1), heap(1) or vmmap(1). With --leaked-only, no file is written when 
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6597,6 +6669,10 @@ with leaks(1), heap(1) or vmmap(1). With --leaked-only, no file is written when 
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -6645,6 +6721,10 @@ with leaks(1), heap(1) or vmmap(1). With --leaked-only, no file is written when 
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -6705,6 +6785,10 @@ Usage example:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6747,6 +6831,10 @@ Usage example:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -6792,6 +6880,10 @@ Usage example:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6835,6 +6927,10 @@ Usage example:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6862,6 +6958,10 @@ Usage example:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -6915,6 +7015,10 @@ Usage example:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6958,6 +7062,10 @@ Usage example:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -6990,6 +7098,10 @@ Usage example:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -7018,6 +7130,10 @@ Usage example:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -7044,6 +7160,10 @@ Usage example:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -7077,6 +7197,10 @@ For more information, please read:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -7105,6 +7229,10 @@ For more information, please read:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -7139,6 +7267,10 @@ For more information, please read:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -7202,6 +7334,10 @@ For more information, please read:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -7244,6 +7380,10 @@ For more information, please read:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -7306,6 +7446,10 @@ For more information, please read:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -7395,6 +7539,10 @@ For more information, please read:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -7437,6 +7585,10 @@ symbolicates both, with neither on this host.</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -7496,6 +7648,10 @@ events that are printed.</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -7757,6 +7913,10 @@ name <code>parse-live --event</code> accepts.</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -7801,6 +7961,10 @@ name <code>parse-live --event</code> accepts.</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -7853,6 +8017,10 @@ For example:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -7900,6 +8068,10 @@ For example:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -7934,6 +8106,10 @@ For example:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -7960,6 +8136,10 @@ For example:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8006,6 +8186,10 @@ For example:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8034,6 +8218,10 @@ For example:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8083,6 +8271,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8115,6 +8307,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8165,6 +8361,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8210,6 +8410,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8261,6 +8465,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8287,6 +8495,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8317,6 +8529,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8345,6 +8561,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8371,6 +8591,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8403,6 +8627,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8448,6 +8676,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8480,6 +8712,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8530,6 +8766,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8556,6 +8796,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8588,6 +8832,10 @@ be stored. If no output directory is provided, the symbols will be downloaded in
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8618,6 +8866,10 @@ Connect quickly with your own LLDB client using the printed steps.</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8681,6 +8933,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8727,6 +8983,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8771,6 +9031,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8801,6 +9065,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8853,6 +9121,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -8898,6 +9170,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -8949,6 +9225,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -9018,6 +9298,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9065,6 +9349,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9110,6 +9398,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -9163,6 +9455,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9214,6 +9510,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9259,6 +9559,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -9316,6 +9620,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9361,6 +9669,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -9410,6 +9722,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9450,6 +9766,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9487,6 +9807,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -9532,6 +9856,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9554,6 +9882,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -9580,6 +9912,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9602,6 +9938,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -9643,6 +9983,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9667,6 +10011,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9689,6 +10037,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -9738,6 +10090,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9781,6 +10137,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9820,6 +10180,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9842,6 +10206,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -9887,6 +10255,10 @@ This will:
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -9925,6 +10297,10 @@ This will:
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -9968,6 +10344,10 @@ RSD tunnel otherwise.</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10007,6 +10387,10 @@ RSD tunnel otherwise.</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -10058,6 +10442,10 @@ RSD tunnel otherwise.</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10105,6 +10493,10 @@ RSD tunnel otherwise.</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10129,6 +10521,10 @@ RSD tunnel otherwise.</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -10178,6 +10574,10 @@ misc/remotexpc_sniffer.py to learn the layout.</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10223,6 +10623,10 @@ Auto-opens a media stream so the touch reaches UIKit.</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -10283,6 +10687,10 @@ pixel dimensions if you need to convert from pixel coordinates.</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10334,6 +10742,10 @@ pixel dimensions if you need to convert from pixel coordinates.</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10383,6 +10795,10 @@ multi-finger swipe. E.g. zoom in around the center::</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -10448,6 +10864,10 @@ multi-finger swipe. E.g. zoom in around the center::</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10495,6 +10915,10 @@ sleep SECONDS
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -10552,6 +10976,10 @@ synthesise the matching Left-Shift bit in the bitmap.</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10599,6 +11027,10 @@ synthesise the matching Left-Shift bit in the bitmap.</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10637,6 +11069,10 @@ synthesise the matching Left-Shift bit in the bitmap.</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10659,6 +11095,10 @@ synthesise the matching Left-Shift bit in the bitmap.</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -10700,6 +11140,10 @@ synthesise the matching Left-Shift bit in the bitmap.</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -10757,6 +11201,10 @@ browser playback.</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10797,6 +11245,10 @@ WebCodecs on a secure context; only loopback origins bypass that).</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -10880,6 +11332,10 @@ audio of its own, so the playback is host-local).</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10942,6 +11398,10 @@ audio of its own, so the playback is host-local).</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -10982,6 +11442,10 @@ audio of its own, so the playback is host-local).</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -11037,6 +11501,10 @@ audio of its own, so the playback is host-local).</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -11106,6 +11574,10 @@ audio of its own, so the playback is host-local).</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -11150,6 +11622,10 @@ audio of its own, so the playback is host-local).</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -11192,6 +11668,10 @@ audio of its own, so the playback is host-local).</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -11269,6 +11749,10 @@ audio of its own, so the playback is host-local).</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -11311,6 +11795,10 @@ audio of its own, so the playback is host-local).</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -11366,6 +11854,10 @@ audio of its own, so the playback is host-local).</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>
@@ -11443,6 +11935,10 @@ audio of its own, so the playback is host-local).</p>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
 </tr>
 <tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
 <td><code>--native</code></td>
 <td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
 </tr>
@@ -11493,6 +11989,10 @@ audio of its own, so the playback is host-local).</p>
 <tr>
 <td><code>--remotepairing</code></td>
 <td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
 </tr>
 <tr>
 <td><code>--native</code></td>

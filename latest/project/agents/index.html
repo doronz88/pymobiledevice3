@@ -2862,6 +2862,8 @@
   Wi-Fi or Ethernet (<code>PYMOBILEDEVICE3_REMOTEPAIRING=1</code>). <code>--udid</code> names the identifier the
   RemotePairing record is stored under (<code>remote_&lt;id&gt;.plist</code>), required when there are
   several records. Opt-in only: a usbmux miss never browses the network.</li>
+<li><code>--remotepairing-host HOST[:PORT]</code> is <code>--remotepairing</code> at a known address instead of
+  bonjour, e.g. over a VPN (<code>PYMOBILEDEVICE3_REMOTEPAIRING_HOST</code>). PORT defaults to 49152.</li>
 <li><code>--native</code> (<strong>macOS only</strong>, opt-in) reaches the tunnel by piggybacking Apple's
   own <code>remoted</code> tunnel via the <code>remotepairingd</code> service — <strong>no <code>sudo</code>/root, no
   entitlement, no Xcode</strong>. It rides the kernel-routable tunnel (faster
@@ -2878,7 +2880,7 @@
   the retry the CLI performs when a command turns out to need a tunnel). Built-in
   default: <code>userspace</code>. <code>=tunneld</code> opts out of the no-root default entirely.</li>
 <li><code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code> and <code>--native</code> are mutually exclusive.
-  <code>--remotepairing</code> may be combined only with <code>--userspace</code>.</li>
+  <code>--remotepairing</code> and <code>--remotepairing-host</code> may be combined only with <code>--userspace</code>.</li>
 </ul>
 <h2 id="testing-expectations">Testing Expectations<a class="headerlink" href="#testing-expectations" title="Permanent link">&para;</a></h2>
 <ul>
