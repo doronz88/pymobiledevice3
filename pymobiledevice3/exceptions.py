@@ -830,3 +830,11 @@ class WdaError(PyMobileDevice3Exception):
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
+
+
+class RestoreFailedError(PyMobileDevice3Exception):
+    """The device reported that the restore failed."""
+
+    def __init__(self, message: str, status: int):
+        super().__init__(message)
+        self.status = status

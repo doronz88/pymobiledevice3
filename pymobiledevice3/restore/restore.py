@@ -22,6 +22,7 @@ from pymobiledevice3.exceptions import (
     NoDeviceConnectedError,
     ProtocolError,
     PyMobileDevice3Exception,
+    RestoreFailedError,
 )
 from pymobiledevice3.progress import BYTES_UNIT, ProgressBar
 from pymobiledevice3.restore.asr import DEFAULT_ASR_SYNC_PORT, ASRClient
@@ -1795,10 +1796,17 @@ class Restore(BaseRestore):
             assert self._restored is not None
             await self._restored.send({"MsgType": "ReceivedFinalStatusMsg"})
         else:
-            if status in known_errors:
-                self.logger.error(known_errors[status])
-            else:
-                self.logger.error("unknown error")
+            # the device's own description (e.g. the downgrade check's refusal) says more than the code
+            try:
+                reason = message["Error"]["Content"]["UserInfo"]["Content"]["NSDescription"]["Content"].strip()
+            except (KeyError, TypeError, AttributeError):
+                reason = known_errors.get(status, "unknown error")
+            try:
+                # restored waits for this ack before it finishes its cleanup
+                assert self._restored is not None
+                await self._restored.send({"MsgType": "ReceivedFinalStatusMsg"})
+            finally:
+                raise RestoreFailedError(f"Restore failed with status {status}: {reason}", status)
 
     async def handle_checkpoint_msg(self, message: dict[str, Any]):
         self.logger.debug(f"checkpoint: {message}")
@@ -1966,6 +1974,9 @@ class Restore(BaseRestore):
             if message_type in self._handlers:
                 try:
                     await self._handlers[message_type](message)
+                except RestoreFailedError:
+                    # final: the device sends nothing more, so waiting for the next message would hang
+                    raise
                 except Exception:
                     self.logger.exception(f"Failed to handle {message_type}")
             else:
