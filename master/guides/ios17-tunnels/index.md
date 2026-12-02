@@ -207,6 +207,12 @@ Requirements:
 pymobiledevice3 developer dvt screenshot --remotepairing --udid <RECORD-ID> screen.png
 ```
 
+Where bonjour does not reach the device, e.g. over a VPN, `--remotepairing-host HOST[:PORT]` (or `PYMOBILEDEVICE3_REMOTEPAIRING_HOST`) connects to it at that address instead. PORT defaults to 49152.
+
+```
+pymobiledevice3 developer dvt screenshot --remotepairing-host 192.0.2.1 screen.png
+```
+
 What works over the userspace tunnel: the host-initiated developer services (`dvt`, `fetch-symbols`, `core-device …`), and the device-initiated AV/HID paths — `display serve-web`, `display serve-vnc`, `display start-video-stream` / `start-audio-stream`, and the HID gesture commands.
 
 Service connections are handed off in-process over a `socketpair()` per connection, so there is no listener another process could connect to.
@@ -223,7 +229,18 @@ To establish this tunnel programmatically, use the `UserspaceRsdTunnel` handle �
 
 #### Reaching a device at a known address
 
-Bonjour only finds a network-paired device on the same local network. To reach one at an address you already know, for example over a VPN, give `UserspaceRsdTunnel` a `provider_factory` that connects to it, and raise the connect timeout for the slower link:
+Bonjour only finds a network-paired device on the same local network. To reach one at an address you already know, for example over a VPN, give `UserspaceRsdTunnel` that address (the library side of `--remotepairing-host`):
+
+```
+from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
+
+async with UserspaceRsdTunnel(serial=udid, remotepairing_address=("192.0.2.1", 49152)) as rsd:
+    ...
+```
+
+The device must already be paired for the network (`pymobiledevice3 lockdown remotepairing --pair` over USB), and its RemotePairing port is the one bonjour advertises on the local network (`49152` is common, not guaranteed). `serial` names the RemotePairing record, as with `--udid`.
+
+The connection must open within 5 seconds. For a slower link, pass a `provider_factory` that connects with a longer timeout instead; with it set, `serial`, `autopair` and `remotepairing_fallback` are ignored:
 
 ```
 from pymobiledevice3.remote.tunnel_service import create_core_device_tunnel_service_using_remotepairing
@@ -232,7 +249,7 @@ from pymobiledevice3.remote.userspace_tunnel import TunnelProvider, UserspaceRsd
 
 async def provider() -> TunnelProvider:
     service = await create_core_device_tunnel_service_using_remotepairing(
-        udid, "10.0.0.5", 49152, autopair=False, connect_timeout=10
+        udid, "192.0.2.1", 49152, connect_timeout=10
     )
     return TunnelProvider(service)
 
@@ -240,8 +257,6 @@ async def provider() -> TunnelProvider:
 async with UserspaceRsdTunnel(provider_factory=provider) as rsd:
     ...
 ```
-
-The device must already be paired for the network (`pymobiledevice3 lockdown remotepairing --pair` over USB), and its RemotePairing port is the one bonjour advertises on the local network (`49152` is common, not guaranteed). With `provider_factory` set, `serial`, `autopair` and `remotepairing_fallback` are ignored.
 
 ## Use tunnel details in commands
 
