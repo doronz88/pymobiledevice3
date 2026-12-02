@@ -769,8 +769,8 @@ TARGET_HELP = "Display to touch: 0 for the main screen, or a display ID from get
 @async_command
 async def core_device_hid_tap(
     service_provider: RSDServiceProviderDep,
-    x: Annotated[float, typer.Argument(help="X (0..1, 0=left, 1=right)")],
-    y: Annotated[float, typer.Argument(help="Y (0..1, 0=top, 1=bottom)")],
+    x: Annotated[float, typer.Argument(min=0, max=1, help="X (0..1, 0=left, 1=right)")],
+    y: Annotated[float, typer.Argument(min=0, max=1, help="Y (0..1, 0=top, 1=bottom)")],
     hold: Annotated[float, typer.Option("--hold", help="Seconds the finger stays down")] = 0.05,
     target: Annotated[int, typer.Option("--target", help=TARGET_HELP)] = DIGITIZER_TARGET_MAIN_SCREEN,
 ) -> None:
@@ -783,18 +783,18 @@ async def core_device_hid_tap(
 @async_command
 async def core_device_hid_drag(
     service_provider: RSDServiceProviderDep,
-    x1: Annotated[float, typer.Argument(help="Start X (0..1)")],
-    y1: Annotated[float, typer.Argument(help="Start Y (0..1)")],
-    x2: Annotated[float, typer.Argument(help="End X (0..1)")],
-    y2: Annotated[float, typer.Argument(help="End Y (0..1)")],
-    steps: Annotated[int, typer.Option("--steps", help="Interpolated moves")] = 20,
+    x1: Annotated[float, typer.Argument(min=0, max=1, help="Start X (0..1)")],
+    y1: Annotated[float, typer.Argument(min=0, max=1, help="Start Y (0..1)")],
+    x2: Annotated[float, typer.Argument(min=0, max=1, help="End X (0..1)")],
+    y2: Annotated[float, typer.Argument(min=0, max=1, help="End Y (0..1)")],
+    steps: Annotated[int, typer.Option("--steps", min=1, help="Interpolated moves")] = 20,
     duration: Annotated[float, typer.Option("--duration", help="Drag time, seconds")] = 0.3,
     edge: Annotated[
         DigitizerEdge, typer.Option("--edge", help="Start from a screen edge, e.g. bottom to go home")
     ] = DigitizerEdge.NONE,
     second: Annotated[
         Optional[tuple[float, float, float, float]],
-        typer.Option("--second", help="X1 Y1 X2 Y2 of a second finger, e.g. for a pinch"),
+        typer.Option("--second", min=0, max=1, help="X1 Y1 X2 Y2 of a second finger, e.g. for a pinch"),
     ] = None,
     target: Annotated[int, typer.Option("--target", help=TARGET_HELP)] = DIGITIZER_TARGET_MAIN_SCREEN,
 ) -> None:
