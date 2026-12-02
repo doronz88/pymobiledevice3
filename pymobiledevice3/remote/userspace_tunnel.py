@@ -781,9 +781,10 @@ async def _create_no_root_tunnel_provider(
 #: so the window is only sat out when the device is away.
 REMOTEPAIRING_BONJOUR_TIMEOUT = 5.0
 
-#: For a RemotePairing device reached at a given address instead of over bonjour. Unlike an address bonjour just
-#: announced, it may be asleep or behind a network that drops the connection attempt rather than refusing it.
+#: The port RemotePairing usually listens on, for a device reached at a given address instead of over bonjour.
 REMOTEPAIRING_DEFAULT_PORT = 49152
+#: Connect timeout for such a device. Unlike an address bonjour just announced, it may be asleep or behind a
+#: network that drops the connection attempt rather than refusing it.
 REMOTEPAIRING_CONNECT_TIMEOUT = 5.0
 
 
@@ -825,8 +826,9 @@ async def _connect_remotepairing_record(
     record: str, address: Optional[tuple[str, int]] = None
 ) -> Optional[tunnel_service.RemotePairingTunnelService]:
     """Connect to the device of RemotePairing record ``record`` over the network, or ``None`` if it did not
-    answer within :data:`REMOTEPAIRING_BONJOUR_TIMEOUT`. Only that device is contacted, at one address: the
-    given ``(host, port)``, or the first one bonjour finds."""
+    answer. Only that device is contacted, at one address: the given ``(host, port)``, within
+    :data:`REMOTEPAIRING_CONNECT_TIMEOUT`, or the first one bonjour finds within
+    :data:`REMOTEPAIRING_BONJOUR_TIMEOUT`."""
     if address is not None:
         try:
             return await tunnel_service.create_core_device_tunnel_service_using_remotepairing(

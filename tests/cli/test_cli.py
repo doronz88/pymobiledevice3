@@ -421,21 +421,20 @@ def test_reconnect_with_remotepairing_host_waits_at_that_address(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("argv", "env", "expected"),
+    ("argv", "env", "address", "expected"),
     [
-        ([], "0", False),
-        ([], "false", False),
-        ([], "1", True),
-        (["--remotepairing"], None, True),
-        (["--remotepairing-host", "h"], None, True),
-        (["--remotepairing-host=h"], None, True),
-        ([], None, False),
+        ([], "0", None, False),
+        ([], "false", None, False),
+        ([], "1", None, True),
+        (["--remotepairing"], None, None, True),
+        ([], None, ("h", 49152), True),
+        ([], None, None, False),
     ],
 )
-def test_remotepairing_env_var_is_read_like_the_option(monkeypatch, argv, env, expected):
+def test_remotepairing_env_var_is_read_like_the_option(monkeypatch, argv, env, address, expected):
     # PYMOBILEDEVICE3_REMOTEPAIRING=0 leaves --remotepairing off, so it must not skip the automatic tunnel retry either.
     monkeypatch.setattr(sys, "argv", ["pymobiledevice3", *argv])
-    monkeypatch.delenv(cli_common.REMOTEPAIRING_HOST_ENV_VAR, raising=False)
+    monkeypatch.setattr(cli_common, "_resolved_remotepairing_address", address)
     if env is None:
         monkeypatch.delenv(cli_common.REMOTEPAIRING_ENV_VAR, raising=False)
     else:

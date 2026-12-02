@@ -34,7 +34,6 @@ from pymobiledevice3.cli.cli_common import (
     NATIVE_ENV_VAR,
     RECONNECT_ANY_ENV_VAR,
     REMOTEPAIRING_ENV_VAR,
-    REMOTEPAIRING_HOST_ENV_VAR,
     TUNNEL_ENV_VAR,
     UDID_ENV_VAR,
     USERSPACE_ENV_VAR,
@@ -338,12 +337,12 @@ _TRUE_ENV_VALUES = frozenset({"1", "true", "t", "yes", "y", "on"})
 
 def _remotepairing_requested() -> bool:
     """Whether the command runs with --remotepairing: on argv, or through its env var read the way Typer reads
-    it for the option, so ``PYMOBILEDEVICE3_REMOTEPAIRING=0`` means off."""
+    it for the option, so ``PYMOBILEDEVICE3_REMOTEPAIRING=0`` means off; or with --remotepairing-host, whose
+    address the command's dependency resolved from either."""
     return (
         "--remotepairing" in sys.argv
-        or any(arg == "--remotepairing-host" or arg.startswith("--remotepairing-host=") for arg in sys.argv)
         or os.getenv(REMOTEPAIRING_ENV_VAR, "").strip().lower() in _TRUE_ENV_VALUES
-        or bool(os.getenv(REMOTEPAIRING_HOST_ENV_VAR))
+        or cli_common.resolved_remotepairing_address() is not None
     )
 
 
