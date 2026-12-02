@@ -2673,6 +2673,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#core-device-hid-tap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        core-device hid tap
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#core-device-hid-drag" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        core-device hid drag
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#core-device-universal-hid-service" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5443,6 +5465,28 @@
     <span class="md-ellipsis">
       
         core-device hid raw-button
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#core-device-hid-tap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        core-device hid tap
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#core-device-hid-drag" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        core-device hid drag
       
     </span>
   </a>
@@ -10404,7 +10448,7 @@ RSD tunnel otherwise.</p>
 </table>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
 <h2 id="core-device-hid"><code>core-device hid</code><a class="headerlink" href="#core-device-hid" title="Permanent link">&para;</a></h2>
-<p>Send HID button events (com.apple.coredevice.hid.indigo).</p>
+<p>Send HID button and touch events (com.apple.coredevice.hid.indigo).</p>
 <h2 id="core-device-hid-button"><code>core-device hid button</code><a class="headerlink" href="#core-device-hid-button" title="Permanent link">&para;</a></h2>
 <p>Press a named iOS hardware button (home / lock / volume-up / etc.).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-97-1" name="__codelineno-97-1" href="#__codelineno-97-1"></a>pymobiledevice3 developer core-device hid button [OPTIONS] {name} [state]
@@ -10503,11 +10547,141 @@ RSD tunnel otherwise.</p>
 </tbody>
 </table>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
+<h2 id="core-device-hid-tap"><code>core-device hid tap</code><a class="headerlink" href="#core-device-hid-tap" title="Permanent link">&para;</a></h2>
+<p>Tap at (X, Y). Unlike universal-hid-service, needs no media stream.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-99-1" name="__codelineno-99-1" href="#__codelineno-99-1"></a>pymobiledevice3 developer core-device hid tap [OPTIONS] {x} {y}
+</code></pre></div>
+<p><strong>Arguments:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x &lt;float&gt;</code></td>
+<td>X (0..1, 0=left, 1=right) [required]</td>
+</tr>
+<tr>
+<td><code>y &lt;float&gt;</code></td>
+<td>Y (0..1, 0=top, 1=bottom) [required]</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--remotepairing</code></td>
+<td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
+<td><code>--native</code></td>
+<td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
+</tr>
+<tr>
+<td><code>--hold &lt;float&gt;</code></td>
+<td>Seconds the finger stays down [default: 0.05]</td>
+</tr>
+<tr>
+<td><code>--target &lt;int&gt;</code></td>
+<td>Display to touch: 0 for the main screen, or a display ID from get-display-info [default: 0]</td>
+</tr>
+</tbody>
+</table>
+<p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
+<h2 id="core-device-hid-drag"><code>core-device hid drag</code><a class="headerlink" href="#core-device-hid-drag" title="Permanent link">&para;</a></h2>
+<p>Drag from (X1, Y1) to (X2, Y2). Unlike universal-hid-service, needs no media stream.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-100-1" name="__codelineno-100-1" href="#__codelineno-100-1"></a>pymobiledevice3 developer core-device hid drag [OPTIONS] {x1} {y1} {x2} {y2}
+</code></pre></div>
+<p><strong>Arguments:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x1 &lt;float&gt;</code></td>
+<td>Start X (0..1) [required]</td>
+</tr>
+<tr>
+<td><code>y1 &lt;float&gt;</code></td>
+<td>Start Y (0..1) [required]</td>
+</tr>
+<tr>
+<td><code>x2 &lt;float&gt;</code></td>
+<td>End X (0..1) [required]</td>
+</tr>
+<tr>
+<td><code>y2 &lt;float&gt;</code></td>
+<td>End Y (0..1) [required]</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--remotepairing</code></td>
+<td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
+<td><code>--native</code></td>
+<td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
+</tr>
+<tr>
+<td><code>--steps &lt;int&gt;</code></td>
+<td>Interpolated moves [default: 20]</td>
+</tr>
+<tr>
+<td><code>--duration &lt;float&gt;</code></td>
+<td>Drag time, seconds [default: 0.3]</td>
+</tr>
+<tr>
+<td><code>--edge &lt;none\|top\|left\|bottom\|right&gt;</code></td>
+<td>Start from a screen edge, e.g. bottom to go home [default: none]</td>
+</tr>
+<tr>
+<td><code>--second &lt;float,float,float,float&gt;...</code></td>
+<td>X1 Y1 X2 Y2 of a second finger, e.g. for a pinch</td>
+</tr>
+<tr>
+<td><code>--target &lt;int&gt;</code></td>
+<td>Display to touch: 0 for the main screen, or a display ID from get-display-info [default: 0]</td>
+</tr>
+</tbody>
+</table>
+<p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
 <h2 id="core-device-universal-hid-service"><code>core-device universal-hid-service</code><a class="headerlink" href="#core-device-universal-hid-service" title="Permanent link">&para;</a></h2>
 <p>Send touch, gesture and keyboard input to the device (com.apple.coredevice.hid.universalhidservice).</p>
 <h2 id="core-device-universal-hid-service-list-connected"><code>core-device universal-hid-service list-connected</code><a class="headerlink" href="#core-device-universal-hid-service-list-connected" title="Permanent link">&para;</a></h2>
 <p>List currently connected virtual HID services.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-99-1" name="__codelineno-99-1" href="#__codelineno-99-1"></a>pymobiledevice3 developer core-device universal-hid-service list-connected [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-101-1" name="__codelineno-101-1" href="#__codelineno-101-1"></a>pymobiledevice3 developer core-device universal-hid-service list-connected [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
 <table>
@@ -10539,7 +10713,7 @@ RSD tunnel otherwise.</p>
 (mainTouchscreen, true digitizer) or 1281 (touchscreenGesture, trackpad-like
 pointer). Report bytes are surface-specific — capture devicectl traffic with
 misc/remotexpc_sniffer.py to learn the layout.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-100-1" name="__codelineno-100-1" href="#__codelineno-100-1"></a>pymobiledevice3 developer core-device universal-hid-service send-report [OPTIONS] {service_id} {report_hex}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-102-1" name="__codelineno-102-1" href="#__codelineno-102-1"></a>pymobiledevice3 developer core-device universal-hid-service send-report [OPTIONS] {service_id} {report_hex}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -10590,7 +10764,7 @@ misc/remotexpc_sniffer.py to learn the layout.</p>
 coordinate-system comment at the top of this section, or
 <code>developer core-device get-display-info</code> for pixel dimensions.
 Auto-opens a media stream so the touch reaches UIKit.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-101-1" name="__codelineno-101-1" href="#__codelineno-101-1"></a>pymobiledevice3 developer core-device universal-hid-service tap [OPTIONS] {x} {y}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-103-1" name="__codelineno-103-1" href="#__codelineno-103-1"></a>pymobiledevice3 developer core-device universal-hid-service tap [OPTIONS] {x} {y}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -10644,7 +10818,7 @@ Auto-opens a media stream so the touch reaches UIKit.</p>
 <p>X/Y are 0..65535 normalised across the device's screen. Use
 <code>developer core-device get-display-info</code> to look up the device's
 pixel dimensions if you need to convert from pixel coordinates.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-102-1" name="__codelineno-102-1" href="#__codelineno-102-1"></a>pymobiledevice3 developer core-device universal-hid-service drag [OPTIONS] {x1} {y1} {x2} {y2}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-104-1" name="__codelineno-104-1" href="#__codelineno-104-1"></a>pymobiledevice3 developer core-device universal-hid-service drag [OPTIONS] {x1} {y1} {x2} {y2}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -10711,7 +10885,7 @@ pixel dimensions if you need to convert from pixel coordinates.</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
 <h2 id="core-device-universal-hid-service-multi-tap"><code>core-device universal-hid-service multi-tap</code><a class="headerlink" href="#core-device-universal-hid-service-multi-tap" title="Permanent link">&para;</a></h2>
 <p>Tap with several fingers at once — e.g. <code>multi-tap -- 25000 32768 40000 32768</code> is a two-finger tap.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-103-1" name="__codelineno-103-1" href="#__codelineno-103-1"></a>pymobiledevice3 developer core-device universal-hid-service multi-tap [OPTIONS] {coordinates}...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-105-1" name="__codelineno-105-1" href="#__codelineno-105-1"></a>pymobiledevice3 developer core-device universal-hid-service multi-tap [OPTIONS] {coordinates}...
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -10766,7 +10940,7 @@ pixel dimensions if you need to convert from pixel coordinates.</p>
 multi-finger swipe. E.g. zoom in around the center::</p>
 <div class="highlight"><pre><span></span><code>multi-drag -- 28000 32768 12000 32768  37536 32768 53536 32768
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-104-1" name="__codelineno-104-1" href="#__codelineno-104-1"></a>pymobiledevice3 developer core-device universal-hid-service multi-drag [OPTIONS] {coordinates}...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-106-1" name="__codelineno-106-1" href="#__codelineno-106-1"></a>pymobiledevice3 developer core-device universal-hid-service multi-drag [OPTIONS] {coordinates}...
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -10821,7 +10995,7 @@ multi-finger swipe. E.g. zoom in around the center::</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
 <h2 id="core-device-universal-hid-service-swipe"><code>core-device universal-hid-service swipe</code><a class="headerlink" href="#core-device-universal-hid-service-swipe" title="Permanent link">&para;</a></h2>
 <p>Pure pointer-motion gesture — moves the cursor without a contact event.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-105-1" name="__codelineno-105-1" href="#__codelineno-105-1"></a>pymobiledevice3 developer core-device universal-hid-service swipe [OPTIONS] {x1} {y1} {x2} {y2}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-107-1" name="__codelineno-107-1" href="#__codelineno-107-1"></a>pymobiledevice3 developer core-device universal-hid-service swipe [OPTIONS] {x1} {y1} {x2} {y2}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -10901,7 +11075,7 @@ sleep SECONDS
 <div class="highlight"><pre><span></span><code>printf 'tap 30000 40000\nsleep 0.3\ndrag 30000 8000 30000 60000\n' | \
     pymobiledevice3 developer core-device universal-hid-service session
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-106-1" name="__codelineno-106-1" href="#__codelineno-106-1"></a>pymobiledevice3 developer core-device universal-hid-service session [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-108-1" name="__codelineno-108-1" href="#__codelineno-108-1"></a>pymobiledevice3 developer core-device universal-hid-service session [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
 <table>
@@ -10945,7 +11119,7 @@ sleep SECONDS
 virtual keyboard surface, then emits one <code>down</code>/<code>up</code> HID Keyboard
 report pair per character. Capital letters and shifted symbols
 synthesise the matching Left-Shift bit in the bitmap.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-107-1" name="__codelineno-107-1" href="#__codelineno-107-1"></a>pymobiledevice3 developer core-device universal-hid-service type [OPTIONS] {text}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-109-1" name="__codelineno-109-1" href="#__codelineno-109-1"></a>pymobiledevice3 developer core-device universal-hid-service type [OPTIONS] {text}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -10996,7 +11170,7 @@ synthesise the matching Left-Shift bit in the bitmap.</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
 <h2 id="core-device-universal-hid-service-key"><code>core-device universal-hid-service key</code><a class="headerlink" href="#core-device-universal-hid-service-key" title="Permanent link">&para;</a></h2>
 <p>Press a named key <code>COUNT</code> times on the device via the same virtual keyboard as <code>type</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-108-1" name="__codelineno-108-1" href="#__codelineno-108-1"></a>pymobiledevice3 developer core-device universal-hid-service key [OPTIONS] {name}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-110-1" name="__codelineno-110-1" href="#__codelineno-110-1"></a>pymobiledevice3 developer core-device universal-hid-service key [OPTIONS] {name}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -11053,7 +11227,7 @@ synthesise the matching Left-Shift bit in the bitmap.</p>
 <p>Stream and mirror the device's screen and audio (com.apple.coredevice.displayservice).</p>
 <h2 id="core-device-display-get-media-support-info"><code>core-device display get-media-support-info</code><a class="headerlink" href="#core-device-display-get-media-support-info" title="Permanent link">&para;</a></h2>
 <p>Return the device's supported media-stream features and AVC framework version.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-109-1" name="__codelineno-109-1" href="#__codelineno-109-1"></a>pymobiledevice3 developer core-device display get-media-support-info [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-111-1" name="__codelineno-111-1" href="#__codelineno-111-1"></a>pymobiledevice3 developer core-device display get-media-support-info [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
 <table>
@@ -11081,7 +11255,7 @@ synthesise the matching Left-Shift bit in the bitmap.</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
 <h2 id="core-device-display-get-media-stream-server-status"><code>core-device display get-media-stream-server-status</code><a class="headerlink" href="#core-device-display-get-media-stream-server-status" title="Permanent link">&para;</a></h2>
 <p>Return the media-stream server's running state and active sessions.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-110-1" name="__codelineno-110-1" href="#__codelineno-110-1"></a>pymobiledevice3 developer core-device display get-media-stream-server-status [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-112-1" name="__codelineno-112-1" href="#__codelineno-112-1"></a>pymobiledevice3 developer core-device display get-media-stream-server-status [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
 <table>
@@ -11111,7 +11285,7 @@ synthesise the matching Left-Shift bit in the bitmap.</p>
 <p>Capture raw RTP/HEVC packets from a display into a file (iOS 27+).</p>
 <p>Each packet is written as <code>[4-byte BE length][packet bytes]</code>. Use
 <code>misc/rtp_dump.py</code> to depacketize into an Annex-B <code>.h265</code> bitstream.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-111-1" name="__codelineno-111-1" href="#__codelineno-111-1"></a>pymobiledevice3 developer core-device display start-video-stream [OPTIONS] {output}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-113-1" name="__codelineno-113-1" href="#__codelineno-113-1"></a>pymobiledevice3 developer core-device display start-video-stream [OPTIONS] {output}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -11170,7 +11344,7 @@ synthesise the matching Left-Shift bit in the bitmap.</p>
 device advertises <code>RxPayloadType=101</code> and <code>AudioStreamMode=8</code> —
 inspect the captured payloads to identify the codec before building
 browser playback.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-112-1" name="__codelineno-112-1" href="#__codelineno-112-1"></a>pymobiledevice3 developer core-device display start-audio-stream [OPTIONS] {output}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-114-1" name="__codelineno-114-1" href="#__codelineno-114-1"></a>pymobiledevice3 developer core-device display start-audio-stream [OPTIONS] {output}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -11231,7 +11405,7 @@ Pass <code>--https</code> when connecting from another LAN host (browsers gate
 WebCodecs on a secure context; only loopback origins bypass that).</p>
 <p>Stops with a device-disconnected error when the device goes away; run it as
 <code>pymobiledevice3 --reconnect ...</code> to have it wait for the device and start again.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-113-1" name="__codelineno-113-1" href="#__codelineno-113-1"></a>pymobiledevice3 developer core-device display serve-web [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-115-1" name="__codelineno-115-1" href="#__codelineno-115-1"></a>pymobiledevice3 developer core-device display serve-web [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
 <table>
@@ -11316,7 +11490,7 @@ touch events on the device.</p>
 <p>Audio: pass <code>--audio</code> to decode the device's AAC-ELD audio
 stream and play it through the host Mac's speakers (RFB has no
 audio of its own, so the playback is host-local).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-114-1" name="__codelineno-114-1" href="#__codelineno-114-1"></a>pymobiledevice3 developer core-device display serve-vnc [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-116-1" name="__codelineno-116-1" href="#__codelineno-116-1"></a>pymobiledevice3 developer core-device display serve-vnc [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
 <table>
@@ -11382,7 +11556,7 @@ audio of its own, so the playback is host-local).</p>
 <p>Simulate the device's location (com.apple.coredevice.locationservice).</p>
 <h2 id="core-device-location-available-scenarios"><code>core-device location available-scenarios</code><a class="headerlink" href="#core-device-location-available-scenarios" title="Permanent link">&para;</a></h2>
 <p>List the device's built-in simulation scenarios.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-115-1" name="__codelineno-115-1" href="#__codelineno-115-1"></a>pymobiledevice3 developer core-device location available-scenarios [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-117-1" name="__codelineno-117-1" href="#__codelineno-117-1"></a>pymobiledevice3 developer core-device location available-scenarios [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
 <table>
@@ -11413,7 +11587,7 @@ audio of its own, so the playback is host-local).</p>
 <p>WebDriverAgent must already be installed on the device. Start its runner with --xctrunner, or have it running already; with --xctrunner it is stopped when the command ends.</p>
 <h2 id="wda-launch"><code>wda launch</code><a class="headerlink" href="#wda-launch" title="Permanent link">&para;</a></h2>
 <p>Launch an app by starting a WDA session and print the session id.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-116-1" name="__codelineno-116-1" href="#__codelineno-116-1"></a>pymobiledevice3 developer wda launch [OPTIONS] {bundle_id}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-118-1" name="__codelineno-118-1" href="#__codelineno-118-1"></a>pymobiledevice3 developer wda launch [OPTIONS] {bundle_id}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -11472,7 +11646,7 @@ audio of its own, so the playback is host-local).</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="wda-tap"><code>wda tap</code><a class="headerlink" href="#wda-tap" title="Permanent link">&para;</a></h2>
 <p>Tap an element (typically a button) using a WDA selector.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-117-1" name="__codelineno-117-1" href="#__codelineno-117-1"></a>pymobiledevice3 developer wda tap [OPTIONS] {selector}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-119-1" name="__codelineno-119-1" href="#__codelineno-119-1"></a>pymobiledevice3 developer wda tap [OPTIONS] {selector}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -11543,7 +11717,7 @@ audio of its own, so the playback is host-local).</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="wda-press"><code>wda press</code><a class="headerlink" href="#wda-press" title="Permanent link">&para;</a></h2>
 <p>Press one or more device buttons (e.g. home, volumeup, volumedown, lock).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-118-1" name="__codelineno-118-1" href="#__codelineno-118-1"></a>pymobiledevice3 developer wda press [OPTIONS] {names}...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-120-1" name="__codelineno-120-1" href="#__codelineno-120-1"></a>pymobiledevice3 developer wda press [OPTIONS] {names}...
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -11606,7 +11780,7 @@ audio of its own, so the playback is host-local).</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="wda-unlock"><code>wda unlock</code><a class="headerlink" href="#wda-unlock" title="Permanent link">&para;</a></h2>
 <p>Unlock the device through WDA's unlock endpoint.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-119-1" name="__codelineno-119-1" href="#__codelineno-119-1"></a>pymobiledevice3 developer wda unlock [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-121-1" name="__codelineno-121-1" href="#__codelineno-121-1"></a>pymobiledevice3 developer wda unlock [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
 <table>
@@ -11654,7 +11828,7 @@ audio of its own, so the playback is host-local).</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="wda-list-items"><code>wda list-items</code><a class="headerlink" href="#wda-list-items" title="Permanent link">&para;</a></h2>
 <p>Show tappable WDA elements (use with 'tap' selectors).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-120-1" name="__codelineno-120-1" href="#__codelineno-120-1"></a>pymobiledevice3 developer wda list-items [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-122-1" name="__codelineno-122-1" href="#__codelineno-122-1"></a>pymobiledevice3 developer wda list-items [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
 <table>
@@ -11718,7 +11892,7 @@ audio of its own, so the playback is host-local).</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="wda-screenshot"><code>wda screenshot</code><a class="headerlink" href="#wda-screenshot" title="Permanent link">&para;</a></h2>
 <p>Take a screenshot via WDA and save it as PNG.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-121-1" name="__codelineno-121-1" href="#__codelineno-121-1"></a>pymobiledevice3 developer wda screenshot [OPTIONS] {out}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-123-1" name="__codelineno-123-1" href="#__codelineno-123-1"></a>pymobiledevice3 developer wda screenshot [OPTIONS] {out}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -11781,7 +11955,7 @@ audio of its own, so the playback is host-local).</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="wda-status"><code>wda status</code><a class="headerlink" href="#wda-status" title="Permanent link">&para;</a></h2>
 <p>Show the WDA server status as JSON (useful to check that WDA is reachable).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-122-1" name="__codelineno-122-1" href="#__codelineno-122-1"></a>pymobiledevice3 developer wda status [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-124-1" name="__codelineno-124-1" href="#__codelineno-124-1"></a>pymobiledevice3 developer wda status [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
 <table>
@@ -11825,7 +11999,7 @@ audio of its own, so the playback is host-local).</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="wda-type"><code>wda type</code><a class="headerlink" href="#wda-type" title="Permanent link">&para;</a></h2>
 <p>Type text into the focused element.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-123-1" name="__codelineno-123-1" href="#__codelineno-123-1"></a>pymobiledevice3 developer wda type [OPTIONS] {text}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-125-1" name="__codelineno-125-1" href="#__codelineno-125-1"></a>pymobiledevice3 developer wda type [OPTIONS] {text}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -11892,7 +12066,7 @@ audio of its own, so the playback is host-local).</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="wda-swipe"><code>wda swipe</code><a class="headerlink" href="#wda-swipe" title="Permanent link">&para;</a></h2>
 <p>Swipe from one coordinate to another.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-124-1" name="__codelineno-124-1" href="#__codelineno-124-1"></a>pymobiledevice3 developer wda swipe [OPTIONS] {start_x} {start_y} {end_x} {end_y}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-126-1" name="__codelineno-126-1" href="#__codelineno-126-1"></a>pymobiledevice3 developer wda swipe [OPTIONS] {start_x} {start_y} {end_x} {end_y}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
@@ -11975,7 +12149,7 @@ audio of its own, so the playback is host-local).</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="wda-window-size"><code>wda window-size</code><a class="headerlink" href="#wda-window-size" title="Permanent link">&para;</a></h2>
 <p>Show window size (screen dimensions).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-125-1" name="__codelineno-125-1" href="#__codelineno-125-1"></a>pymobiledevice3 developer wda window-size [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-127-1" name="__codelineno-127-1" href="#__codelineno-127-1"></a>pymobiledevice3 developer wda window-size [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
 <table>
