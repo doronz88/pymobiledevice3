@@ -777,7 +777,7 @@ async def core_device_hid_tap(
     """Tap at (X, Y). Unlike universal-hid-service, needs no media stream.
 
     X/Y are 0..1 across the panel in its native orientation, not the screen as
-    held; on a rotated device see ``get-display-info`` for the rotation.
+    held; on a rotated device see ``currentOrientation`` in ``get-display-info``.
     """
     async with IndigoHIDService(service_provider) as service:
         await service.tap(x, y, hold, target)
@@ -805,7 +805,7 @@ async def core_device_hid_drag(
     """Drag from (X1, Y1) to (X2, Y2). Unlike universal-hid-service, needs no media stream.
 
     X/Y are 0..1 across the panel in its native orientation, not the screen as
-    held; on a rotated device see ``get-display-info`` for the rotation.
+    held; on a rotated device see ``currentOrientation`` in ``get-display-info``.
     """
     async with IndigoHIDService(service_provider) as service:
         await service.drag(x1, y1, x2, y2, steps, duration, _DIGITIZER_EDGES[edge], second, target)
@@ -867,6 +867,10 @@ async def core_device_universal_hid_service_send_report(
 #                                         # → displays[0].currentMode.size
 #     hid_x = round(px_x * 65535 / px_w)
 #     hid_y = round(px_y * 65535 / px_h)
+#
+# Both axes follow the panel in its native orientation, not the screen as
+# held: with `currentOrientation` rot270 (landscapeLeft), screen point
+# (sx, sy) of 0..1 is sent as (1 - sy, sx).
 #
 # Useful anchors regardless of resolution:
 #
@@ -944,7 +948,7 @@ async def core_device_universal_hid_service_tap(
     X/Y are 0..65535 normalised across the panel in its native orientation,
     not the screen as held — see the coordinate-system comment at the top of
     this section, or ``developer core-device get-display-info`` for pixel
-    dimensions and the current rotation.
+    dimensions and the current rotation (``currentOrientation``).
     Auto-opens a media stream so the touch reaches UIKit.
     """
     async with touch_session(service_provider) as service:
@@ -957,8 +961,8 @@ async def core_device_universal_hid_service_drag(
     service_provider: RSDServiceProviderDep,
     x1: Annotated[int, typer.Argument(help="Start X (0..65535, native orientation)")],
     y1: Annotated[int, typer.Argument(help="Start Y (0..65535, native orientation)")],
-    x2: Annotated[int, typer.Argument(help="End X (0..65535)")],
-    y2: Annotated[int, typer.Argument(help="End Y (0..65535)")],
+    x2: Annotated[int, typer.Argument(help="End X (0..65535, native orientation)")],
+    y2: Annotated[int, typer.Argument(help="End Y (0..65535, native orientation)")],
     steps: Annotated[int, typer.Option("--steps", help="Interpolated frames")] = 30,
     duration: Annotated[float, typer.Option("--duration", help="Drag time, seconds")] = 0.6,
     touch_service_id: Annotated[
@@ -970,7 +974,8 @@ async def core_device_universal_hid_service_drag(
 
     X/Y are 0..65535 normalised across the panel in its native orientation,
     not the screen as held. Use ``developer core-device get-display-info`` to
-    look up the device's pixel dimensions and current rotation.
+    look up the device's pixel dimensions and current rotation
+    (``currentOrientation``).
     """
     async with touch_session(service_provider) as service:
         await _do_drag(
