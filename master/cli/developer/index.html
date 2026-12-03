@@ -10549,6 +10549,8 @@ RSD tunnel otherwise.</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
 <h2 id="core-device-hid-tap"><code>core-device hid tap</code><a class="headerlink" href="#core-device-hid-tap" title="Permanent link">&para;</a></h2>
 <p>Tap at (X, Y). Unlike universal-hid-service, needs no media stream.</p>
+<p>X/Y are 0..1 across the panel in its native orientation, not the screen as
+held; on a rotated device see <code>currentOrientation</code> in <code>get-display-info</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-99-1" name="__codelineno-99-1" href="#__codelineno-99-1"></a>pymobiledevice3 developer core-device hid tap [OPTIONS] {x} {y}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
@@ -10562,11 +10564,11 @@ RSD tunnel otherwise.</p>
 <tbody>
 <tr>
 <td><code>x &lt;float range&gt;</code></td>
-<td>X (0..1, 0=left, 1=right) [0&lt;=x&lt;=1; required]</td>
+<td>X (0..1, 0=left, 1=right, native orientation) [0&lt;=x&lt;=1; required]</td>
 </tr>
 <tr>
 <td><code>y &lt;float range&gt;</code></td>
-<td>Y (0..1, 0=top, 1=bottom) [0&lt;=x&lt;=1; required]</td>
+<td>Y (0..1, 0=top, 1=bottom, native orientation) [0&lt;=x&lt;=1; required]</td>
 </tr>
 </tbody>
 </table>
@@ -10604,6 +10606,8 @@ RSD tunnel otherwise.</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
 <h2 id="core-device-hid-drag"><code>core-device hid drag</code><a class="headerlink" href="#core-device-hid-drag" title="Permanent link">&para;</a></h2>
 <p>Drag from (X1, Y1) to (X2, Y2). Unlike universal-hid-service, needs no media stream.</p>
+<p>X/Y are 0..1 across the panel in its native orientation, not the screen as
+held; on a rotated device see <code>currentOrientation</code> in <code>get-display-info</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-100-1" name="__codelineno-100-1" href="#__codelineno-100-1"></a>pymobiledevice3 developer core-device hid drag [OPTIONS] {x1} {y1} {x2} {y2}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
@@ -10617,19 +10621,19 @@ RSD tunnel otherwise.</p>
 <tbody>
 <tr>
 <td><code>x1 &lt;float range&gt;</code></td>
-<td>Start X (0..1) [0&lt;=x&lt;=1; required]</td>
+<td>Start X (0..1, native orientation) [0&lt;=x&lt;=1; required]</td>
 </tr>
 <tr>
 <td><code>y1 &lt;float range&gt;</code></td>
-<td>Start Y (0..1) [0&lt;=x&lt;=1; required]</td>
+<td>Start Y (0..1, native orientation) [0&lt;=x&lt;=1; required]</td>
 </tr>
 <tr>
 <td><code>x2 &lt;float range&gt;</code></td>
-<td>End X (0..1) [0&lt;=x&lt;=1; required]</td>
+<td>End X (0..1, native orientation) [0&lt;=x&lt;=1; required]</td>
 </tr>
 <tr>
 <td><code>y2 &lt;float range&gt;</code></td>
-<td>End Y (0..1) [0&lt;=x&lt;=1; required]</td>
+<td>End Y (0..1, native orientation) [0&lt;=x&lt;=1; required]</td>
 </tr>
 </tbody>
 </table>
@@ -10760,9 +10764,10 @@ misc/remotexpc_sniffer.py to learn the layout.</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
 <h2 id="core-device-universal-hid-service-tap"><code>core-device universal-hid-service tap</code><a class="headerlink" href="#core-device-universal-hid-service-tap" title="Permanent link">&para;</a></h2>
 <p>Tap at (X, Y) — one mainTouchscreen CONTACT + RELEASE pair.</p>
-<p>X/Y are 0..65535 normalised across the device's screen — see the
-coordinate-system comment at the top of this section, or
-<code>developer core-device get-display-info</code> for pixel dimensions.
+<p>X/Y are 0..65535 normalised across the panel in its native orientation,
+not the screen as held — see the coordinate-system comment at the top of
+this section, or <code>developer core-device get-display-info</code> for pixel
+dimensions and the current rotation (<code>currentOrientation</code>).
 Auto-opens a media stream so the touch reaches UIKit.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-103-1" name="__codelineno-103-1" href="#__codelineno-103-1"></a>pymobiledevice3 developer core-device universal-hid-service tap [OPTIONS] {x} {y}
 </code></pre></div>
@@ -10777,11 +10782,11 @@ Auto-opens a media stream so the touch reaches UIKit.</p>
 <tbody>
 <tr>
 <td><code>x &lt;int&gt;</code></td>
-<td>X (0..65535, 0=left, 65535=right) [required]</td>
+<td>X (0..65535, 0=left, 65535=right, native orientation) [required]</td>
 </tr>
 <tr>
 <td><code>y &lt;int&gt;</code></td>
-<td>Y (0..65535, 0=top, 65535=bottom) [required]</td>
+<td>Y (0..65535, 0=top, 65535=bottom, native orientation) [required]</td>
 </tr>
 </tbody>
 </table>
@@ -10815,9 +10820,10 @@ Auto-opens a media stream so the touch reaches UIKit.</p>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--udid</code>.</p>
 <h2 id="core-device-universal-hid-service-drag"><code>core-device universal-hid-service drag</code><a class="headerlink" href="#core-device-universal-hid-service-drag" title="Permanent link">&para;</a></h2>
 <p>Drag from (X1, Y1) to (X2, Y2) — streaming CONTACT reports, then RELEASE.</p>
-<p>X/Y are 0..65535 normalised across the device's screen. Use
-<code>developer core-device get-display-info</code> to look up the device's
-pixel dimensions if you need to convert from pixel coordinates.</p>
+<p>X/Y are 0..65535 normalised across the panel in its native orientation,
+not the screen as held. Use <code>developer core-device get-display-info</code> to
+look up the device's pixel dimensions and current rotation
+(<code>currentOrientation</code>).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-104-1" name="__codelineno-104-1" href="#__codelineno-104-1"></a>pymobiledevice3 developer core-device universal-hid-service drag [OPTIONS] {x1} {y1} {x2} {y2}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
@@ -10831,19 +10837,19 @@ pixel dimensions if you need to convert from pixel coordinates.</p>
 <tbody>
 <tr>
 <td><code>x1 &lt;int&gt;</code></td>
-<td>Start X (0..65535, screen-normalised) [required]</td>
+<td>Start X (0..65535, native orientation) [required]</td>
 </tr>
 <tr>
 <td><code>y1 &lt;int&gt;</code></td>
-<td>Start Y (0..65535, screen-normalised) [required]</td>
+<td>Start Y (0..65535, native orientation) [required]</td>
 </tr>
 <tr>
 <td><code>x2 &lt;int&gt;</code></td>
-<td>End X (0..65535) [required]</td>
+<td>End X (0..65535, native orientation) [required]</td>
 </tr>
 <tr>
 <td><code>y2 &lt;int&gt;</code></td>
-<td>End Y (0..65535) [required]</td>
+<td>End Y (0..65535, native orientation) [required]</td>
 </tr>
 </tbody>
 </table>
