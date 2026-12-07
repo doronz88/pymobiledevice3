@@ -1286,28 +1286,29 @@ class ScreenStreamServer:
 
     @staticmethod
     def _missing_audio_deps() -> list[str]:
-        """Audio decode uses macOS's AudioToolbox via ctypes -- no pip
-        dependencies required. Kept as a method so /audio.bin can return
-        a clear error on non-macOS hosts."""
+        """Audio decode uses AudioToolbox via ctypes on macOS and PyAV
+        elsewhere. Kept as a method so /audio.bin can return a clear
+        error when PyAV is not installed."""
+        import importlib.util
         import sys
 
-        return [] if sys.platform == "darwin" else ["macOS (AudioToolbox)"]
+        return [] if sys.platform == "darwin" or importlib.util.find_spec("av") else ["av"]
 
     # ----- audio-stream lifecycle (parallel to video) ----------------------
     # AAC-ELD decode lives in :mod:`aac_eld`; see that module for the
-    # AudioToolbox-via-ctypes plumbing. Output here is s16le 48 kHz
+    # AudioToolbox-via-ctypes / libav plumbing. Output here is s16le 48 kHz
     # stereo interleaved PCM, broadcast in length-prefixed chunks to
     # /audio.bin subscribers (~192 KB/s).
     async def _audio_udp_recv(self, transport: UdpMediaTransport) -> None:
         """Receive RTP audio packets, strip the RTP header, decode the
-        AAC-ELD AU via AudioToolbox, and broadcast the interleaved s16le
+        AAC-ELD AU (:mod:`aac_eld`), and broadcast the interleaved s16le
         PCM to /audio.bin subscribers."""
         try:
             decoder = AACELDDecoder(AAC_ELD_ASC_48K_STEREO_480)
         except Exception:
-            logger.exception("AudioToolbox AAC-ELD decoder failed to open")
+            logger.exception("AAC-ELD decoder failed to open")
             return
-        logger.info("audio decoder ready: AudioToolbox AAC-ELD -> s16le 48k stereo")
+        logger.info("audio decoder ready: AAC-ELD -> s16le 48k stereo")
 
         # Volume changes on the device side can land us with a packet
         # the decoder rejects -- and once AudioConverter has errored, all
