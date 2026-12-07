@@ -1,21 +1,25 @@
 """
-AAC-ELD -> s16le 48 kHz stereo PCM decoder via macOS AudioToolbox.
+AAC-ELD -> s16le 48 kHz stereo PCM decoder: macOS AudioToolbox, libav (PyAV) elsewhere.
 
 Used by both the browser screen-stream path (screen_stream.py, which
 forwards PCM to /audio.bin subscribers) and the VNC path
 (vnc_server.py, which feeds PCM to an AudioQueue for local playback).
 
-Why not pyav / ffmpeg's aac_at wrapper? Both go through the same
+Why not pyav / ffmpeg's aac_at wrapper on macOS? Both go through the same
 AudioToolbox under the hood, but the wrappers don't surface
 ``mFramesPerPacket`` -- AAC-ELD uses 480-sample frames, but if the
 converter is left at its 1024-default it interprets each input AU as
 a longer block and produces clipped garbage (peak hits int16 max on
 every packet). Driving AudioConverter directly lets us pin the field.
+
+Off macOS the decoder is libav's native ``aac``, which PyAV (a dependency
+there) bundles; its output matches AudioToolbox's to within one LSB.
 """
 
 from __future__ import annotations
 
 import ctypes
+import importlib
 import sys
 from typing import Any, Optional
 
@@ -26,18 +30,45 @@ from typing import Any, Optional
 AAC_ELD_ASC_48K_STEREO_480: bytes = bytes([0xF8, 0xE6, 0x40, 0x00])
 
 
+class LibavAACELDDecoder:
+    """libav (PyAV) AAC-ELD -> s16le 48 kHz stereo PCM decoder, for hosts without AudioToolbox."""
+
+    def __init__(self, magic_cookie: bytes = AAC_ELD_ASC_48K_STEREO_480) -> None:
+        av: Any = importlib.import_module("av")  # no type information, and not installed on macOS
+        asc = bytearray(magic_cookie)
+        # libav takes the frame length from the ASC, where the device leaves frameLengthFlag
+        # (480 rather than 512 samples) clear; AudioToolbox is told through mFramesPerPacket.
+        asc[2] |= 0x10
+        self._packet = av.Packet
+        self._codec = av.CodecContext.create("aac", "r")
+        self._codec.extradata = bytes(asc)
+        self._codec.sample_rate = 48000  # not derived from the ASC; unset, every frame is rejected
+        self._codec.open()
+        self._resampler = av.AudioResampler(format="s16", layout="stereo", rate=48000)
+
+    def decode(self, au: bytes) -> bytes:
+        """Decode one AAC-ELD AU into 1920 bytes of PCM."""
+        return b"".join(
+            bytes(pcm.planes[0])[: pcm.samples * 4]
+            for frame in self._codec.decode(self._packet(au))
+            for pcm in self._resampler.resample(frame)
+        )
+
+
 class AACELDDecoder:
-    """Apple AudioToolbox AAC-ELD -> s16le 48 kHz stereo PCM converter.
-    macOS only. Each call to :meth:`decode` consumes ONE AAC-ELD AU and
-    emits its 480-sample stereo PCM (1920 bytes)."""
+    """AAC-ELD -> s16le 48 kHz stereo PCM converter: Apple AudioToolbox on
+    macOS, :class:`LibavAACELDDecoder` elsewhere. Each call to :meth:`decode`
+    consumes ONE AAC-ELD AU and emits its 480-sample stereo PCM (1920 bytes)."""
 
     _DYLIB = "/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox"
     _FRAMES = 480
     _PCM_BYTES = _FRAMES * 4  # stereo s16
 
     def __init__(self, magic_cookie: bytes = AAC_ELD_ASC_48K_STEREO_480) -> None:
+        self._libav: Optional[LibavAACELDDecoder] = None
         if sys.platform != "darwin":
-            raise RuntimeError("AAC-ELD decode requires macOS (AudioToolbox)")
+            self._libav = LibavAACELDDecoder(magic_cookie)
+            return
 
         def fourcc(s: str) -> int:
             return int.from_bytes(s.encode(), "big")
@@ -145,6 +176,8 @@ class AACELDDecoder:
         """Decode one AAC-ELD AU. Returns 1920 bytes of PCM (480 stereo
         s16 samples = 10 ms @ 48 kHz). Returns empty bytes if the
         converter consumed the AU without emitting (latency frames)."""
+        if self._libav is not None:
+            return self._libav.decode(au)
         self._pending = au
         n = ctypes.c_uint32(self._FRAMES)
         ad = self._BufferList()
