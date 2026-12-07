@@ -1092,6 +1092,27 @@ async def testp_cdp_server_correlates_frames_by_identity_not_document_order(lock
                 await asyncio.sleep(0.5)
             assert await child_frame_count() == 4, "all four child frames must be reported"
 
+            # A child frame is in the tree as soon as it is created, but has a context to read its
+            # document.URL in only once that document commits - wait for all four to load.
+            async def child_frames_loaded() -> bool:
+                loaded = await command(
+                    "Runtime.evaluate",
+                    {
+                        "expression": (
+                            "[...document.querySelectorAll('iframe')].every("
+                            "f => f.contentDocument.URL === f.src && f.contentDocument.readyState === 'complete')"
+                        ),
+                        "returnByValue": True,
+                    },
+                )
+                return loaded["result"]["result"].get("value") is True
+
+            for _ in range(TIMEOUT * 2):
+                if await child_frames_loaded():
+                    break
+                await asyncio.sleep(0.5)
+            assert await child_frames_loaded(), "all four child frames must load"
+
             document_order = await command(
                 "Runtime.evaluate",
                 {"expression": "[...document.querySelectorAll('iframe')].map(f => f.name)", "returnByValue": True},
