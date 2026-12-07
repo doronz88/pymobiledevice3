@@ -840,6 +840,34 @@ async def testp_cdp_server_evaluate_awaits_a_promise_for_a_client(lockdown: Lock
             await client.close()
 
 
+async def testp_cdp_server_runtime_enable_alone_announces_the_loaded_contexts(lockdown: LockdownClient) -> None:
+    """
+    Chrome announces the contexts that already exist on Runtime.enable. WebKit up to iOS 26 does
+    so only once the Page domain is enabled, so a client that enables nothing but Runtime on a
+    loaded page was told of no context at all (#2249).
+    """
+    async with cdp_server_with_safari_page(lockdown) as (port, targets):
+        client = CdpWebsocketClient(port, targets[0]["id"])
+        await asyncio.wait_for(client.connect(), TIMEOUT)
+        try:
+            await client.send({"id": 1, "method": "Runtime.enable", "params": {}})
+
+            async def wait_for_context() -> dict[str, Any]:
+                while True:
+                    message = await client.receive()
+                    if message.get("method") == "Runtime.executionContextCreated":
+                        return message["params"]["context"]
+
+            context = await asyncio.wait_for(wait_for_context(), TIMEOUT)
+            assert context["auxData"].get("isDefault") is True, context
+            result = await client.command(
+                2, "Runtime.evaluate", {"expression": "40 + 2", "contextId": context["id"], "returnByValue": True}
+            )
+            assert result["result"]["result"].get("value") == 42, result
+        finally:
+            await client.close()
+
+
 async def testp_cdp_server_types_text_into_the_page(lockdown: LockdownClient) -> None:
     """
     WebKit has no Input domain, so the bridge types in-page. Two shapes have to work, because a
@@ -2908,6 +2936,29 @@ async def test_evaluate_await_promise_settles_the_result_through_call_function_o
             await target._dispatch_target_message({"id": 2, "result": reply})
             assert target.output_queue.get_nowait() == {"id": 2, "result": reply}
             assert len(sent) == calls + 1
+
+
+async def test_runtime_enable_enables_the_page_domain_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """WebKit up to iOS 26 announces execution contexts only while the Page domain is enabled, so
+    a client that enables Runtime alone must have Page enabled for it, ahead of Runtime (#2249)."""
+
+    def forwarded(sent: list[dict[str, Any]]) -> list[str]:
+        return [json.loads(m["params"]["message"])["method"] for m in sent]
+
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        await target._runtime_enable({"id": 1, "method": "Runtime.enable", "params": {}})
+        assert forwarded(sent) == ["Page.enable", "Runtime.enable", "Inspector.enable"]
+        assert "Page.enable" in target._setup_messages, "it must be replayed onto a target that takes over"
+
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        target._setup_messages["Page.enable"] = {}  # the client enabled Page itself
+        await target._runtime_enable({"id": 1, "method": "Runtime.enable", "params": {}})
+        assert forwarded(sent) == ["Runtime.enable", "Inspector.enable"]
+
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        target._flat = True  # a JSContext has no Page domain
+        await target._runtime_enable({"id": 1, "method": "Runtime.enable", "params": {}})
+        assert "Page.enable" not in [m["method"] for m in sent]
 
 
 async def test_user_preference_overrides_are_translated_and_replayed(monkeypatch: pytest.MonkeyPatch) -> None:

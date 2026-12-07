@@ -2803,6 +2803,12 @@ class CdpTarget:
         await self._send_message_to_target(message)
 
     async def _runtime_enable(self, message: dict[str, Any]):
+        if not self._flat and "Page.enable" not in self._setup_messages:
+            # Chrome announces a page's contexts on Runtime.enable alone. WebKit up to iOS 26
+            # reports them - the existing ones and every later one - only while the Page domain
+            # is enabled (PageRuntimeAgent asks the enabled page agent for the frame id), so a
+            # client that enables nothing but Runtime was told of no context at all.
+            await self._send_message_to_target({"id": self.next_internal_id(), "method": "Page.enable", "params": {}})
         await self._send_message_to_target(message)
         # WebKit only reports the console's inspect() through Inspector.inspect once the Inspector
         # domain is enabled - something no Chrome client sends, as V8 has no such domain.
