@@ -3788,6 +3788,47 @@ class CdpTarget:
             return True
         return bool(self._flat) and script_id is not None and script_id not in self._script_id_to_url
 
+    def _fold_async_function_frames(self, frames: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Show an async function the way Chrome does: as one frame carrying its name.
+
+        JavaScriptCore up to iOS 18 runs an async function's body as an anonymous function, resumed
+        by its `asyncFunctionResume` builtin - called from the function itself until the first
+        await, from the promise job builtins after it. A pause inside one then read
+        `"", asyncFunctionResume, main` where a client expects `main`: the Call Stack names no
+        function, and a client that follows a function by name loses it at once. Name the body
+        after the function - WebKit names the function's own scope - and drop the builtins, which
+        live in a script that is never announced, and the function's now redundant frame.
+        """
+        folded: list[dict[str, Any]] = []
+        index = 0
+        while index < len(frames):
+            frame = frames[index]
+            folded.append(frame)
+            index += 1
+            if index >= len(frames) or not self._is_async_resume_frame(frames[index]):
+                continue
+            if not frame.get("functionName"):
+                scopes: list[dict[str, Any]] = frame.get("scopeChain") or []
+                frame["functionName"] = next((scope["name"] for scope in scopes if scope.get("name")), "")
+            builtin_script = frames[index]["location"]["scriptId"]
+            while index < len(frames) and frames[index].get("location", {}).get("scriptId") == builtin_script:
+                index += 1
+            if (
+                index < len(frames)
+                and frame["functionName"]
+                and frames[index].get("functionName") == frame["functionName"]
+                and frames[index].get("location", {}).get("scriptId") == frame.get("location", {}).get("scriptId")
+            ):
+                index += 1
+        return folded
+
+    def _is_async_resume_frame(self, frame: dict[str, Any]) -> bool:
+        location: dict[str, Any] = frame.get("location") or {}
+        return (
+            frame.get("functionName") == "asyncFunctionResume"
+            and location.get("scriptId") not in self._script_id_to_url
+        )
+
     async def _debugger_paused(self, message: dict[str, Any]):
         params = message["params"]
         params["reason"] = DEBUGGER_PAUSED_REASON.get(params["reason"], "other")
@@ -3797,7 +3838,7 @@ class CdpTarget:
         # has (see _is_real_call_frame), omits the required `url`, and uses scope-type enum values
         # Chrome rejects. Untranslated, Chrome's SDK throws while building the paused state and the
         # Sources panel never shows the pause. Drop the native frame and reshape the rest in place.
-        all_frames: list[dict[str, Any]] = params.get("callFrames", [])
+        all_frames: list[dict[str, Any]] = self._fold_async_function_frames(params.get("callFrames", []))
         frames = [f for f in all_frames if self._is_real_call_frame(f) and not self._is_inspector_frame(f)]
         # Keep the top frame even if it somehow fails the tests, so a pause is never frameless.
         params["callFrames"] = frames or all_frames[:1]
