@@ -1833,6 +1833,10 @@ async def testp_cdp_server_steps_through_a_large_file_end_to_end(lockdown: Lockd
                 except (asyncio.TimeoutError, TimeoutError):
                     if steps >= calls:  # main returned; nothing left to pause in
                         break
+                    done = await call("Runtime.evaluate", {"expression": "window.__done", "returnByValue": True})
+                    if int(lockdown.product_version.split(".")[0]) < 26 and "value" in done["result"]["result"]:
+                        # Seen on iOS 18.6.2: a step over an await resumes and main runs to its end.
+                        pytest.xfail("WebKit before iOS 26 does not pause again after a step over an await")
                     raise AssertionError(f"step-over #{steps} did not land within 5s") from None
                 frame = paused["callFrames"][0]
                 if frame.get("functionName") != "main":
@@ -3213,6 +3217,56 @@ async def test_a_paused_stack_drops_webkit_native_frames(monkeypatch: pytest.Mon
         scope = frames[0]["scopeChain"][0]
         assert scope["type"] == "global" and "startLocation" in scope and "location" not in scope
         assert event["params"]["reason"] == "other", "DebuggerStatement maps to Chrome's 'other'"
+
+
+async def test_a_paused_async_function_is_one_frame_with_its_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """JavaScriptCore up to iOS 18 pauses in an async function as an anonymous body frame on top of
+    its asyncFunctionResume builtin - and, until the first await, the function's own frame. Chrome
+    shows the one function; a client that follows it by name lost it at the first pause."""
+
+    def frame(
+        id_: str, name: str, script: str, line: int, scope_names: tuple[Optional[str], ...] = ()
+    ) -> dict[str, Any]:
+        scopes: list[dict[str, Any]] = [{"type": "closure", "object": {"objectId": id_}} for _ in scope_names]
+        for scope, scope_name in zip(scopes, scope_names):
+            if scope_name is not None:
+                scope["name"] = scope_name
+        return {
+            "callFrameId": id_,
+            "functionName": name,
+            "location": {"scriptId": script, "lineNumber": line, "columnNumber": 0},
+            "scopeChain": scopes,
+        }
+
+    async def paused(frames: list[dict[str, Any]]) -> list[tuple[str, str]]:
+        with offline_cdp_target(monkeypatch) as (target, _):
+            target._script_id_to_url.update({"74": "large.js", "75": ""})
+            await target._debugger_paused({
+                "method": "Debugger.paused",
+                "params": {"reason": "DebuggerStatement", "callFrames": frames},
+            })
+            event = target.output_queue.get_nowait()
+            return [(f["callFrameId"], f["functionName"]) for f in event["params"]["callFrames"]]
+
+    # Before the first await: the body, the builtin, the function that started it, its caller.
+    assert await paused([
+        frame("body", "", "74", 22, (None, None, "main")),
+        frame("resume", "asyncFunctionResume", "9", 0),
+        frame("wrapper", "main", "74", 20, ("main",)),
+        frame("caller", "", "75", 0),
+    ]) == [("body", "main"), ("caller", "")]
+    # After it: the body is resumed from the promise job builtins, with nothing of the page below.
+    assert await paused([
+        frame("body", "", "74", 23, (None, None, "main")),
+        frame("resume", "asyncFunctionResume", "9", 0),
+        frame("job", "promiseReactionJobWithoutPromise", "9", 0),
+    ]) == [("body", "main")]
+    # A page's own function of that name, in a script the page announced, is left alone.
+    assert await paused([
+        frame("inner", "", "74", 3),
+        frame("mine", "asyncFunctionResume", "74", 9),
+        frame("caller", "main", "74", 20),
+    ]) == [("inner", ""), ("mine", "asyncFunctionResume"), ("caller", "main")]
 
 
 async def test_a_paused_stack_drops_the_injected_script_harness(monkeypatch: pytest.MonkeyPatch) -> None:
