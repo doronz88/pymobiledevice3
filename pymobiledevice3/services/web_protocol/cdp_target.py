@@ -2911,7 +2911,51 @@ class CdpTarget:
                 },
             })
             return
+        if params.get("awaitPromise"):
+            await self._runtime_evaluate_awaited(message)
+            return
         await self._send_message_to_target(message)
+
+    async def _runtime_evaluate_awaited(self, message: dict[str, Any]) -> None:
+        """Runtime.evaluate with Chrome's `awaitPromise`, which WebKit's evaluate does not have.
+
+        WebKit ignores the flag and answers with the promise itself - by value, `{}`. Only its
+        callFunctionOn can await, so evaluate to a remote object first and, if the result is an
+        object, settle it through an async function called on it: that follows any thenable (see
+        _adopt_thenable_result) and hands back anything else unchanged. Both steps are forwarded
+        under the client's id without blocking - a promise may take arbitrarily long to settle.
+        """
+        params = message["params"]
+        by_value = {key: params[key] for key in ("returnByValue", "generatePreview") if key in params}
+
+        async def answer(reply: dict[str, Any]) -> None:
+            await self.output_queue.put(reply)
+
+        async def settle(reply: dict[str, Any]) -> None:
+            result = reply.get("result", {})
+            remote_object = result.get("result", {})
+            object_id = remote_object.get("objectId")
+            if result.get("wasThrown") or remote_object.get("type") != "object" or not isinstance(object_id, str):
+                # Threw, failed, or a value there is nothing to await on - which reads the same
+                # by value or not.
+                await answer(reply)
+                return
+            await self._forward_and_translate(
+                message,
+                {
+                    "method": "Runtime.callFunctionOn",
+                    "params": {
+                        "objectId": object_id,
+                        "functionDeclaration": "async function() { return this; }",
+                        "awaitPromise": True,
+                        **by_value,
+                    },
+                },
+                answer,
+            )
+
+        evaluate = {key: value for key, value in params.items() if key not in ("awaitPromise", "returnByValue")}
+        await self._forward_and_translate(message, {"method": "Runtime.evaluate", "params": evaluate}, settle)
 
     @staticmethod
     def _translate_user_gesture(params: dict[str, Any]) -> None:

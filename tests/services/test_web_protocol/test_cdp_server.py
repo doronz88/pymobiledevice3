@@ -801,6 +801,45 @@ async def testp_cdp_server_awaits_a_thenable_for_a_client(lockdown: LockdownClie
             await client.close()
 
 
+async def testp_cdp_server_evaluate_awaits_a_promise_for_a_client(lockdown: LockdownClient) -> None:
+    """
+    WebKit's Runtime.evaluate has no awaitPromise: it ignored the flag and answered with the
+    promise itself, `{}` by value (#2248). The bridge settles the result for the client.
+    """
+    async with cdp_server_with_safari_page(lockdown) as (port, targets):
+        client = CdpWebsocketClient(port, targets[0]["id"])
+        await asyncio.wait_for(client.connect(), TIMEOUT)
+        message_ids = itertools.count(1)
+
+        async def evaluate(expression: str, **params: Any) -> dict[str, Any]:
+            response = await client.command(
+                next(message_ids), "Runtime.evaluate", {"expression": expression, "awaitPromise": True, **params}
+            )
+            return response["result"]
+
+        try:
+            awaited = await evaluate("(async () => 42)()", returnByValue=True)
+            assert awaited["result"].get("value") == 42, f"a promise must be awaited: {awaited}"
+            slow = await evaluate(
+                "new Promise(resolve => setTimeout(() => resolve({a: [1]}), 300))", returnByValue=True
+            )
+            assert slow["result"].get("value") == {"a": [1]}, slow
+            thenable = await evaluate("({then(resolve) { resolve('adopted'); }})", returnByValue=True)
+            assert thenable["result"].get("value") == "adopted", thenable
+            rejected = await evaluate("Promise.reject(new Error('boom'))", returnByValue=True)
+            assert rejected.get("wasThrown") is True, f"a rejected promise must throw: {rejected}"
+            assert "boom" in rejected["result"].get("description", ""), rejected
+            # What needs no awaiting must come back unchanged, by value or as a remote object.
+            assert (await evaluate("44", returnByValue=True))["result"].get("value") == 44
+            assert (await evaluate("({b: 2})", returnByValue=True))["result"].get("value") == {"b": 2}
+            thrown = await evaluate("(() => { throw new Error('sync'); })()", returnByValue=True)
+            assert thrown.get("wasThrown") is True and "sync" in thrown["result"].get("description", ""), thrown
+            remote = await evaluate("Promise.resolve(document.body)")
+            assert remote["result"].get("subtype") == "node" and "objectId" in remote["result"], remote
+        finally:
+            await client.close()
+
+
 async def testp_cdp_server_types_text_into_the_page(lockdown: LockdownClient) -> None:
     """
     WebKit has no Input domain, so the bridge types in-page. Two shapes have to work, because a
@@ -2803,6 +2842,51 @@ async def test_call_function_on_without_object_id_targets_the_context_global(mon
         assert forwarded["method"] == "Runtime.callFunctionOn"
         assert forwarded["params"]["objectId"] == "GLOBAL", "the call targets the resolved global object"
         assert "executionContextId" not in forwarded["params"], "WebKit takes no execution context here"
+
+
+async def test_evaluate_await_promise_settles_the_result_through_call_function_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WebKit's Runtime.evaluate has no awaitPromise (#2248): the bridge evaluates to a remote
+    object and awaits it with callFunctionOn, both under the client's id."""
+    request = {
+        "id": 2,
+        "method": "Runtime.evaluate",
+        "params": {"expression": "(async () => 42)()", "awaitPromise": True, "returnByValue": True},
+    }
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        target._flat = True  # the flat path sends the raw message (no Target envelope)
+        await target._runtime_evaluate(json.loads(json.dumps(request)))
+        assert {k: sent[-1][k] for k in ("method", "params")} == {
+            "method": "Runtime.evaluate",
+            "params": {"expression": "(async () => 42)()"},
+        }, "the promise must come back as a remote object, not by value"
+        await target._dispatch_target_message({
+            "id": 2,
+            "result": {"result": {"type": "object", "className": "Promise", "objectId": "PROMISE"}},
+        })
+        assert target.output_queue.empty(), "the client is answered only once the promise settled"
+        assert sent[-1]["method"] == "Runtime.callFunctionOn"
+        assert sent[-1]["params"] == {
+            "objectId": "PROMISE",
+            "functionDeclaration": "async function() { return this; }",
+            "awaitPromise": True,
+            "returnByValue": True,
+        }
+        settled = {"id": 2, "result": {"result": {"type": "number", "value": 42}}}
+        await target._dispatch_target_message(settled)
+        assert target.output_queue.get_nowait() == settled
+
+        # Nothing to await on: a primitive or a throw is answered as it came.
+        for reply in (
+            {"result": {"type": "number", "value": 44}},
+            {"result": {"type": "object", "objectId": "ERROR"}, "wasThrown": True},
+        ):
+            calls = len(sent)
+            await target._runtime_evaluate(json.loads(json.dumps(request)))
+            await target._dispatch_target_message({"id": 2, "result": reply})
+            assert target.output_queue.get_nowait() == {"id": 2, "result": reply}
+            assert len(sent) == calls + 1
 
 
 async def test_user_preference_overrides_are_translated_and_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
