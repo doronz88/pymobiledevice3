@@ -22,6 +22,7 @@ from pymobiledevice3.services.web_protocol.cdp_profiling import (
     snapshot_chunks,
     thin_screenshots,
 )
+from pymobiledevice3.services.web_protocol.cdp_repl import rewrite_declarations
 from pymobiledevice3.services.web_protocol.cdp_screencast import ScreenCast
 from pymobiledevice3.services.web_protocol.session_protocol import SessionProtocol
 from pymobiledevice3.services.webinspector import WirTypes, make_target_id
@@ -423,6 +424,9 @@ LOG_MESSAGE_LEVELS = {
     "error": "error",
     "debug": "verbose",
 }
+
+# How many places the last statement of console input may start at are tried, from the end.
+REPL_LAST_STATEMENT_CANDIDATES = 4
 
 # objectGroups DevTools uses for autocomplete's throwOnSideEffect evaluations (completion list and
 # argument hint). These are side-effect-free sub-expression lookups the dropdown needs, so unlike
@@ -3519,10 +3523,63 @@ class CdpTarget:
                 },
             })
             return
+        if params.get("replMode") and isinstance(params.get("expression"), str):
+            await self._rewrite_repl_evaluation(params)
         if params.get("awaitPromise"):
             await self._runtime_evaluate_awaited(message)
             return
         await self._send_message_to_target(message)
+
+    async def _parses(self, source: str) -> bool:
+        response = await self.send_message_with_result("Runtime.parse", {"source": source})
+        return response.get("result", {}).get("result") == "none"
+
+    async def _rewrite_repl_evaluation(self, params: dict[str, Any]) -> None:
+        """Give console input (Chrome's `replMode`) the two things V8's REPL mode adds.
+
+        A `let`, `const` or `class` can be declared again, and `await` works at the top level;
+        JavaScriptCore refuses both. See cdp_repl for the rewriting; every rewritten source is
+        parsed by the device first, and one that does not parse is never run.
+        """
+        source = params["expression"]
+        if await self._parses(source):
+            rewritten = rewrite_declarations(source, False)[0]
+            if rewritten != source and await self._parses(rewritten):
+                params["expression"] = rewritten
+            return
+        # Not a program. With a top-level `await` it is the body of an async function - whose
+        # last statement, if that is an expression, is what the console shows.
+        if "await" not in source:
+            return
+        body, boundaries, declarations = rewrite_declarations(source, True)
+        if not await self._parses(f"(async () => {{{body}\n}})"):
+            body, boundaries, declarations = source, [0], set[int]()
+            if not await self._parses(f"(async () => {{{body}\n}})"):
+                return  # a syntax error of its own; the device words it best
+        wrapped = f"(async () => {{{body}\n}})()"
+        for boundary in reversed(boundaries[-REPL_LAST_STATEMENT_CANDIDATES:]):
+            head = body[:boundary]
+            tail = body[boundary:].rstrip().rstrip(";")
+            if not tail.strip():
+                continue
+            if boundary + len(tail) - len(tail.lstrip()) in declarations:
+                break  # a declaration has no value
+            if (
+                await self._parses(f"(async () => {{{head}\n}})")
+                and await self._parses(f"(async () => (\n{tail}\n))")
+                # A line that reads on from the one before it (`+ b`, `(c)`) is not a statement.
+                and (
+                    head.rstrip().endswith(";")
+                    or not head.strip()
+                    or not await self._parses(f"(async () => (0 {tail}\n))")
+                )
+            ):
+                wrapped = f"(async () => {{{head}\nreturn (\n{tail}\n)}})()"
+                break
+        # The promise is awaited a round trip later; mark it handled now, or one that rejects
+        # first is reported as an unhandled rejection on top of the error the console shows.
+        params["expression"] = f"(promise => (promise.catch(() => {{}}), promise))({wrapped})"
+        params["awaitPromise"] = True
 
     async def _runtime_evaluate_awaited(self, message: dict[str, Any]) -> None:
         """Runtime.evaluate with Chrome's `awaitPromise`, which WebKit's evaluate does not have.

@@ -803,6 +803,45 @@ async def testp_cdp_server_awaits_a_thenable_for_a_client(lockdown: LockdownClie
             await client.close()
 
 
+async def testp_cdp_server_console_input_awaits_and_declares_again(lockdown: LockdownClient) -> None:
+    """
+    What Chrome's console sends carries `replMode`, where V8 lets `await` stand at the top level
+    and a `let`, `const` or `class` be declared again. JavaScriptCore has no such mode.
+    """
+    async with cdp_server_with_safari_page(lockdown) as (port, targets):
+        client = CdpWebsocketClient(port, targets[0]["id"])
+        await asyncio.wait_for(client.connect(), TIMEOUT)
+        message_ids = itertools.count(1)
+
+        async def console(expression: str) -> dict[str, Any]:
+            response = await client.command(
+                next(message_ids), "Runtime.evaluate", {"expression": expression, "replMode": True}
+            )
+            return response["result"]
+
+        try:
+            name = f"pmd3Repl{int(time.time())}"
+            assert (await console("await Promise.resolve(41 + 1);"))["result"].get("value") == 42
+            for value in (1, 2):
+                declared = await console(f"let {name} = {value}")
+                assert not declared.get("wasThrown"), f"a let must be declarable again: {declared}"
+            assert (await console(name))["result"].get("value") == 2
+            slow = f"const {name}r = await new Promise(resolve => setTimeout(() => resolve({{n: 7}}), 200)); {name}r.n"
+            assert (await console(slow))["result"].get("value") == 7, "the last statement is the result"
+            assert (await console(f"{name}r.n"))["result"].get("value") == 7, "the declaration must outlive the await"
+            for answer in ("one", "two"):
+                made = await console(f"class {name}K {{ m() {{ return '{answer}' }} }}\nnew {name}K().m()")
+                assert made["result"].get("value") == answer, made
+            rejected = await console("await Promise.reject(new Error('boom'))")
+            assert rejected.get("wasThrown") is True and "boom" in rejected["result"].get("description", ""), rejected
+            promise = await console("Promise.resolve(1)")
+            assert promise["result"].get("className") == "Promise", "only a top-level await is awaited"
+            broken = await console("foo(")
+            assert broken["result"].get("className") == "SyntaxError", broken
+        finally:
+            await client.close()
+
+
 async def testp_cdp_server_evaluate_awaits_a_promise_for_a_client(lockdown: LockdownClient) -> None:
     """
     WebKit's Runtime.evaluate has no awaitPromise: it ignored the flag and answered with the
@@ -2955,6 +2994,60 @@ async def test_evaluate_await_promise_settles_the_result_through_call_function_o
             await target._dispatch_target_message({"id": 2, "result": reply})
             assert target.output_queue.get_nowait() == {"id": 2, "result": reply}
             assert len(sent) == calls + 1
+
+
+async def test_console_input_awaits_at_the_top_level_and_declares_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Chrome's console evaluates in V8's REPL mode: `await` works at the top level and a `let`,
+    `const` or `class` can be declared again. JavaScriptCore refuses both, so console input
+    (`replMode`) is rewritten - and only into something the device parsed."""
+    handled = "(promise => (promise.catch(() => {}), promise))"
+    unparsable: set[str] = set()
+
+    async def parses(source: str) -> bool:
+        # A stand-in parser: `await` needs an async function, and `(0 x)` is never an expression.
+        return source not in unparsable and "(0 " not in source and ("await" not in source or "async" in source)
+
+    async def forwarded(expression: str, **params: Any) -> dict[str, Any]:
+        with offline_cdp_target(monkeypatch) as (target, sent):
+            target._flat = True  # the flat path sends the raw message (no Target envelope)
+            monkeypatch.setattr(target, "_parses", parses)
+            await target._runtime_evaluate({
+                "id": 1,
+                "method": "Runtime.evaluate",
+                "params": {"expression": expression, "replMode": True, **params},
+            })
+            return sent[-1]["params"]
+
+    assert (await forwarded("let a = 1"))["expression"] == "var a = 1"
+    assert (await forwarded("let a = 1", replMode=False))["expression"] == "let a = 1"
+    unparsable.add("var a = 1")
+    assert (await forwarded("let a = 1"))["expression"] == "let a = 1", "a rewrite that does not parse is not run"
+
+    # The value of the last statement is what the console shows; a declaration has none.
+    assert (await forwarded("await f();"))["expression"] == f"{handled}((async () => {{\nreturn (\nawait f()\n)}})())"
+    assert (await forwarded("const r = await f(); r.x"))["expression"] == (
+        f"{handled}((async () => {{0, r = await f();\nreturn (\n r.x\n)}})())"
+    )
+    assert (await forwarded("const r = await f()"))["expression"] == (
+        f"{handled}((async () => {{0, r = await f()\n}})())"
+    )
+    # A line that reads on from the one before it is not a statement of its own.
+    unparsable.clear()
+
+    async def reads_on(source: str) -> bool:
+        return "(0 " in source or await parses_before(source)
+
+    parses_before, parses = parses, reads_on
+    assert (await forwarded("x = await f()\n+ 2"))["expression"] == (
+        f"{handled}((async () => {{\nreturn (\nx = await f()\n+ 2\n)}})())"
+    )
+    parses = parses_before
+    # The promise is awaited for the client, which did not ask for that.
+    assert "awaitPromise" not in await forwarded("await f()"), "WebKit's evaluate does not await; the bridge does"
+    # Not console input the rewriting is for: a syntax error, and a program with no await.
+    assert (await forwarded("foo("))["expression"] == "foo("
+    unparsable.add("return 5")
+    assert (await forwarded("return 5"))["expression"] == "return 5"
 
 
 async def test_runtime_enable_enables_the_page_domain_first(monkeypatch: pytest.MonkeyPatch) -> None:
