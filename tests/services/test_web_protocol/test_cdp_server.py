@@ -2966,13 +2966,13 @@ async def test_runtime_enable_enables_the_page_domain_first(monkeypatch: pytest.
 
     with offline_cdp_target(monkeypatch) as (target, sent):
         await target._runtime_enable({"id": 1, "method": "Runtime.enable", "params": {}})
-        assert forwarded(sent) == ["Page.enable", "Runtime.enable", "Inspector.enable"]
+        assert forwarded(sent) == ["Page.enable", "Runtime.enable", "Inspector.enable", "Console.enable"]
         assert "Page.enable" in target._setup_messages, "it must be replayed onto a target that takes over"
 
     with offline_cdp_target(monkeypatch) as (target, sent):
         target._setup_messages["Page.enable"] = {}  # the client enabled Page itself
         await target._runtime_enable({"id": 1, "method": "Runtime.enable", "params": {}})
-        assert forwarded(sent) == ["Runtime.enable", "Inspector.enable"]
+        assert forwarded(sent) == ["Runtime.enable", "Inspector.enable", "Console.enable"]
 
     with offline_cdp_target(monkeypatch) as (target, sent):
         target._flat = True  # a JSContext has no Page domain

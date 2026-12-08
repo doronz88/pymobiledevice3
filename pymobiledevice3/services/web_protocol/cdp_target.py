@@ -3414,18 +3414,19 @@ class CdpTarget:
         # WebKit only reports the console's inspect() through Inspector.inspect once the Inspector
         # domain is enabled - something no Chrome client sends, as V8 has no such domain.
         await self._send_message_to_target({"id": self.next_internal_id(), "method": "Inspector.enable", "params": {}})
-        if not self._flat:
-            return
         # Chrome's frontend expects console output to follow from Runtime.enable alone (V8 emits
         # Runtime.consoleAPICalled once the Runtime domain is on) and never enables a console
         # domain on a JavaScript-only target - it sends Log.enable only for frame targets. WebKit
         # gates Console.messageAdded behind Console.enable, so without this every console.log on
-        # the debuggable is silently dropped.
+        # the debuggable is silently dropped. The same goes for a page whose client enables
+        # Runtime and nothing else: it heard no console call, and no logpoint.
         await self._send_message_to_target({
             "id": self.next_internal_id(),
             "method": "Console.enable",
             "params": {},
         })
+        if not self._flat:
+            return
         if JS_CONTEXT_UNIQUE_ID in self._emitted_context_unique_ids:
             return
         # A JSContext debuggable announces no execution context - JavaScriptCore's inspector has no
