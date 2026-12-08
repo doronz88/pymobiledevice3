@@ -58,6 +58,8 @@ REPLY_WAKE_MAX_AGE = 20.0
 # a breakpoint. A 1 ms sleep drops that to nothing; a message that is already queued is still
 # handled without sleeping, so throughput under load is unchanged.
 IDLE_POLL_INTERVAL = 0.001
+# Marks a loaderId handed to the client, so it cannot equal any requestId (see _to_client_ids).
+LOADER_ID_PREFIX = "loader-"
 
 # A navigation that commits in a new process destroys the target the bridge is talking to, and
 # WebKit never answers what was in flight to it. That is exactly when Chrome's frontend asks for
@@ -539,6 +541,11 @@ class CdpTarget:
         self.frame_id = make_target_id(self.app_id, str(self.page_id))
         # WebKit's own id for the top frame, learned from the first frame tree / main-world context.
         self._webkit_frame_id: Optional[str] = None
+        # A navigation to another site loads in a provisional target until it commits; its
+        # document request is sent before that, in the top frame's name. The pending target and
+        # WebKit's id for its top frame, so that request is reported in the client's frame.
+        self._provisional_target_id: Optional[str] = None
+        self._provisional_frame_id: Optional[str] = None
         # WebKit's Web Inspector cannot create isolated worlds (Page.createIsolatedWorld). Chrome
         # clients (Playwright) run their own helpers in one and block until its context is
         # announced. The bridge synthesizes that context and routes evaluations addressed to it
@@ -831,6 +838,10 @@ class CdpTarget:
         # requestId -> {frameId (client), type}, from Network.requestWillBeSent: the fields
         # Network.requestIntercepted omits but Fetch.requestPaused must carry.
         self._request_meta: dict[str, dict[str, Any]] = {}
+        # WebKit's requestId of a document request <-> the id the client knows it by, which is
+        # the document's loaderId (see _to_client_ids).
+        self._document_request_ids: dict[str, str] = {}
+        self._document_request_device_ids: dict[str, str] = {}
         # execution-context uniqueIds already announced to the frontend, to drop duplicate
         # Runtime.executionContextCreated events (WebKit re-announces contexts) that would
         # otherwise corrupt Chrome's RuntimeModel.
@@ -902,7 +913,9 @@ class CdpTarget:
 
     def _to_client_frame_id(self, frame_id: Any) -> Any:
         """WebKit's top-frame id -> the id the client attached with (see self.frame_id)."""
-        return self.frame_id if frame_id == self._webkit_frame_id else frame_id
+        if frame_id == self._webkit_frame_id or (frame_id is not None and frame_id == self._provisional_frame_id):
+            return self.frame_id
+        return frame_id
 
     def _to_device_frame_id(self, frame_id: Any) -> Any:
         """The client's frame id -> WebKit's, the reverse of _to_client_frame_id."""
@@ -1054,7 +1067,40 @@ class CdpTarget:
         """
         Get message from the target to the devtools.
         """
-        return await self.output_queue.get()
+        message = await self.output_queue.get()
+        self._to_client_ids(message)
+        return message
+
+    def _to_client_ids(self, message: dict[str, Any]) -> None:
+        """Give a document request the id of the document it loads.
+
+        Chrome's requestId for a navigation's document request is the loaderId, and that equality
+        is the only thing a client recognizes the request by: without it Playwright's and
+        Puppeteer's goto() return no response. WebKit numbers the two separately, and a loaderId
+        may equal some other request's id, so every loaderId gets a prefix no requestId has and
+        the document request is renamed to it. Done here, where a message leaves for the client,
+        so everything the bridge keeps and compares stays in WebKit's ids.
+        """
+        for key in ("params", "result"):
+            body = message.get(key)
+            if not isinstance(body, dict):
+                continue
+            body_d = cast(dict[str, Any], body)
+            for id_key in ("requestId", "networkId"):
+                request_id = body_d.get(id_key)
+                if isinstance(request_id, str) and request_id in self._document_request_ids:
+                    body_d[id_key] = self._document_request_ids[request_id]
+            frames: list[Any] = [body_d, body_d.get("frame"), body_d.get("frameTree")]
+            while frames:
+                node = frames.pop()
+                if not isinstance(node, dict):
+                    continue
+                node_d = cast(dict[str, Any], node)
+                loader_id = node_d.get("loaderId")
+                if isinstance(loader_id, str) and loader_id and not loader_id.startswith(LOADER_ID_PREFIX):
+                    node_d["loaderId"] = LOADER_ID_PREFIX + loader_id
+                frames.append(node_d.get("frame"))
+                frames.extend(cast(list[Any], node_d.get("childFrames") or []))
 
     async def wait_for_event_id(
         self, id_: int, target_id: Optional[str] = None, timeout: float = WIR_RESULT_TIMEOUT
@@ -1215,6 +1261,11 @@ class CdpTarget:
                 if isinstance(params, dict) and "frameId" in params:
                     params_d = cast(dict[str, Any], params)
                     params_d["frameId"] = self._to_device_frame_id(params_d["frameId"])
+                if isinstance(params, dict):
+                    params_r = cast(dict[str, Any], params)
+                    if params_r.get("requestId") in self._document_request_device_ids:
+                        # A document request, named by the id the client was given (_to_client_ids).
+                        params_r["requestId"] = self._document_request_device_ids[params_r["requestId"]]
                 if message["method"] in self.from_cdp_special_messages_methods:
                     await self.from_cdp_special_messages_methods[message["method"]](message)
                 elif message["method"].split(".", 1)[0] in NOOP_ABSENT_DOMAINS:
@@ -3483,6 +3534,9 @@ class CdpTarget:
             if new_target_id != self.target_id:
                 await self._page_process_replaced()
             self.target_id = new_target_id
+        else:
+            self._provisional_target_id = new_target_id
+            self._provisional_frame_id = None
         # New targets start with all agents disabled; without replaying the frontend's setup no
         # Network/Page/Console/Debugger event ever arrives again after a process swap and the
         # session appears dead after a couple of link clicks.
@@ -3515,6 +3569,9 @@ class CdpTarget:
             # its panels for something it never knew about.
             return
         self._page_targets.discard(destroyed_target_id)
+        if destroyed_target_id == self._provisional_target_id:
+            # The load never committed.
+            self._provisional_target_id = self._provisional_frame_id = None
         self._destroyed_targets.add(destroyed_target_id)
         self._setup_sent_targets.discard(destroyed_target_id)
         self._mark_target_responsive(destroyed_target_id)
@@ -3684,7 +3741,8 @@ class CdpTarget:
         the client attached to, and end the old contexts, so the new ones are announced rather
         than taken for repeats. Otherwise the client is told about a frame it never heard of and
         its navigation never finishes (Playwright's goto() to another site timed out)."""
-        self._webkit_frame_id = None
+        self._webkit_frame_id = self._provisional_frame_id
+        self._provisional_target_id = self._provisional_frame_id = None
         await self._debugger_global_object_cleared({})
 
     async def _debugger_script_parsed(self, message: dict[str, Any]):
@@ -4108,6 +4166,18 @@ class CdpTarget:
         # results depending on timing. Only the main-world context is forwarded.
         if context["type"] != "normal":
             return
+        if (
+            self._provisional_target_id is not None
+            and self._provisional_frame_id is None
+            and self._webkit_frame_id is not None
+            and context["frameId"] != self._webkit_frame_id
+            and context["frameId"] not in self._frame_execution_ids
+        ):
+            # The pending target's first context: its top frame, still on the empty document the
+            # navigation replaces when it commits. Nothing to announce yet; its id is what the
+            # navigation's document request will name.
+            self._provisional_frame_id = context["frameId"]
+            return
         # The main-world context is the top frame's; learn WebKit's id for it and report the id the
         # client attached with (see self.frame_id).
         self._learn_webkit_frame_id(context["frameId"])
@@ -4396,6 +4466,13 @@ class CdpTarget:
                 "frameId": self._to_client_frame_id(params.get("frameId")),
                 "type": params.get("type"),
             }
+            loader_id = params.get("loaderId")
+            if params.get("type") == "Document" and isinstance(loader_id, str) and loader_id:
+                if len(self._document_request_ids) > 512:
+                    self._document_request_ids.clear()
+                    self._document_request_device_ids.clear()
+                self._document_request_ids[request_id] = LOADER_ID_PREFIX + loader_id
+                self._document_request_device_ids[LOADER_ID_PREFIX + loader_id] = request_id
         self._map_frame_ids_outbound(message)
         await self.output_queue.put(message)
 
