@@ -3035,6 +3035,51 @@ async def test_the_top_frame_keeps_its_id_and_gets_new_contexts_across_a_process
         assert events[created]["params"]["context"]["auxData"]["frameId"] == target.frame_id
 
 
+async def test_a_document_request_is_named_by_the_document_it_loads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Chrome's requestId for a navigation's document request is the loaderId, and a client
+    recognizes the request by nothing else: Playwright's and Puppeteer's goto() returned no
+    response. WebKit numbers the two separately, so the request is renamed on its way out - and
+    back, when the client asks about it. A cross-site navigation sends that request from the
+    pending target, whose top frame the client must still see as the frame it attached to."""
+
+    def will_be_sent(request_id: str, type_: str, frame_id: str) -> dict[str, Any]:
+        params = {"requestId": request_id, "frameId": frame_id, "loaderId": "0.9", "type": type_, "request": {}}
+        return {"method": "Network.requestWillBeSent", "params": params}
+
+    def context_created(frame_id: str) -> dict[str, Any]:
+        context = {"id": 1, "type": "normal", "name": "", "frameId": frame_id}
+        return {"method": "Runtime.executionContextCreated", "params": {"context": context}}
+
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        await target._dispatch_target_message(context_created("0.7"))
+        await target.receive()
+        await target._target_created(_target_created("page-2", "page", isProvisional=True))
+        await target.receive()  # Target.targetInfoChanged
+        await target._dispatch_target_message(context_created("0.350"))
+        assert target.output_queue.empty(), "the pending target's empty document is not announced"
+
+        await target._dispatch_target_message(will_be_sent("0.5", "Document", "0.350"))
+        document = (await target.receive())["params"]
+        assert document["requestId"] == document["loaderId"] == "loader-0.9"
+        assert document["frameId"] == target.frame_id
+
+        # Another request that happens to carry the loader's number stays a request of its own.
+        await target._dispatch_target_message(will_be_sent("0.9", "Script", "0.350"))
+        script = (await target.receive())["params"]
+        assert (script["requestId"], script["loaderId"]) == ("0.9", "loader-0.9")
+
+        await target._dispatch_target_message({"method": "Network.loadingFailed", "params": {"requestId": "0.5"}})
+        assert (await target.receive())["params"]["requestId"] == "loader-0.9"
+
+        await target.send({
+            "id": 1,
+            "method": "Network.getSerializedCertificate",
+            "params": {"requestId": "loader-0.9"},
+        })
+        await asyncio.sleep(0.05)
+        assert json.loads(sent[-1]["params"]["message"])["params"]["requestId"] == "0.5"
+
+
 async def test_user_preference_overrides_are_translated_and_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Chrome's dark-mode emulation - Emulation.setAutoDarkModeOverride and the media features of
     Emulation.setEmulatedMedia - maps onto WebKit's Page.overrideUserPreference (the command that
