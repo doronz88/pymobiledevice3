@@ -3399,6 +3399,75 @@ async def test_a_navigation_that_loads_nothing_is_an_error(monkeypatch: pytest.M
         assert "data: URL" in answer(await _drain(target), 5)["errorText"]
 
 
+async def test_init_scripts_and_bindings_run_at_the_start_of_every_document(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Page.addScriptToEvaluateOnNewDocument was acknowledged and dropped ("WebKit has no
+    equivalent"), so Playwright's addInitScript() and exposeFunction() did nothing after a
+    navigation. WebKit does have one - a single bootstrap script per process - which now carries
+    the client's bindings and scripts, and is replayed to the process a cross-site navigation
+    starts. The same script has the page report what the protocol does not: a navigation within
+    the document, without which a single-page application's URL never changed for the client."""
+    with offline_cdp_target(monkeypatch) as (target, sent):
+
+        async def parses(method: str, params: dict[str, Any]) -> dict[str, Any]:
+            broken = "syntax error" in params["source"]
+            return {"result": {"result": "irrecoverable" if broken else "none", "message": "Unexpected identifier"}}
+
+        monkeypatch.setattr(target, "send_message_with_result", parses)
+
+        def bootstrap(target_id: str) -> str:
+            scripts = [
+                m for t, m in _sent_to_target(sent) if t == target_id and m["method"] == "Page.setBootstrapScript"
+            ]
+            return scripts[-1]["params"]["source"]
+
+        await target.send({"id": 1, "method": "Runtime.addBinding", "params": {"name": "report"}})
+        params = {"source": "window.early = 1"}
+        await target.send({"id": 2, "method": "Page.addScriptToEvaluateOnNewDocument", "params": params})
+        events = await _drain(target)
+        identifier = next(event["result"]["identifier"] for event in events if event.get("id") == 2)
+        source = bootstrap("page-1")
+        assert source.index("pushState") < source.index('globalThis["report"]') < source.index("window.early = 1")
+
+        await target._target_created(_target_created("page-2", "page", isProvisional=True, isPaused=True))
+        assert bootstrap("page-2") == source, "the new process runs it too"
+
+        # A script that does not parse would take the bindings and the other scripts down with it.
+        params = {"source": "syntax error"}
+        await target.send({"id": 9, "method": "Page.addScriptToEvaluateOnNewDocument", "params": params})
+        assert "does not parse" in next(e for e in await _drain(target) if e.get("id") == 9)["error"]["message"]
+        assert bootstrap("page-1") == source
+
+        remove = {"identifier": identifier}
+        await target.send({"id": 3, "method": "Page.removeScriptToEvaluateOnNewDocument", "params": remove})
+        await _drain(target)
+        assert "window.early" not in bootstrap("page-1")
+
+        parameters = [{"value": "__pymobiledevice3_binding__"}, {"value": "__pymobiledevice3_navigated__"}]
+        parameters += [{"value": "https://example.com/route"}, {"value": "pushState"}]
+        message = {"source": "console-api", "level": "debug", "text": "", "parameters": parameters}
+        await target._dispatch_target_message({"method": "Console.messageAdded", "params": {"message": message}})
+        events = await _drain(target)
+        assert [event["method"] for event in events] == ["Page.navigatedWithinDocument"]
+        assert events[0]["params"]["url"] == "https://example.com/route"
+
+
+async def test_a_request_body_reaches_the_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    """WebKit sends a request's body inline; Chrome's clients read postDataEntries (Playwright) or
+    ask for it once told there is one (Puppeteer). request.postData() was always null."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+        request = {"url": "https://example.com/post", "method": "POST", "postData": "k=v"}
+        params = {"requestId": "0.5", "frameId": "0.7", "loaderId": "0.9", "type": "Fetch", "request": request}
+        await target._dispatch_target_message({"method": "Network.requestWillBeSent", "params": params})
+        reported = (await target.receive())["params"]["request"]
+        assert reported["hasPostData"] is True
+        assert base64.b64decode(reported["postDataEntries"][0]["bytes"]) == b"k=v"
+
+        await target.send({"id": 1, "method": "Network.getRequestPostData", "params": {"requestId": "0.5"}})
+        assert (await target.receive()) == {"id": 1, "result": {"postData": "k=v"}}
+        await target.send({"id": 2, "method": "Network.getRequestPostData", "params": {"requestId": "0.6"}})
+        assert "error" in await target.receive()
+
+
 async def test_enter_acts_whichever_way_the_client_spells_it(monkeypatch: pytest.MonkeyPatch) -> None:
     """DevTools announces Enter's character in a "char" event; Playwright and Puppeteer put it in
     keyDown's own text and send no "char" - and Enter did nothing for them: no form submitted, no

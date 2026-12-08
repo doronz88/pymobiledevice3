@@ -263,6 +263,28 @@ UNHANDLED_REJECTION_PREFIX = "Unhandled Promise Rejection: "
 # marker as the first argument; the bridge turns those into Runtime.bindingCalled and never
 # forwards them as console output. WebKit has no binding mechanism of its own.
 BINDING_MARKER = "__pymobiledevice3_binding__"
+# The name under which the page reports a navigation within its document, over the channel
+# bindings use. WebKit's protocol reports only new documents (Page.navigatedWithinDocument was
+# added to WebKit in December 2026 and is in no shipped iOS), so a client never learned that a
+# single-page application had changed its URL: Playwright's page.url() went stale and
+# waitForURL() timed out. The top frame's History API and fragment changes are watched in-page.
+HISTORY_BINDING = "__pymobiledevice3_navigated__"
+HISTORY_HOOK_JS = f"""(function () {{
+  if (window !== window.top || history.{HISTORY_BINDING}) {{ return; }}
+  Object.defineProperty(history, '{HISTORY_BINDING}', {{value: true}});
+  const debug = console.debug.bind(console);
+  const report = (kind) => debug('{BINDING_MARKER}', '{HISTORY_BINDING}', location.href, kind);
+  for (const name of ['pushState', 'replaceState']) {{
+    const original = history[name];
+    history[name] = function () {{
+      const result = original.apply(this, arguments);
+      report(name);
+      return result;
+    }};
+  }}
+  addEventListener('popstate', () => report('popstate'));
+  addEventListener('hashchange', () => report('hashchange'));
+}})();"""
 
 # The domains a Node.js inspector target adds on top of Chrome's. Editors attaching "as Node"
 # (VS Code's node attach, WebStorm) send these to a JSContext; WebKit has none of them, so they
@@ -294,6 +316,8 @@ REPLAYED_SETUP_METHODS = frozenset({
     # Fetch.enable (see _fetch_enable): without it the document a cross-site navigation loads is
     # never paused, and a client that routes requests waits for that pause forever.
     "Network.setInterceptionEnabled",
+    # The client's init scripts and bindings (see _update_bootstrap_script).
+    "Page.setBootstrapScript",
     "Page.setEmulatedMedia",
     "Debugger.setBreakpointsActive",
     "Debugger.setPauseOnExceptions",
@@ -660,6 +684,8 @@ class CdpTarget:
         # Top-frame commits counted when the top frame's main world was last announced: whether
         # the document of the latest commit has one (see _announce_restored_document).
         self._context_commit = -1
+        # Scripts the client wants run in every new document, by the identifier it was given.
+        self._init_scripts: dict[str, str] = {}
         # Where the page was in its session history when the client last asked for it.
         self._history_index = 0
         # How many entries lie ahead of the page because the client walked back over them, and
@@ -667,6 +693,7 @@ class CdpTarget:
         # starts a new branch of history, which has nothing ahead.
         self._history_forward = 0
         self._history_walking = False
+        self._init_script_ids = itertools.count(1)
         self._provisional_target_id: Optional[str] = None
         # The target the message being dispatched came from, and for each paused request the
         # target that paused it: a cross-site navigation's document is paused by the provisional
@@ -824,6 +851,9 @@ class CdpTarget:
             "Page.navigate": self._page_navigate,
             "Page.setAdBlockingEnabled": partial(self._simple_response, value=None),
             "Page.addScriptToEvaluateOnNewDocument": self._page_add_script_to_evaluate_on_new_document,
+            "Page.removeScriptToEvaluateOnNewDocument": self._page_remove_script_to_evaluate_on_new_document,
+            "Page.enable": self._page_enable,
+            "Network.getRequestPostData": self._network_get_request_post_data,
             "Input.dispatchTouchEvent": self._input_dispatch_touch_event,
             "Page.createIsolatedWorld": self._page_create_isolated_world,
             # WebKit implements neither, and Chrome's screenshot path is built on both.
@@ -1806,13 +1836,67 @@ class CdpTarget:
         await self.output_queue.put({"id": message["id"], "result": {"fonts": []}})
 
     async def _page_add_script_to_evaluate_on_new_document(self, message: dict[str, Any]):
-        # The script itself cannot be honoured (WebKit has no equivalent), but the world it names
-        # must be: Chrome creates a world of that name in every document that loads, and that is
-        # how a client gets an isolated world in a frame it never explicitly asked about.
-        world_name = message.get("params", {}).get("worldName")
-        if isinstance(world_name, str) and world_name and world_name not in self._auto_world_names:
-            self._auto_world_names.append(world_name)
-        await self.output_queue.put({"id": message["id"], "result": {"identifier": "1"}})
+        """Run a script at the start of every document, as WebKit's bootstrap script.
+
+        A script for a named world cannot be honoured (the bootstrap script runs in the main
+        world only), but the world it names must exist: Chrome creates a world of that name in
+        every document that loads, and that is how a client gets an isolated world in a frame it
+        never explicitly asked about.
+        """
+        params = message.get("params", {})
+        world_name = params.get("worldName")
+        identifier = str(next(self._init_script_ids))
+        if isinstance(world_name, str) and world_name:
+            if world_name not in self._auto_world_names:
+                self._auto_world_names.append(world_name)
+        else:
+            source = str(params.get("source", ""))
+            # The parts share one script, so one that does not parse would take the rest - the
+            # client's bindings and other scripts - down with it. WebKit says whether it does.
+            parsed = await self.send_message_with_result("Runtime.parse", {"source": source})
+            if parsed.get("result", {}).get("result", "none") != "none":
+                await self._unsupported(message, f"the script does not parse: {parsed['result'].get('message', '')}")
+                return
+            self._init_scripts[identifier] = source
+            await self._update_bootstrap_script()
+            if params.get("runImmediately"):
+                await self._send_internal(
+                    "Runtime.evaluate", {"expression": self._tag_internal(self._init_scripts[identifier])}
+                )
+        await self.output_queue.put({"id": message["id"], "result": {"identifier": identifier}})
+
+    async def _page_remove_script_to_evaluate_on_new_document(self, message: dict[str, Any]):
+        if self._init_scripts.pop(str(message.get("params", {}).get("identifier")), None) is not None:
+            await self._update_bootstrap_script()
+        await self._result_response(message, {})
+
+    async def _update_bootstrap_script(self) -> None:
+        """(Re)send everything that must run before a document's own scripts: the report of
+        same-document navigations, the client's bindings and its init scripts, in that order - an
+        init script may call a binding. WebKit keeps one bootstrap script per process, so it is
+        recorded and replayed to the process a cross-site navigation starts (see
+        _send_setup_to_target). Each part is fenced: one that throws must not stop the rest.
+
+        shortcut: the fence is a block, so a script's top-level let/const/class is not a global
+        as it is in Chrome (var and function are); upgrade if a client's script relies on it.
+        """
+        bindings = [self._binding_install_script(name, None) for name, scope in self._bindings.items() if scope is None]
+        parts = [HISTORY_HOOK_JS, *bindings, *self._init_scripts.values()]
+        source = "\n".join(f"try {{\n{part}\n}} catch (error) {{ console.error(error); }}" for part in parts)
+        await self._send_message_to_target({
+            "id": self.next_internal_id(),
+            "method": "Page.setBootstrapScript",
+            "params": {"source": source},
+        })
+
+    async def _page_enable(self, message: dict[str, Any]):
+        """Forward Page.enable, and from then on have the page report what WebKit's protocol does
+        not: a navigation within the document (see HISTORY_HOOK_JS)."""
+        await self._send_message_to_target(message)
+        if self._flat:
+            return  # A JSContext has neither a Page domain nor a history.
+        await self._update_bootstrap_script()
+        await self._send_internal("Runtime.evaluate", {"expression": self._tag_internal(HISTORY_HOOK_JS)})
 
     async def _page_set_lifecycle_events_enabled(self, message: dict[str, Any]):
         """
@@ -4391,6 +4475,14 @@ class CdpTarget:
     async def _binding_called(self, console_message: dict[str, Any]) -> None:
         """A call of a function installed by Runtime.addBinding (see _install_binding)."""
         parameters: list[dict[str, Any]] = console_message["parameters"]
+        if parameters[1].get("value") == HISTORY_BINDING:
+            # A walk through the history that stayed in the document is over; an entry pushed
+            # starts a new branch, with nothing ahead of it.
+            self._history_walking = False
+            if parameters[3].get("value") == "pushState":
+                self._history_forward = 0
+            await self._navigated_within_document(str(parameters[2].get("value", "")))
+            return
         context_id = parameters[3].get("value")
         await self.output_queue.put({
             "method": "Runtime.bindingCalled",
@@ -4488,10 +4580,11 @@ class CdpTarget:
         if main_context is not None:
             await self._emit_execution_context_destroyed(main_context, frame_id)
 
-    def _binding_install_script(self, name: str, context_id: int) -> str:
+    def _binding_install_script(self, name: str, context_id: Optional[int]) -> str:
         return (
             f"globalThis[{json.dumps(name)}] = function (payload) {{ "
-            f"console.debug({json.dumps(BINDING_MARKER)}, {json.dumps(name)}, String(payload), {context_id}); }};"
+            f"console.debug({json.dumps(BINDING_MARKER)}, {json.dumps(name)}, String(payload), "
+            f"{json.dumps(context_id)}); }};"
         )
 
     async def _install_binding(self, name: str, context_id: int) -> None:
@@ -4549,6 +4642,9 @@ class CdpTarget:
             world_name = params.get("executionContextName")
             scope = world_name if isinstance(world_name, str) and world_name else None
             self._bindings[name] = scope
+            if scope is None:
+                # In place before a document's first script, which may be the client's own.
+                await self._update_bootstrap_script()
             for context_id in self._binding_contexts(scope):
                 await self._install_binding(name, context_id)
         await self._result_response(message, {})
@@ -4888,6 +4984,7 @@ class CdpTarget:
             self._request_meta[request_id] = {
                 "frameId": self._to_client_frame_id(params.get("frameId")),
                 "type": params.get("type"),
+                "postData": request.get("postData"),
                 # A redirect re-announces the request; it is still the same navigation's.
                 "navigation": previous.get("navigation"),
             }
@@ -4904,6 +5001,11 @@ class CdpTarget:
                 self._requested_navigations.add(meta["navigation"])
                 if provisional:
                     self._provisional_navigation = meta["navigation"]
+            if isinstance(request.get("postData"), str):
+                # WebKit sends the body inline; Chrome's clients read it from postDataEntries
+                # (Playwright) or ask for it when told there is one (Puppeteer).
+                request["hasPostData"] = True
+                request["postDataEntries"] = [{"bytes": base64.b64encode(request["postData"].encode()).decode()}]
             loader_id = params.get("loaderId")
             if params.get("type") == "Document" and isinstance(loader_id, str) and loader_id:
                 if len(self._document_request_ids) > 512:
@@ -5003,6 +5105,13 @@ class CdpTarget:
             if ended:
                 self._touch_start = self._touch_last = None
         await self._simple_response(message, None)
+
+    async def _network_get_request_post_data(self, message: dict[str, Any]) -> None:
+        body = self._request_meta.get(message.get("params", {}).get("requestId"), {}).get("postData")
+        if isinstance(body, str):
+            await self._result_response(message, {"postData": body})
+        else:
+            await self._error_response(message, {"code": -32000, "message": "No post data available for the request"})
 
     async def _get_cookies(self, message: dict[str, Any]) -> None:
         """Answer with the cookies WebKit reports, in Chrome's units (expiry in seconds, -1 for a
