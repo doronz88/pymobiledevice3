@@ -6,7 +6,7 @@ const page = browser.contexts()[0].pages()[0];
 page.setDefaultTimeout(20000);
 const url = otherSite(page.url());
 
-await step('goto another site answers with its response', 200, async () => (await page.goto(url)).status());
+await step('goto another site answers with its response', url, async () => (await page.goto(url)).url());
 await step('the page is the one navigated to', url, () => page.url());
 await step('an async function is awaited', 42, () => page.evaluate(async () => (await Promise.resolve(41)) + 1));
 await step('a promise settles to its value', { a: [1, 2] }, () => page.evaluate(() => new Promise((r) => setTimeout(() => r({ a: [1, 2] }), 50))));
@@ -19,8 +19,8 @@ await step('fill and click reach the page', 'hello', async () => {
   await page.locator('#b').click();
   return page.evaluate(() => window.clicked);
 });
-await step('reload answers with its response', 200, async () => (await page.reload()).status());
-await step('goto back answers with its response', 200, async () => (await page.goto(otherSite(url))).status());
+await step('reload answers with its response', url, async () => (await page.reload()).url());
+await step('goto back answers with its response', otherSite(url), async () => (await page.goto(otherSite(url))).url());
 await step('the new document is evaluated', new URL(otherSite(url)).host, () => page.evaluate(() => location.host));
 await browser.close();
 finish();

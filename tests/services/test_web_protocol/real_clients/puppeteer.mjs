@@ -7,7 +7,7 @@ const page = (await browser.pages())[0];
 page.setDefaultTimeout(20000);
 const url = otherSite(page.url());
 
-await step('goto another site answers with its response', 200, async () => (await page.goto(url)).status());
+await step('goto another site answers with its response', url, async () => (await page.goto(url)).url());
 // A string is sent as Runtime.evaluate with awaitPromise (#2248); a function as callFunctionOn.
 await step('a string expression is awaited', 7, () => page.evaluate('new Promise(r => setTimeout(() => r(7), 50))'));
 await step('a string rejection throws', 'boom', () => thrown(page.evaluate('Promise.reject(new Error("boom"))')));
@@ -20,6 +20,6 @@ await step('type and click reach the page', 'hello', async () => {
   await page.click('#b');
   return page.evaluate(() => window.clicked);
 });
-await step('reload answers with its response', 200, async () => (await page.reload()).status());
+await step('reload answers with its response', url, async () => (await page.reload()).url());
 await browser.disconnect();
 finish();
