@@ -14,3 +14,6 @@ tests/services/xcuitest.json
 
 # MkDocs build output
 /site/
+
+# Client packages of the opt-in real-client CDP test (npm install)
+tests/services/test_web_protocol/real_clients/node_modules/
