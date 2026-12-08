@@ -4316,6 +4316,12 @@ class CdpTarget:
                 self._internal_script_ids.add(str(internal_id))
             return
         script_id = params.get("scriptId")
+        if source and not params.get("url"):
+            # Named by a //# sourceURL comment, which WebKit reports apart from the (empty) URL.
+            # Chrome reports that name as the URL; left empty, a client listed the script - an
+            # eval'd bundle, anything a build tool names this way - as anonymous.
+            params["url"] = source
+            params["hasSourceURL"] = True
         if not source and self._flat and script_id is not None:
             # A JSContext's own scripts carry no URL (nothing gave them a sourceURL). An editor
             # sets a breakpoint by URL, which cannot match an empty one, so the breakpoint never

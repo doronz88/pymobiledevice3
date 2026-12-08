@@ -3659,6 +3659,19 @@ async def test_a_jscontext_script_with_its_own_url_takes_a_url_breakpoint(monkey
         assert forwarded["params"]["urlRegex"] == "main\\.js$"
 
 
+async def test_a_script_named_by_a_source_url_comment_is_reported_under_that_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WebKit reports a //# sourceURL name apart from the script's (empty) URL; Chrome reports it
+    as the URL. Left empty, a client listed an eval'd bundle - anything a build tool names this
+    way - as an anonymous script."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+        parsed = {"scriptId": "7", "url": "", "sourceURL": "app://bundle/main.js", "startLine": 0, "startColumn": 0}
+        await target._dispatch_target_message({"method": "Debugger.scriptParsed", "params": parsed})
+        reported = (await target.receive())["params"]
+        assert (reported["url"], reported["hasSourceURL"]) == ("app://bundle/main.js", True)
+
+
 async def test_user_preference_overrides_are_translated_and_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Chrome's dark-mode emulation - Emulation.setAutoDarkModeOverride and the media features of
     Emulation.setEmulatedMedia - maps onto WebKit's Page.overrideUserPreference (the command that
