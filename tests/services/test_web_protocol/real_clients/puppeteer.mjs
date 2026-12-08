@@ -1,8 +1,7 @@
 import puppeteer from 'puppeteer-core';
 import { FORM, finish, otherSite, step, thrown } from './check.mjs';
 
-// defaultViewport: null - the bridge has no Emulation domain to set one with.
-const browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${process.argv[2]}`, protocolTimeout: 20000, defaultViewport: null });
+const browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${process.argv[2]}`, protocolTimeout: 20000 });
 const page = (await browser.pages())[0];
 page.setDefaultTimeout(20000);
 const url = otherSite(page.url());
