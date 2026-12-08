@@ -279,6 +279,8 @@ UNHANDLED_REJECTION_PREFIX = "Unhandled Promise Rejection: "
 # A binding installed by Runtime.addBinding reports its calls through console.debug with this
 # marker as the first argument; the bridge turns those into Runtime.bindingCalled and never
 # forwards them as console output. WebKit has no binding mechanism of its own.
+# The scheme of the URL a URL-less JSContext script is given (see _debugger_script_parsed).
+FLAT_SCRIPT_URL_SCHEME = "jscontext:"
 BINDING_MARKER = "__pymobiledevice3_binding__"
 # The name under which the page reports a navigation within its document, over the channel
 # bindings use. WebKit's protocol reports only new documents (Page.navigatedWithinDocument was
@@ -3188,7 +3190,10 @@ class CdpTarget:
 
     async def _debugger_set_breakpoint_by_url(self, message: dict[str, Any]):
         params = message["params"]
-        if self._flat:
+        # A JSContext script the app gave a URL of its own (evaluateScript:withSourceURL:) binds on
+        # the device like any page script; only the URLs the bridge made up for URL-less scripts
+        # need the detour below. Held back as one of those, such a breakpoint never hit.
+        if self._flat and not self._names_a_script_with_its_own_url(params):
             script_id = self._flat_breakpoint_script(params)
             if script_id is not None:
                 # A URL breakpoint does not bind on a URL-less JSContext script; set it by the
@@ -3215,8 +3220,22 @@ class CdpTarget:
             return
         condition = params.pop("condition", "")
         if condition:
-            params["options"]["condition"] = condition
+            params.setdefault("options", {})["condition"] = condition
         await self._send_message_to_target(message)
+
+    def _names_a_script_with_its_own_url(self, params: dict[str, Any]) -> bool:
+        """Whether a URL breakpoint is for a script the app named, rather than one of the URLs
+        the bridge made up: an exact URL that is not one of those, or a pattern that matches a
+        named script already seen (an editor's catch-all pattern for scripts to come is not)."""
+        url = params.get("url")
+        if url:
+            return not str(url).startswith(FLAT_SCRIPT_URL_SCHEME)
+        try:
+            pattern = re.compile(str(params.get("urlRegex") or ""))
+        except re.error:
+            return False
+        named = (known for known in self._script_id_to_url.values() if not known.startswith(FLAT_SCRIPT_URL_SCHEME))
+        return bool(params.get("urlRegex")) and any(known and pattern.search(known) for known in named)
 
     def _flat_breakpoint_script(self, params: dict[str, Any]) -> Optional[str]:
         """The JSContext script a URL breakpoint targets: by exact synthetic URL, or by a urlRegex
@@ -4302,7 +4321,7 @@ class CdpTarget:
             # sets a breakpoint by URL, which cannot match an empty one, so the breakpoint never
             # binds. Give the script a stable synthetic URL so it is addressable, and translate
             # the URL breakpoint back to this script (see _debugger_set_breakpoint_by_url).
-            source = f"jscontext:///{script_id}.js"
+            source = f"{FLAT_SCRIPT_URL_SCHEME}///{script_id}.js"
             params["url"] = source
             self._flat_script_url_to_id[source] = script_id
         if script_id is not None:

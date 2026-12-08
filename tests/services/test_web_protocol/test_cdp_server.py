@@ -3633,6 +3633,32 @@ async def test_chromes_page_settings_reach_webkits(monkeypatch: pytest.MonkeyPat
         assert forwarded["Page.overrideSetting"] == {"setting": "ScriptEnabled", "value": False}
 
 
+async def test_a_jscontext_script_with_its_own_url_takes_a_url_breakpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A JSContext script the app named (evaluateScript:withSourceURL:) binds a URL breakpoint
+    on the device like a page's. The bridge kept such a breakpoint to itself, waiting for one of
+    the URLs it makes up for unnamed scripts, so it never hit. An editor's catch-all pattern for
+    scripts to come still waits."""
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        target._flat = True  # a JSContext
+
+        async def set_breakpoint(id_: int, **params: Any) -> list[dict[str, Any]]:
+            before = len(sent)
+            await target.send({"id": id_, "method": "Debugger.setBreakpointByUrl", "params": params})
+            await asyncio.sleep(0.05)
+            return [data for data in sent[before:] if data.get("method") == "Debugger.setBreakpointByUrl"]
+
+        (forwarded,) = await set_breakpoint(1, url="app://bundle/main.js", lineNumber=3)
+        assert forwarded["params"] == {"url": "app://bundle/main.js", "lineNumber": 3}
+
+        assert await set_breakpoint(2, urlRegex="[.\\\\/]bundle\\.js$", lineNumber=0) == []
+        assert (await target.receive())["result"]["locations"] == []
+
+        parsed = {"scriptId": "7", "url": "app://bundle/main.js", "startLine": 0, "startColumn": 0}
+        await target._dispatch_target_message({"method": "Debugger.scriptParsed", "params": parsed})
+        (forwarded,) = await set_breakpoint(3, urlRegex="main\\.js$", lineNumber=1)
+        assert forwarded["params"]["urlRegex"] == "main\\.js$"
+
+
 async def test_user_preference_overrides_are_translated_and_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Chrome's dark-mode emulation - Emulation.setAutoDarkModeOverride and the media features of
     Emulation.setEmulatedMedia - maps onto WebKit's Page.overrideUserPreference (the command that
