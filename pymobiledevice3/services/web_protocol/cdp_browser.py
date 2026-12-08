@@ -149,10 +149,10 @@ class _PageAttachment:
         self.pump: Optional[asyncio.Task[None]] = None
         self.session_ids: list[str] = []
         # wire id handed to the target -> (session that asked, the id it used)
-        self.pending: dict[int, tuple[str, Any]] = {}
+        self.pending: dict[int, tuple[Optional[str], Any]] = {}
         self._next_wire_id = itertools.count(1)
 
-    def claim_wire_id(self, session_id: str, original_id: Any) -> int:
+    def claim_wire_id(self, session_id: Optional[str], original_id: Any) -> int:
         wire_id = next(self._next_wire_id)
         self.pending[wire_id] = (session_id, original_id)
         return wire_id
@@ -355,6 +355,16 @@ class CdpBrowser:
         handler = self._handlers.get(message.get("method", ""))
         if handler is not None:
             await handler(message)
+        elif (
+            "id" in message
+            and str(message.get("method", "")).startswith("Storage.")
+            and (attachment := self._a_page_attachment()) is not None
+        ):
+            # The cookie store is asked for at browser level (Playwright's context.cookies()) but
+            # WebKit only answers for a page: ask one the client is attached to.
+            forwarded = {k: v for k, v in message.items() if k != "sessionId"}
+            forwarded["id"] = attachment.claim_wire_id(session_id, forwarded["id"])
+            await attachment.target.send(forwarded)
         elif "id" in message:
             # Unsupported browser-level method: acknowledge so clients treating these as
             # best-effort configuration don't stall on a missing response.
@@ -455,6 +465,10 @@ class CdpBrowser:
         if attachment is not None:
             await self._detach_session(attachment, cast(str, session_id))
         await self._reply(message, {})
+
+    def _a_page_attachment(self) -> Optional[_PageAttachment]:
+        """An attached web page (not a JSContext, which has neither cookies nor windows)."""
+        return next((a for a in self._attachments.values() if not a.target.is_flat), None)
 
     def _ensure_poll(self) -> None:
         if self._poll_task is None or self._poll_task.done():
@@ -658,7 +672,8 @@ class CdpBrowser:
             if claimed is not None:
                 session_id, original_id = claimed
                 message["id"] = original_id
-                message["sessionId"] = session_id
+                if session_id is not None:
+                    message["sessionId"] = session_id
                 await self._send(message)
                 continue
             if "id" in message:

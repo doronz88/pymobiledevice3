@@ -3157,6 +3157,40 @@ async def test_mouse_events_are_the_ones_a_browser_sends(monkeypatch: pytest.Mon
         assert '["mousedown", "contextmenu"]' in secondary[0] and '"buttons": 2' in secondary[0]
 
 
+async def test_cookies_are_read_and_written_in_chromes_terms(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Chrome's cookie commands are WebKit's Page.getCookies / setCookie under other names and
+    units (expiry in seconds, -1 for a session cookie). They were acknowledged with nothing, so
+    Playwright's context.cookies() crashed on the missing list and addCookies() set nothing."""
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        cookie = {"name": "a", "value": "bc", "url": "https://example.com/x", "expires": 1700000000}
+        await target.send({"id": 1, "method": "Storage.setCookies", "params": {"cookies": [cookie]}})
+        assert (await target.receive()) == {"id": 1, "result": {}}
+        written = _sent_to_target(sent)[-1][1]
+        assert written["method"] == "Page.setCookie"
+        assert written["params"]["cookie"] == {
+            "name": "a",
+            "value": "bc",
+            "domain": "example.com",
+            "path": "/",
+            "expires": 1700000000000,
+            "session": False,
+            "httpOnly": False,
+            "secure": True,
+            "sameSite": "None",
+        }
+
+        await target.send({"id": 2, "method": "Storage.getCookies"})
+        await asyncio.sleep(0.05)
+        assert _sent_to_target(sent)[-1][1]["method"] == "Page.getCookies"
+        stored = [
+            {"name": "a", "value": "bc", "expires": 1700000000000, "session": False},
+            {"name": "s", "value": "", "expires": 0, "session": True},
+        ]
+        await target._dispatch_target_message({"id": 2, "result": {"cookies": stored}})
+        cookies = (await target.receive())["result"]["cookies"]
+        assert [(c["name"], c["expires"], c["size"]) for c in cookies] == [("a", 1700000000, 3), ("s", -1, 1)]
+
+
 async def test_enter_acts_whichever_way_the_client_spells_it(monkeypatch: pytest.MonkeyPatch) -> None:
     """DevTools announces Enter's character in a "char" event; Playwright and Puppeteer put it in
     keyDown's own text and send no "char" - and Enter did nothing for them: no form submitted, no

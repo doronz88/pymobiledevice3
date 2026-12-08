@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
 from typing import Any, Callable, Optional, cast
+from urllib.parse import urlsplit
 
 from pymobiledevice3.exceptions import ScreencastUnavailableError
 from pymobiledevice3.services.web_protocol.cdp_profiling import (
@@ -831,6 +832,16 @@ class CdpTarget:
                 },
             ),
             "Storage.getStorageKey": partial(self._result_response, result={"storageKey": ""}),
+            # Chrome's cookie commands on WebKit's Page.getCookies / setCookie / deleteCookie.
+            "Network.getCookies": self._get_cookies,
+            "Network.getAllCookies": self._get_cookies,
+            "Storage.getCookies": self._get_cookies,
+            "Network.setCookie": self._set_cookies,
+            "Network.setCookies": self._set_cookies,
+            "Storage.setCookies": self._set_cookies,
+            "Network.deleteCookies": self._delete_cookies,
+            "Network.clearBrowserCookies": self._clear_cookies,
+            "Storage.clearCookies": self._clear_cookies,
             "CSS.getAnimatedStylesForNode": partial(self._simple_response, value=None),
             "CSS.getEnvironmentVariables": partial(self._result_response, result={"environmentVariables": {}}),
             "CSS.trackComputedStyleUpdatesForNode": partial(self._simple_response, value=None),
@@ -1801,6 +1812,11 @@ class CdpTarget:
         if response.get("result", {}).get("wasThrown") or "value" not in result:
             return None
         return result["value"]
+
+    @property
+    def is_flat(self) -> bool:
+        """Whether this is an un-multiplexed debuggable - a JSContext, with no page behind it."""
+        return self._flat
 
     async def _top_frame_context(self) -> Optional[int]:
         """The execution context of the frame the client attached to."""
@@ -4716,6 +4732,66 @@ class CdpTarget:
             if ended:
                 self._touch_start = self._touch_last = None
         await self._simple_response(message, None)
+
+    async def _get_cookies(self, message: dict[str, Any]) -> None:
+        """Answer with the cookies WebKit reports, in Chrome's units (expiry in seconds, -1 for a
+        session cookie).
+
+        shortcut: WebKit lists the cookies of the documents the page has loaded, not the whole
+        store or the `urls` asked for; upgrade if a client needs cookies of a site it is not on.
+        """
+
+        async def translate(reply: dict[str, Any]) -> None:
+            for cookie in cast(list[dict[str, Any]], reply.get("result", {}).get("cookies", [])):
+                cookie["expires"] = -1 if cookie.get("session") else cookie.get("expires", 0) / 1000
+                cookie["size"] = len(str(cookie.get("name", ""))) + len(str(cookie.get("value", "")))
+                cookie["priority"] = "Medium"
+            await self.output_queue.put(reply)
+
+        await self._forward_and_translate(message, {"method": "Page.getCookies", "params": {}}, translate)
+
+    async def _set_cookies(self, message: dict[str, Any]) -> None:
+        params: dict[str, Any] = message.get("params") or {}
+        for cookie in cast(list[dict[str, Any]], params.get("cookies", [params])):
+            url = urlsplit(str(cookie.get("url") or ""))
+            expires = cookie.get("expires")
+            session = not isinstance(expires, (int, float)) or expires < 0
+            await self._send_internal(
+                "Page.setCookie",
+                {
+                    "cookie": {
+                        "name": cookie.get("name", ""),
+                        "value": cookie.get("value", ""),
+                        "domain": cookie.get("domain") or url.hostname or "",
+                        "path": cookie.get("path") or "/",
+                        "expires": 0 if session else cast(float, expires) * 1000,
+                        "session": session,
+                        "httpOnly": bool(cookie.get("httpOnly", False)),
+                        "secure": bool(cookie.get("secure", url.scheme == "https")),
+                        "sameSite": cookie.get("sameSite") or "None",
+                    }
+                },
+            )
+        await self._result_response(message, {"success": True} if message["method"] == "Network.setCookie" else {})
+
+    async def _delete_cookies(self, message: dict[str, Any]) -> None:
+        params: dict[str, Any] = message.get("params") or {}
+        url = params.get("url")
+        if not url and params.get("domain"):
+            url = f"https://{str(params['domain']).lstrip('.')}{params.get('path') or '/'}"
+        if not url:
+            # Named alone, a cookie is the page's own.
+            url = await self._evaluate_json("location.href") or ""
+        await self._send_internal("Page.deleteCookie", {"cookieName": params.get("name", ""), "url": url})
+        await self._result_response(message, {})
+
+    async def _clear_cookies(self, message: dict[str, Any]) -> None:
+        listed = await self.send_message_with_result("Page.getCookies", {})
+        for cookie in cast(list[dict[str, Any]], listed.get("result", {}).get("cookies", [])):
+            scheme = "https" if cookie.get("secure") else "http"
+            url = f"{scheme}://{str(cookie.get('domain', '')).lstrip('.')}{cookie.get('path') or '/'}"
+            await self._send_internal("Page.deleteCookie", {"cookieName": cookie.get("name", ""), "url": url})
+        await self._result_response(message, {})
 
     async def _forward_as(self, message: dict[str, Any], method: str, params: Optional[dict[str, Any]] = None) -> None:
         """Forward a client request under WebKit's name for it; the reply (an empty result, or a
