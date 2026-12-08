@@ -4,12 +4,15 @@ import hashlib
 import itertools
 import json
 import logging
+import mimetypes
 import re
 from collections.abc import Awaitable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
+from pathlib import Path
 from typing import Any, Callable, Optional, cast
+from urllib.parse import urldefrag, urlsplit
 
 from pymobiledevice3.exceptions import ScreencastUnavailableError
 from pymobiledevice3.services.web_protocol.cdp_profiling import (
@@ -73,6 +76,10 @@ SWAP_COMMIT_POLL_INTERVAL = 0.05
 # Seconds Page.navigate waits for the navigation it started to commit before answering without a
 # loaderId (which is how an in-page navigation is reported - see _page_navigate).
 NAVIGATE_COMMIT_TIMEOUT = 10.0
+# How long a Page.navigate whose document was requested waits for it to commit or fail.
+NAVIGATE_LOAD_TIMEOUT = 300.0
+# How long a failed navigation's answer waits for Safari's error page to commit.
+ERROR_PAGE_COMMIT_TIMEOUT = 2.0
 
 # How far synthesized input follows a point or the focus down into nested frames before giving up.
 MAX_FRAME_DESCENT = 5
@@ -98,6 +105,69 @@ WEBKIT_INTERNAL_SCRIPT_MARKERS = ("__InjectedScript", INTERNAL_SCRIPT_URL)
 # round-trip floods webinspectord and pauses the receive loop, which - on a chatty page - starves
 # event delivery until the frontend wedges. Intermediate moves are acked and dropped.
 MOUSEMOVE_MIN_INTERVAL = 0.08
+# Seconds a top-frame navigation is given to announce its document's context before the bridge
+# looks for one restored from the back/forward cache (see _announce_restored_document).
+RESTORED_DOCUMENT_GRACE = 0.3
+# In-page handler for a mouse wheel: the deltas are the DOM's (positive scrolls down and right, as
+# Chrome's own screencast sends them). The page sees the wheel event first and may prevent it;
+# otherwise the nearest container that can scroll that way does, or the window.
+WHEEL_JS = """(function (x, y, dx, dy) {
+  const element = document.elementFromPoint(x, y) || document.documentElement;
+  const wheel = new WheelEvent('wheel',
+      {clientX: x, clientY: y, deltaX: dx, deltaY: dy, bubbles: true, cancelable: true, view: window});
+  if (!element.dispatchEvent(wheel)) { return; }
+  const scrolls = (overflow, size, room) => /(auto|scroll)/.test(overflow) && size > room;
+  for (let node = element; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if ((dy && scrolls(style.overflowY, node.scrollHeight, node.clientHeight))
+        || (dx && scrolls(style.overflowX, node.scrollWidth, node.clientWidth))) {
+      node.scrollBy(dx, dy);
+      return;
+    }
+  }
+  window.scrollBy(dx, dy);
+})"""
+# The largest file DOM.setFileInputFiles carries into the page (see _dom_set_file_input_files).
+FILE_INPUT_MAX_BYTES = 32 * 1024 * 1024
+# Called on an <input type=file> with [{name, type, content (base64)}]: gives it those files and
+# tells the page, as choosing them in the picker would.
+SET_INPUT_FILES_JS = """function (files) {
+  const transfer = new DataTransfer();
+  for (const file of files) {
+    const bytes = Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0));
+    transfer.items.add(new File([bytes], file.name, {type: file.type}));
+  }
+  this.files = transfer.files;
+  this.dispatchEvent(new Event('input', {bubbles: true, composed: true}));
+  this.dispatchEvent(new Event('change', {bubbles: true}));
+  return true;
+}"""
+# Chrome's touch event types -> the DOM's.
+TOUCH_EVENT_TYPES = {
+    "touchStart": "touchstart",
+    "touchMove": "touchmove",
+    "touchEnd": "touchend",
+    "touchCancel": "touchcancel",
+}
+# Dispatches one single-finger touch event (and its pointer event) at a point; an ended touch has
+# left the screen, so it is listed as changed only.
+TOUCH_JS = """(function (type, x, y, ended) {
+  const element = document.elementFromPoint(x, y);
+  if (element === null) { return null; }
+  const pointer = {touchstart: 'pointerdown', touchmove: 'pointermove', touchend: 'pointerup',
+      touchcancel: 'pointercancel'}[type];
+  element.dispatchEvent(new PointerEvent(pointer, {clientX: x, clientY: y, pointerId: 2, pointerType: 'touch',
+      isPrimary: true, bubbles: true, cancelable: true, composed: true, view: window}));
+  if (typeof Touch !== 'function' || typeof TouchEvent !== 'function') { return false; }
+  const touch = new Touch({identifier: 1, target: element, clientX: x, clientY: y, screenX: x, screenY: y,
+      pageX: x + scrollX, pageY: y + scrollY});
+  const down = ended ? [] : [touch];
+  element.dispatchEvent(new TouchEvent(type, {touches: down, targetTouches: down, changedTouches: [touch],
+      bubbles: true, cancelable: true, composed: true, view: window}));
+  return true;
+})"""
+# Where the page's document remembers the element under the synthesized pointer (see _mouse_event_js).
+HOVERED_ELEMENT_KEY = "__pymobiledevice3_hovered__"
 
 # Seconds to wait for the event that completes a profiling stop (ScriptProfiler.trackingComplete,
 # Heap.trackingComplete, Timeline.recordingStopped) before answering the client without it.
@@ -210,6 +280,28 @@ UNHANDLED_REJECTION_PREFIX = "Unhandled Promise Rejection: "
 # marker as the first argument; the bridge turns those into Runtime.bindingCalled and never
 # forwards them as console output. WebKit has no binding mechanism of its own.
 BINDING_MARKER = "__pymobiledevice3_binding__"
+# The name under which the page reports a navigation within its document, over the channel
+# bindings use. WebKit's protocol reports only new documents (Page.navigatedWithinDocument was
+# added to WebKit in December 2026 and is in no shipped iOS), so a client never learned that a
+# single-page application had changed its URL: Playwright's page.url() went stale and
+# waitForURL() timed out. The top frame's History API and fragment changes are watched in-page.
+HISTORY_BINDING = "__pymobiledevice3_navigated__"
+HISTORY_HOOK_JS = f"""(function () {{
+  if (window !== window.top || history.{HISTORY_BINDING}) {{ return; }}
+  Object.defineProperty(history, '{HISTORY_BINDING}', {{value: true}});
+  const debug = console.debug.bind(console);
+  const report = (kind) => debug('{BINDING_MARKER}', '{HISTORY_BINDING}', location.href, kind);
+  for (const name of ['pushState', 'replaceState']) {{
+    const original = history[name];
+    history[name] = function () {{
+      const result = original.apply(this, arguments);
+      report(name);
+      return result;
+    }};
+  }}
+  addEventListener('popstate', () => report('popstate'));
+  addEventListener('hashchange', () => report('hashchange'));
+}})();"""
 
 # The domains a Node.js inspector target adds on top of Chrome's. Editors attaching "as Node"
 # (VS Code's node attach, WebStorm) send these to a JSContext; WebKit has none of them, so they
@@ -238,6 +330,11 @@ TARGET_CLOSED_ERROR: dict[str, Any] = {"code": -32000, "message": "Inspected tar
 # swap. These keep their latest params only.
 REPLAYED_SETUP_METHODS = frozenset({
     "Network.setResourceCachingDisabled",
+    # Fetch.enable (see _fetch_enable): without it the document a cross-site navigation loads is
+    # never paused, and a client that routes requests waits for that pause forever.
+    "Network.setInterceptionEnabled",
+    # The client's init scripts and bindings (see _update_bootstrap_script).
+    "Page.setBootstrapScript",
     "Page.setEmulatedMedia",
     "Debugger.setBreakpointsActive",
     "Debugger.setPauseOnExceptions",
@@ -254,6 +351,7 @@ NETWORK_THROTTLING_METHOD = "Network.setEmulatedConditions"
 
 # Replayed setup methods that accumulate state entry-by-entry (one replay per distinct params).
 REPLAYED_MULTI_SETUP_METHODS = frozenset({
+    "Network.addInterception",
     "Debugger.setBreakpointByUrl",
     "Debugger.setShouldBlackboxURL",
 })
@@ -415,9 +513,39 @@ DEBUGGER_PAUSED_REASON = {
 # In-page handler for a keyDown the bridge received (see CdpTarget._editing_key_event). Dispatches
 # the keydown to the focused element and, unless the page prevented its default, performs the key's
 # editing action on a field: select-all (Cmd/Ctrl-A), caret movement by character, word (Alt) or
-# line (Cmd, Home/End) with Shift extending the selection, Backspace and Delete - replacing the
+# line (Cmd, Home/End) with Shift extending the selection, Tab to the next field, Backspace and Delete - replacing the
 # selection when there is one, and honouring beforeinput. Up/Down move to the ends of a single-line
 # input only; in a textarea they are left alone. Returns "prevented", "handled" or "none".
+# In-page handler for Enter. The page's own handling runs first (google fires its search from a
+# keydown listener on a <textarea> and prevents the default); only when the page leaves the events
+# unhandled does the bridge do what a browser would: a line break in a multi-line field (returns
+# "newline", for the caller to type), a click on a focused button or link, or the implicit
+# submission of the field's form.
+ENTER_KEY_JS = """(function () {
+  const el = document.activeElement || document.body;
+  const init = {key: 'Enter', code: 'Enter', bubbles: true, cancelable: true};
+  const keydown = new KeyboardEvent('keydown', init), keypress = new KeyboardEvent('keypress', init);
+  for (const event of [keydown, keypress]) {
+    for (const name of ['keyCode', 'which']) { Object.defineProperty(event, name, {get: () => 13}); }
+  }
+  const prevented = !el.dispatchEvent(keydown) || !el.dispatchEvent(keypress);
+  el.dispatchEvent(new KeyboardEvent('keyup', {key: 'Enter', code: 'Enter', bubbles: true}));
+  if (prevented) { return 'prevented'; }
+  const tag = el.tagName ? el.tagName.toLowerCase() : '';
+  if (el.disabled) { return 'none'; }
+  if ((tag === 'textarea' && !el.readOnly) || el.isContentEditable) { return 'newline'; }
+  if (tag === 'button' || tag === 'summary' || (tag === 'a' && el.href)
+      || (tag === 'input' && ['submit', 'button', 'reset', 'image'].includes(el.type))) {
+    el.click();
+    return 'clicked';
+  }
+  if (tag === 'input' && el.form) {
+    if (el.form.requestSubmit) { el.form.requestSubmit(); } else { el.form.submit(); }
+    return 'submitted';
+  }
+  return 'none';
+})()"""
+
 KEY_DOWN_JS = """(function (k) {
   const el = document.activeElement || document.body;
   const event = new KeyboardEvent('keydown', {key: k.key, code: k.code, altKey: k.alt, ctrlKey: k.ctrl,
@@ -432,6 +560,18 @@ KEY_DOWN_JS = """(function (k) {
     if (isField) { el.select(); }
     else if (el.isContentEditable) { document.execCommand('selectAll'); }
     else { document.getSelection().selectAllChildren(document.body); }
+    return 'handled';
+  }
+  if (k.key === 'Tab' && !k.meta && !k.ctrl && !k.alt) {
+    // shortcut: document order, a positive tabindex is not sorted first; upgrade if a page relies on it.
+    const stops = [...document.querySelectorAll(
+        'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]')].filter(
+        (e) => !e.disabled && e.tabIndex >= 0 && e.type !== 'hidden' && e.getClientRects().length);
+    if (!stops.length) { return 'none'; }
+    const at = stops.indexOf(el);
+    const next = stops[at === -1 ? (k.shift ? stops.length - 1 : 0) : (at + (k.shift ? -1 : 1) + stops.length) % stops.length];
+    next.focus();
+    if (next.tagName === 'INPUT' && typeof next.select === 'function') { try { next.select(); } catch (e) {} }
     return 'handled';
   }
   const fire = (type, inputType) => el.dispatchEvent(
@@ -544,7 +684,39 @@ class CdpTarget:
         # A navigation to another site loads in a provisional target until it commits; its
         # document request is sent before that, in the top frame's name. The pending target and
         # WebKit's id for its top frame, so that request is reported in the client's frame.
+        # Page.navigate (see _answer_navigate_on_commit): the number of the latest one, whether
+        # its document has been requested, the document a pending target is loading, and the
+        # URLs whose load ended without a document.
+        self._navigation_seq = 0
+        # number -> the URL it asked for, while unanswered; those whose document has been
+        # requested; how the load of one ended, if without a document; and the one a pending
+        # target is loading.
+        self._pending_navigations: dict[int, str] = {}
+        self._requested_navigations: set[int] = set()
+        self._navigation_failures: dict[int, str] = {}
+        self._provisional_navigation: Optional[int] = None
+        # The last navigation within the top document that was announced (see
+        # _navigated_within_document); a new document starts over.
+        self._within_document_url: Optional[str] = None
+        # Top-frame commits counted when the top frame's main world was last announced: whether
+        # the document of the latest commit has one (see _announce_restored_document).
+        self._context_commit = -1
+        # Scripts the client wants run in every new document, by the identifier it was given.
+        self._init_scripts: dict[str, str] = {}
+        # Where the page was in its session history when the client last asked for it.
+        self._history_index = 0
+        # How many entries lie ahead of the page because the client walked back over them, and
+        # whether the navigation such a walk causes is still to come. Any other navigation
+        # starts a new branch of history, which has nothing ahead.
+        self._history_forward = 0
+        self._history_walking = False
+        self._init_script_ids = itertools.count(1)
         self._provisional_target_id: Optional[str] = None
+        # The target the message being dispatched came from, and for each paused request the
+        # target that paused it: a cross-site navigation's document is paused by the provisional
+        # target, which only becomes the current one once that request went through.
+        self._message_target_id: Optional[str] = None
+        self._intercept_targets: dict[str, Optional[str]] = {}
         self._provisional_frame_id: Optional[str] = None
         # WebKit's Web Inspector cannot create isolated worlds (Page.createIsolatedWorld). Chrome
         # clients (Playwright) run their own helpers in one and block until its context is
@@ -605,6 +777,7 @@ class CdpTarget:
             "Log.enable": self._log_enable,
             "Log.startViolationsReport": partial(self._simple_response, value=None),
             "Page.getNavigationHistory": self._page_get_navigation_history,
+            "Page.navigateToHistoryEntry": self._page_navigate_to_history_entry,
             "Page.startScreencast": self._page_start_screencast,
             "Page.stopScreencast": self._page_stop_screencast,
             "Page.screencastFrameAck": self._page_screencast_frame_ack,
@@ -617,6 +790,10 @@ class CdpTarget:
             "Page.setLifecycleEventsEnabled": self._page_set_lifecycle_events_enabled,
             "Emulation.setEmulatedMedia": self._emulation_set_emulated_media,
             "Emulation.setTouchEmulationEnabled": partial(self._simple_response, value=None),
+            # The device's screen is the viewport and cannot be resized. Refusing made Puppeteer's
+            # connect() fail outright (it sets its default viewport on every page), so acknowledge.
+            "Emulation.setDeviceMetricsOverride": partial(self._simple_response, value=None),
+            "Emulation.clearDeviceMetricsOverride": partial(self._simple_response, value=None),
             "Emulation.setFocusEmulationEnabled": partial(self._simple_response, value=None),
             "Emulation.setEmulatedVisionDeficiency": partial(self._simple_response, value=None),
             "Emulation.setAutoDarkModeOverride": self._emulation_set_auto_dark_mode_override,
@@ -695,6 +872,21 @@ class CdpTarget:
             "Page.navigate": self._page_navigate,
             "Page.setAdBlockingEnabled": partial(self._simple_response, value=None),
             "Page.addScriptToEvaluateOnNewDocument": self._page_add_script_to_evaluate_on_new_document,
+            "Page.removeScriptToEvaluateOnNewDocument": self._page_remove_script_to_evaluate_on_new_document,
+            "Page.enable": self._page_enable,
+            "Network.getRequestPostData": self._network_get_request_post_data,
+            # Chrome's names for what WebKit's Page domain does.
+            "Network.setUserAgentOverride": self._set_user_agent_override,
+            "Emulation.setUserAgentOverride": self._set_user_agent_override,
+            "Emulation.setScriptExecutionDisabled": self._emulation_set_script_execution_disabled,
+            # Nothing to do on a device: its one tab is in front, and a screenshot has the page's
+            # own background. Refusing these failed bringToFront() and screenshot({omitBackground}).
+            "Page.bringToFront": partial(self._simple_response, value=None),
+            "Emulation.setDefaultBackgroundColorOverride": partial(self._simple_response, value=None),
+            "Page.close": self._page_close,
+            "Performance.getMetrics": partial(self._result_response, result={"metrics": []}),
+            "DOM.setFileInputFiles": self._dom_set_file_input_files,
+            "Input.dispatchTouchEvent": self._input_dispatch_touch_event,
             "Page.createIsolatedWorld": self._page_create_isolated_world,
             # WebKit implements neither, and Chrome's screenshot path is built on both.
             "Page.getLayoutMetrics": self._page_get_layout_metrics,
@@ -734,6 +926,16 @@ class CdpTarget:
                 },
             ),
             "Storage.getStorageKey": partial(self._result_response, result={"storageKey": ""}),
+            # Chrome's cookie commands on WebKit's Page.getCookies / setCookie / deleteCookie.
+            "Network.getCookies": self._get_cookies,
+            "Network.getAllCookies": self._get_cookies,
+            "Storage.getCookies": self._get_cookies,
+            "Network.setCookie": self._set_cookies,
+            "Network.setCookies": self._set_cookies,
+            "Storage.setCookies": self._set_cookies,
+            "Network.deleteCookies": self._delete_cookies,
+            "Network.clearBrowserCookies": self._clear_cookies,
+            "Storage.clearCookies": self._clear_cookies,
             "CSS.getAnimatedStylesForNode": partial(self._simple_response, value=None),
             "CSS.getEnvironmentVariables": partial(self._result_response, result={"environmentVariables": {}}),
             "CSS.trackComputedStyleUpdatesForNode": partial(self._simple_response, value=None),
@@ -759,6 +961,7 @@ class CdpTarget:
             "Network.responseReceived": self._network_response_received,
             "Network.loadingFinished": self._network_loading_finished,
             "Network.requestWillBeSent": self._network_request_will_be_sent,
+            "Network.loadingFailed": self._network_loading_failed,
             "Network.requestIntercepted": self._network_request_intercepted,
             "Network.responseIntercepted": self._network_response_intercepted,
             # WebKit reports a load's progress with the pre-lifecycle events Chrome has long since
@@ -821,6 +1024,16 @@ class CdpTarget:
         self._internal_id = 0
         # loop time of the last synthesized hover, to throttle high-frequency mouseMoved events.
         self._last_mousemove_time = 0.0
+        # The newest pointer position still held back by that throttle, and the task sending it.
+        self._pending_mousemove: Optional[tuple[int, int, int]] = None
+        # Where the touch in progress began and where it is now (see _input_dispatch_touch_event).
+        self._touch_start: Optional[tuple[int, int]] = None
+        self._touch_last: Optional[tuple[int, int]] = None
+        # Mouse buttons currently held (MouseEvent.buttons), for the moves of a drag.
+        self._mouse_buttons = 0
+        # Whether the Enter being pressed has been acted on (see _input_dispatch_key_event).
+        self._enter_handled = False
+        self._mousemove_task: Optional[asyncio.Task[None]] = None
         # Text a keyDown said it would produce, held until it is known whether the client also
         # sends the "char" event that classically carried it (see _input_dispatch_key_event).
         self._pending_key_text: Optional[str] = None
@@ -1266,6 +1479,9 @@ class CdpTarget:
                     if params_r.get("requestId") in self._document_request_device_ids:
                         # A document request, named by the id the client was given (_to_client_ids).
                         params_r["requestId"] = self._document_request_device_ids[params_r["requestId"]]
+                if self._pending_mousemove is not None and message["method"] != "Input.dispatchMouseEvent":
+                    # Whatever the client does next must find the pointer where it left it.
+                    await self._flush_mousemove()
                 if message["method"] in self.from_cdp_special_messages_methods:
                     await self.from_cdp_special_messages_methods[message["method"]](message)
                 elif message["method"].split(".", 1)[0] in NOOP_ABSENT_DOMAINS:
@@ -1452,37 +1668,121 @@ class CdpTarget:
         the new loaderId, and Playwright waits for a *same-document* navigation when it is absent -
         an event a real page load never sends, so page.goto() hung until its timeout. WebKit only
         reveals the loaderId once the document commits, so start the navigation and report the
-        commit that follows. Nothing commits for an in-page navigation (a fragment change), and
-        answering without a loaderId is then exactly right.
+        commit that follows. A navigation to another fragment of the same document commits
+        nothing; it is answered without a loaderId, and announced the way Chrome announces it.
         """
-        url = json.dumps(message["params"]["url"])
+        requested = str(message["params"]["url"])
+        # The page resolves the URL, as it will when it navigates: "#part" and "http://host#part"
+        # (no path) are both fragments of the document "http://host/".
+        resolved = await self._evaluate_json(
+            f"(() => {{ try {{ return [location.href, new URL({json.dumps(requested)}, location.href).href]; }}"
+            " catch (error) { return null; } })()"
+        )
+        current, target = cast(list[str], resolved) if isinstance(resolved, list) else ("", requested)
+        if urlsplit(target).scheme == "data":
+            # Nothing is requested and nothing commits; say so now rather than after the wait.
+            error = "Safari blocks a navigation to a data: URL"
+            await self._result_response(message, {"frameId": self.frame_id, "errorText": error})
+            return
+        within = bool(current) and "#" in target and urldefrag(target)[0] == urldefrag(current)[0]
         commits_before = self._top_frame_commits
+        self._navigation_seq += 1
+        seq = self._navigation_seq
+        if not within:
+            self._pending_navigations[seq] = urldefrag(target)[0]
         # Fire-and-forget: a committed navigation destroys the target and WebKit never answers the
         # evaluation, and waiting for that would pause the receive loop past the commit below.
         await self._send_message_to_target(
             {
                 "id": self.next_internal_id(),
                 "method": "Runtime.evaluate",
-                "params": {"expression": self._tag_internal(f"location.href = {url}")},
+                "params": {"expression": self._tag_internal(f"location.href = {json.dumps(requested)}")},
             },
             record=False,
         )
+        if within:
+            # Said here rather than left to the page's own report (see HISTORY_HOOK_JS): going to
+            # the fragment the page is already on changes nothing there, and a client waits for it.
+            await self._navigated_within_document(target)
+            await self._result_response(message, {"frameId": self.frame_id})
+            return
         # The wait runs off the input loop: everything else the client sends - screencast acks
         # above all - has to keep being served while a navigation is in flight, and a load that
         # never commits must not freeze the session for the whole timeout.
-        self._spawn(self._answer_navigate_on_commit(message["id"], commits_before))
+        self._spawn(self._answer_navigate_on_commit(message["id"], commits_before, seq))
 
-    async def _answer_navigate_on_commit(self, id_: int, commits_before: int) -> None:
-        """Answer a Page.navigate once the navigation it started commits (see _page_navigate)."""
-        deadline = asyncio.get_event_loop().time() + NAVIGATE_COMMIT_TIMEOUT
-        while self._top_frame_commits == commits_before and asyncio.get_event_loop().time() < deadline:
+    async def _navigated_within_document(self, url: str) -> None:
+        """Announce a navigation within the top document, once however many noticed it."""
+        if url == self._within_document_url:
+            return
+        self._within_document_url = url
+        await self.output_queue.put({
+            "method": "Page.navigatedWithinDocument",
+            "params": {"frameId": self.frame_id, "url": url},
+        })
+
+    def _navigation_loading(self, url: str) -> Optional[int]:
+        """The Page.navigate a top-frame document request belongs to: the latest one still
+        unanswered that asked for this URL, else (a redirect) the latest one unanswered."""
+        wanted = urldefrag(url)[0]
+        for seq in sorted(self._pending_navigations, reverse=True):
+            if self._pending_navigations[seq] == wanted:
+                return seq
+        return max(self._pending_navigations, default=None)
+
+    async def _answer_navigate_on_commit(self, id_: int, commits_before: int, seq: int) -> None:
+        """Answer a Page.navigate once the navigation it started commits, or ends without a
+        document: that is an error to a client (Playwright's goto() rejects with it), and used to
+        be answered as if the page had navigated within its document - which sent the client
+        waiting for an event that never comes. A navigation another one overtook is aborted."""
+        started = asyncio.get_event_loop().time()
+        error: Optional[str] = None
+        while self._top_frame_commits == commits_before and error is None:
             # The receive loop is what applies the commit (see _page_frame_navigated). The client
             # collects the commit it forwards meanwhile and matches it against the loaderId below.
-            await asyncio.sleep(SWAP_COMMIT_POLL_INTERVAL)
+            waited = asyncio.get_event_loop().time() - started
+            if seq in self._navigation_failures:
+                break
+            if seq != self._navigation_seq:
+                error = "net::ERR_ABORTED"
+            elif waited >= (NAVIGATE_LOAD_TIMEOUT if seq in self._requested_navigations else NAVIGATE_COMMIT_TIMEOUT):
+                # Nothing was even requested (a scheme Safari hands to an app), or a server that
+                # answers nothing for longer than any client waits.
+                error = "net::ERR_ABORTED"
+            else:
+                await asyncio.sleep(SWAP_COMMIT_POLL_INTERVAL)
+        failure = self._navigation_failures.pop(seq, None)
+        if failure is not None:
+            # Safari commits its own error page right after; that is not the document asked for.
+            # Answer once it has, or it lands in the middle of whatever the client does next.
+            error = failure
+            settled = asyncio.get_event_loop().time() + ERROR_PAGE_COMMIT_TIMEOUT
+            shows_error_page = failure == "net::ERR_FAILED"
+            while (
+                shows_error_page
+                and self._top_frame_commits == commits_before
+                and asyncio.get_event_loop().time() < settled
+            ):
+                await asyncio.sleep(SWAP_COMMIT_POLL_INTERVAL)
+        elif error is None and seq != self._navigation_seq:
+            # The commit is the document of the navigation that overtook this one.
+            error = "net::ERR_ABORTED"
+        self._pending_navigations.pop(seq, None)
+        self._requested_navigations.discard(seq)
         result: dict[str, Any] = {"frameId": self.frame_id}
-        if self._top_frame_commits != commits_before:
+        if error is not None:
+            result["errorText"] = error
+        else:
             result["loaderId"] = self._loader_id
         await self.output_queue.put({"id": id_, "result": result})
+
+    async def _network_loading_failed(self, message: dict[str, Any]) -> None:
+        params = message["params"]
+        seq = self._request_meta.get(params.get("requestId"), {}).get("navigation")
+        if isinstance(seq, int) and seq in self._pending_navigations:
+            # A download or a 204 ends the load too, with nothing to show: Chrome calls it aborted.
+            self._navigation_failures[seq] = "net::ERR_ABORTED" if params.get("canceled") else "net::ERR_FAILED"
+        await self.output_queue.put(message)
 
     def _spawn(self, coroutine: Coroutine[Any, Any, None]) -> None:
         """Run a coroutine detached from the loop that started it, keeping a reference so it is
@@ -1568,13 +1868,67 @@ class CdpTarget:
         await self.output_queue.put({"id": message["id"], "result": {"fonts": []}})
 
     async def _page_add_script_to_evaluate_on_new_document(self, message: dict[str, Any]):
-        # The script itself cannot be honoured (WebKit has no equivalent), but the world it names
-        # must be: Chrome creates a world of that name in every document that loads, and that is
-        # how a client gets an isolated world in a frame it never explicitly asked about.
-        world_name = message.get("params", {}).get("worldName")
-        if isinstance(world_name, str) and world_name and world_name not in self._auto_world_names:
-            self._auto_world_names.append(world_name)
-        await self.output_queue.put({"id": message["id"], "result": {"identifier": "1"}})
+        """Run a script at the start of every document, as WebKit's bootstrap script.
+
+        A script for a named world cannot be honoured (the bootstrap script runs in the main
+        world only), but the world it names must exist: Chrome creates a world of that name in
+        every document that loads, and that is how a client gets an isolated world in a frame it
+        never explicitly asked about.
+        """
+        params = message.get("params", {})
+        world_name = params.get("worldName")
+        identifier = str(next(self._init_script_ids))
+        if isinstance(world_name, str) and world_name:
+            if world_name not in self._auto_world_names:
+                self._auto_world_names.append(world_name)
+        else:
+            source = str(params.get("source", ""))
+            # The parts share one script, so one that does not parse would take the rest - the
+            # client's bindings and other scripts - down with it. WebKit says whether it does.
+            parsed = await self.send_message_with_result("Runtime.parse", {"source": source})
+            if parsed.get("result", {}).get("result", "none") != "none":
+                await self._unsupported(message, f"the script does not parse: {parsed['result'].get('message', '')}")
+                return
+            self._init_scripts[identifier] = source
+            await self._update_bootstrap_script()
+            if params.get("runImmediately"):
+                await self._send_internal(
+                    "Runtime.evaluate", {"expression": self._tag_internal(self._init_scripts[identifier])}
+                )
+        await self.output_queue.put({"id": message["id"], "result": {"identifier": identifier}})
+
+    async def _page_remove_script_to_evaluate_on_new_document(self, message: dict[str, Any]):
+        if self._init_scripts.pop(str(message.get("params", {}).get("identifier")), None) is not None:
+            await self._update_bootstrap_script()
+        await self._result_response(message, {})
+
+    async def _update_bootstrap_script(self) -> None:
+        """(Re)send everything that must run before a document's own scripts: the report of
+        same-document navigations, the client's bindings and its init scripts, in that order - an
+        init script may call a binding. WebKit keeps one bootstrap script per process, so it is
+        recorded and replayed to the process a cross-site navigation starts (see
+        _send_setup_to_target). Each part is fenced: one that throws must not stop the rest.
+
+        shortcut: the fence is a block, so a script's top-level let/const/class is not a global
+        as it is in Chrome (var and function are); upgrade if a client's script relies on it.
+        """
+        bindings = [self._binding_install_script(name, None) for name, scope in self._bindings.items() if scope is None]
+        parts = [HISTORY_HOOK_JS, *bindings, *self._init_scripts.values()]
+        source = "\n".join(f"try {{\n{part}\n}} catch (error) {{ console.error(error); }}" for part in parts)
+        await self._send_message_to_target({
+            "id": self.next_internal_id(),
+            "method": "Page.setBootstrapScript",
+            "params": {"source": source},
+        })
+
+    async def _page_enable(self, message: dict[str, Any]):
+        """Forward Page.enable, and from then on have the page report what WebKit's protocol does
+        not: a navigation within the document (see HISTORY_HOOK_JS)."""
+        await self._send_message_to_target(message)
+        if self._flat:
+            return  # A JSContext has neither a Page domain nor a history.
+        await self._update_bootstrap_script()
+        await self._send_internal("Runtime.evaluate", {"expression": self._tag_internal(HISTORY_HOOK_JS)})
 
     async def _page_set_lifecycle_events_enabled(self, message: dict[str, Any]):
         """
@@ -1586,6 +1940,18 @@ class CdpTarget:
         """
         self._lifecycle_events_enabled = bool(message.get("params", {}).get("enabled", True))
         await self._simple_response(message, None)
+        if not self._lifecycle_events_enabled:
+            return
+        # Chrome answers with the lifecycle the current document has been through already. A page
+        # attached after it loaded (every page there is at connect time, a tab a click opened)
+        # otherwise never reaches "load", and Playwright's waitForLoadState() on it timed out.
+        state = await self._evaluate_json("document.readyState")
+        reached: dict[str, tuple[str, ...]] = {
+            "interactive": ("init", "DOMContentLoaded"),
+            "complete": ("init", "DOMContentLoaded", "load"),
+        }
+        for name in reached.get(str(state), ()):
+            await self._emit_lifecycle_event(name, None)
 
     async def _emit_lifecycle_event(
         self, name: str, timestamp: Any, frame_id: Optional[str] = None, loader_id: Optional[str] = None
@@ -1617,6 +1983,10 @@ class CdpTarget:
                 self._webkit_frame_id = webkit_frame_id
             self._loader_id = frame.get("loaderId", "") or ""
             self._top_frame_commits += 1
+            if not self._history_walking:
+                self._history_forward = 0
+            self._history_walking = False
+            self._within_document_url = None
         # This handler bypasses the pass-through path, so map the frame ids here.
         self._map_frame_ids_outbound(message)
         # Chrome requires Page.frameNavigated.type; WebKit omits it. Every navigation the bridge
@@ -1635,6 +2005,14 @@ class CdpTarget:
             # touched it was never found, and fill() timed out (#1919). Announce the end, and let
             # the worlds the client registered be re-created for the new document.
             await self._destroy_frame_contexts(client_frame_id)
+            self._announced_worlds = {world for world in self._announced_worlds if world[0] != client_frame_id}
+        elif isinstance(client_frame_id, str):
+            # The same holds for the top frame when the navigation stays in its process. Only a
+            # client that enabled the debugger is told the global object was cleared; Playwright
+            # does not, kept the utility world of the document it left, and every locator and
+            # setContent() after a same-site goto() failed with "Execution context was destroyed".
+            await self._destroy_frame_contexts(client_frame_id)
+            self._frame_execution_ids.pop(client_frame_id, None)
             self._announced_worlds = {world for world in self._announced_worlds if world[0] != client_frame_id}
         if (
             client_parent_id is not None
@@ -1658,6 +2036,74 @@ class CdpTarget:
             frame_id=self._to_client_frame_id(webkit_frame_id),
             loader_id=frame.get("loaderId", ""),
         )
+        if is_top_frame and "Runtime.enable" in self._setup_messages:
+            # A client that does not follow execution contexts has none to lose.
+            task = asyncio.create_task(
+                self._announce_restored_document(self._loader_id, self.target_id, self._top_frame_commits),
+                name="cdp-restored-document",
+            )
+            self._background_tasks.add(task)
+            task.add_done_callback(self._background_tasks.discard)
+
+    async def _announce_restored_document(self, loader_id: str, target_id: str, commit: int) -> None:
+        """Tell the client about a document that came back from the back/forward cache.
+
+        WebKit reports the restore as a navigation - under the URL the page is leaving - and
+        nothing else: no cleared global object, no context, no load event, because the document
+        was never unloaded. A client was left with the context of the page it just left, so
+        every evaluation failed from then on (history.back() ended a Playwright session). A
+        fresh load announces its context in the same breath as its navigation; when none came,
+        ask the page which context it runs in now (WebKit numbers the restored one anew, and an
+        object's id names its context) and report that as the page's new one.
+
+        shortcut: only the top frame's main world is brought back; upgrade if a client needs the
+        child frames of a restored document.
+        """
+        await asyncio.sleep(RESTORED_DOCUMENT_GRACE)
+
+        def moved_on() -> bool:
+            # Another navigation is under way, or has swapped the process: its own commit follows.
+            pending = self._provisional_target_id is not None
+            announced = self._context_commit == commit
+            return pending or announced or self._loader_id != loader_id or self.target_id != target_id
+
+        if moved_on():
+            return
+        window = await self.send_message_with_result("Runtime.evaluate", {"expression": self._tag_internal("window")})
+        try:
+            object_id = json.loads(window["result"]["result"]["objectId"])
+            restored_id = int(object_id["injectedScriptId"])
+        except (KeyError, TypeError, ValueError):
+            return
+        url = await self._evaluate_json_in(restored_id, "location.href")
+        # Asked again: the context's own announcement may have been waiting behind these replies.
+        if not isinstance(url, str) or moved_on():
+            return
+        await self._debugger_global_object_cleared({})
+        parts = urlsplit(url)
+        await self.output_queue.put({
+            "method": "Page.frameNavigated",
+            "params": {
+                "frame": {
+                    "id": self.frame_id,
+                    "loaderId": loader_id,
+                    "url": url,
+                    "mimeType": "text/html",
+                    "securityOrigin": f"{parts.scheme}://{parts.netloc}",
+                },
+                "type": "BackForwardCacheRestore",
+            },
+        })
+        await self._runtime_execution_context_created({
+            "method": "Runtime.executionContextCreated",
+            "params": {"context": {"id": restored_id, "type": "normal", "name": "", "frameId": self._webkit_frame_id}},
+        })
+        timestamp = datetime.now().timestamp()
+        await self._page_dom_content_event_fired({
+            "method": "Page.domContentEventFired",
+            "params": {"timestamp": timestamp},
+        })
+        await self._page_load_event_fired({"method": "Page.loadEventFired", "params": {"timestamp": timestamp}})
 
     async def _page_frame_detached(self, message: dict[str, Any]):
         """Forward the detach and forget the frame, so one that comes back is announced again."""
@@ -1677,9 +2123,13 @@ class CdpTarget:
         await self.output_queue.put(message)
         await self._emit_lifecycle_event("load", message.get("params", {}).get("timestamp"))
 
-    async def _evaluate_json_in(self, context_id: Optional[int], expression: str) -> Optional[Any]:
+    async def _evaluate_json_in(
+        self, context_id: Optional[int], expression: str, user_gesture: bool = False
+    ) -> Optional[Any]:
         """_evaluate_json, in one particular frame's execution context."""
         params: dict[str, Any] = {"expression": self._tag_internal(expression), "returnByValue": True}
+        if user_gesture:
+            params["emulateUserGesture"] = True
         if context_id:
             params["contextId"] = context_id
         response = await self.send_message_with_result("Runtime.evaluate", params)
@@ -1687,6 +2137,21 @@ class CdpTarget:
         if response.get("result", {}).get("wasThrown") or "value" not in result:
             return None
         return result["value"]
+
+    @property
+    def is_flat(self) -> bool:
+        """Whether this is an un-multiplexed debuggable - a JSContext, with no page behind it."""
+        return self._flat
+
+    async def open_window(self, url: str) -> bool:
+        """Open `url` in a new tab from this page - the only way WebKit's protocol offers to make
+        one. Under a user gesture, or Safari's pop-up blocker refuses it."""
+        opened = await self._evaluate_json_in(None, f"window.open({json.dumps(url)}) !== null", user_gesture=True)
+        return opened is True
+
+    async def close_window(self) -> None:
+        """Close this page's tab. Safari lets a script close only a tab a script opened."""
+        await self._send_internal("Runtime.evaluate", {"expression": self._tag_internal("window.close()")})
 
     async def _top_frame_context(self) -> Optional[int]:
         """The execution context of the frame the client attached to."""
@@ -2464,6 +2929,21 @@ class CdpTarget:
         await self._send_message_to_target(message)
 
     async def _page_get_navigation_history(self, message: dict[str, Any]):
+        """Report the tab's session history, which WebKit's protocol does not expose.
+
+        The page knows how long it is, and the bridge how far back it has walked it (see
+        _page_navigate_to_history_entry); the Navigation API (Safari 26.2) adds the entries of
+        the site the page is on. Entries nobody can name carry the current URL. When unsure the
+        page is taken to be at the end: a client is told there is nothing to go forward to,
+        rather than sent to an entry that is not there.
+        """
+        history = await self._evaluate_json(
+            "(() => {"
+            "  const entries = window.navigation && navigation.currentEntry ? navigation.entries() : [];"
+            "  return {length: history.length, urls: entries.map(entry => entry.url || ''),"
+            "          index: entries.length ? navigation.currentEntry.index : 0};"
+            "})()"
+        )
         href = await self.evaluate_and_result("window.location.href")
         title = await self.evaluate_and_result("document.title")
         # evaluate_and_result returns None when the device does not answer in time (common during
@@ -2475,10 +2955,27 @@ class CdpTarget:
             href = self.protocol.page.web_url or "about:blank"
         if not isinstance(title, str):
             title = ""
-        await self.output_queue.put({
-            "id": message["id"],
-            "result": {"currentIndex": 0, "entries": [{"id": 0, "url": href, "title": title}]},
-        })
+        typed = cast(dict[str, Any], history) if isinstance(history, dict) else {}
+        site_urls = cast(list[str], typed.get("urls") or [])
+        site_index = int(typed.get("index", 0))
+        length = max(int(typed.get("length", 1)), len(site_urls), 1)
+        forward = min(max(self._history_forward, len(site_urls) - 1 - site_index), length - 1)
+        index = self._history_index = length - 1 - forward
+        entries: list[dict[str, Any]] = [{"id": i, "url": href, "title": ""} for i in range(length)]
+        for offset, url in enumerate(site_urls):
+            if url and 0 <= index - site_index + offset < length:
+                entries[index - site_index + offset]["url"] = url
+        entries[index] = {"id": index, "url": href, "title": title}
+        await self.output_queue.put({"id": message["id"], "result": {"currentIndex": index, "entries": entries}})
+
+    async def _page_navigate_to_history_entry(self, message: dict[str, Any]):
+        """Entries are numbered by position (see _page_get_navigation_history), so the way to one
+        is the distance from where the page was when the client last asked."""
+        delta = int(message.get("params", {}).get("entryId", self._history_index)) - self._history_index
+        self._history_forward = max(0, self._history_forward - delta)
+        self._history_walking = True
+        await self._send_internal("Runtime.evaluate", {"expression": self._tag_internal(f"history.go({delta})")})
+        await self._result_response(message, {})
 
     async def _page_start_screencast(self, message: dict[str, Any]):
         params = message["params"]
@@ -3158,8 +3655,16 @@ class CdpTarget:
     def _screencast_scale(self) -> float:
         return self.screencast.get_scale() if self.screencast is not None else 1.0
 
-    def _mouse_event_js(self, type_: str, x: int, y: int, modifiers: int, button: int) -> str:
-        """Build the in-page expression that dispatches a synthesized mouse event at (x, y)."""
+    def _mouse_event_js(
+        self, types: tuple[str, ...], x: int, y: int, modifiers: int, button: int, clicks: int = 1
+    ) -> str:
+        """Build the in-page expression that dispatches synthesized mouse events at (x, y).
+
+        Each is preceded by the pointer event a browser sends with it - much of the web listens
+        to those alone. "mouseover" is sent once per element the pointer enters (with its
+        mouseenter), however many moves follow, and only a press takes focus - a pointer passing
+        over a page must not.
+        """
         event_params = json.dumps({
             "screenX": x,
             "screenY": y,
@@ -3170,31 +3675,53 @@ class CdpTarget:
             "metaKey": bool(modifiers & 4),
             "shiftKey": bool(modifiers & 8),
             "button": button,
+            "buttons": self._mouse_buttons,
+            "detail": clicks,
             "bubbles": True,
             "cancelable": True,
+            "composed": True,
+            "view": None,
         })
-        simulate_mouse_event = (
-            "function simulateMouseEvent(type){"
+        return (
+            "(function(types, init) {"
             f"const element = document.elementFromPoint({x}, {y});"
             "if (element === null) { return null; }"
-            f"const e = new MouseEvent(type, JSON.parse('{event_params}'));"
-            "element.dispatchEvent(e);"
-            "element.focus();"
-            "return e;}"
+            "init.view = window;"
+            "const pointer = {mouseover: 'pointerover', mouseenter: 'pointerenter', mousemove: 'pointermove',"
+            "    mousedown: 'pointerdown', mouseup: 'pointerup'};"
+            "const send = (type, extra) => {"
+            "  const eventInit = {...init, ...extra};"
+            "  if (pointer[type]) {"
+            "    element.dispatchEvent(new PointerEvent(pointer[type],"
+            "        {...eventInit, pointerId: 1, pointerType: 'mouse', isPrimary: true}));"
+            "  }"
+            "  return element.dispatchEvent(new MouseEvent(type, eventInit));"
+            "};"
+            "for (const type of types) {"
+            "  if (type === 'mouseover') {"
+            f"    if (document.{HOVERED_ELEMENT_KEY} === element) {{ continue; }}"
+            f"    document.{HOVERED_ELEMENT_KEY} = element;"
+            "    send('mouseenter', {bubbles: false, cancelable: false});"
+            "  }"
+            "  send(type, {});"
+            "  if (type === 'mousedown') { element.focus(); }"
+            "}"
+            f"return true;}})({json.dumps(types)}, {event_params})"
         )
-        return f'({simulate_mouse_event})("{type_}")'
 
-    async def _synthesize_mouse_event(self, type_: str, x: int, y: int, modifiers: int, button: int):
+    async def _synthesize_mouse_event(
+        self, types: tuple[str, ...], x: int, y: int, modifiers: int, button: int, clicks: int = 1
+    ):
         # Follow the point into the frame that owns it, so a click on something inside an iframe
         # reaches that element rather than the frame it happens to sit in.
         context_id, local_x, local_y = await self._context_at_point(x, y)
-        await self._evaluate_json_in(context_id, self._mouse_event_js(type_, local_x, local_y, modifiers, button))
-        if type_ == "click":
-            await self._evaluate_json_in(
-                context_id, self._mouse_event_js("mouseup", local_x, local_y, modifiers, button)
-            )
+        # Under a user gesture, as a real press is: what a page may only do in answer to one (open
+        # a window, start playback, write the clipboard) is otherwise refused.
+        await self._evaluate_json_in(
+            context_id, self._mouse_event_js(types, local_x, local_y, modifiers, button, clicks), user_gesture=True
+        )
 
-    async def _send_evaluate_noreply(self, expression: str) -> None:
+    async def _send_evaluate_noreply(self, expression: str, context_id: Optional[int] = None) -> None:
         """
         Fire-and-forget page evaluate for high-frequency screencast input (hover, scroll).
 
@@ -3209,7 +3736,10 @@ class CdpTarget:
             {
                 "id": self.next_internal_id(),
                 "method": "Runtime.evaluate",
-                "params": {"expression": self._tag_internal(expression)},
+                "params": {
+                    "expression": self._tag_internal(expression),
+                    **({"contextId": context_id} if context_id else {}),
+                },
             },
             record=False,
         )
@@ -3224,10 +3754,29 @@ class CdpTarget:
             pass
         else:
             x, y = int(params["x"] // scale), int(params["y"] // scale)
-            type_ = {"mousePressed": "click", "mouseMoved": "mousemove"}[params["type"]]
-            await self._synthesize_mouse_event(type_, x, y, params["modifiers"], params["button"])
+            types: dict[str, tuple[str, ...]] = {
+                "mousePressed": ("mousedown", "mouseup", "click"),
+                "mouseMoved": ("mouseover", "mousemove"),
+            }
+            await self._synthesize_mouse_event(types[params["type"]], x, y, params["modifiers"], params["button"])
 
         await self._simple_response(message, None)
+
+    async def _flush_mousemove(self, delay: float = 0) -> None:
+        """Send the pointer's latest position, if one is still waiting out the throttle."""
+        await asyncio.sleep(delay)
+        move, self._pending_mousemove = self._pending_mousemove, None
+        if move is None:
+            return
+        self._last_mousemove_time = asyncio.get_event_loop().time()
+        x, y, modifiers = move
+        context_id: Optional[int] = None
+        if len(self._frame_execution_ids) > 1:
+            # Only a page with child frames pays for finding the one under the pointer.
+            context_id, x, y = await self._context_at_point(x, y)
+        await self._send_evaluate_noreply(
+            self._mouse_event_js(("mouseover", "mousemove"), x, y, modifiers, 0), context_id
+        )
 
     async def _input_dispatch_mouse_event(self, message: dict[str, Any]):
         """
@@ -3240,24 +3789,43 @@ class CdpTarget:
         type_ = params["type"]
         if type_ == "mouseWheel":
             # Scrolling is frequent; don't block the receive loop waiting for the device.
-            delta_x, delta_y = params.get("deltaX", 0) // scale, params.get("deltaY", 0) // scale
-            await self._send_evaluate_noreply(f"window.scrollBy({-delta_x}, {-delta_y})")
+            x, y = int(params.get("x", 0) // scale), int(params.get("y", 0) // scale)
+            delta_x, delta_y = int(params.get("deltaX", 0) // scale), int(params.get("deltaY", 0) // scale)
+            await self._flush_mousemove()
+            await self._send_evaluate_noreply(f"{WHEEL_JS}({x}, {y}, {delta_x}, {delta_y})")
         elif type_ == "mouseMoved":
-            # Hover: throttle (DevTools streams dozens/sec) and never block on the device.
-            now = asyncio.get_event_loop().time()
-            if now - self._last_mousemove_time >= MOUSEMOVE_MIN_INTERVAL:
-                self._last_mousemove_time = now
-                x, y = int(params["x"] // scale), int(params["y"] // scale)
-                await self._send_evaluate_noreply(
-                    self._mouse_event_js("mousemove", x, y, params.get("modifiers", 0), 0)
-                )
-        elif type_ == "mousePressed":
-            # Clicks are low-frequency and must land in order (focus, submit), so keep them synchronous.
+            # Hover: throttle (DevTools streams dozens/sec) and never block on the device. The
+            # latest position always lands - a client's single hover() must not be the move dropped.
+            x, y = int(params["x"] // scale), int(params["y"] // scale)
+            self._pending_mousemove = (x, y, params.get("modifiers", 0))
+            wait = self._last_mousemove_time + MOUSEMOVE_MIN_INTERVAL - asyncio.get_event_loop().time()
+            if wait <= 0:
+                await self._flush_mousemove()
+            elif self._mousemove_task is None or self._mousemove_task.done():
+                self._mousemove_task = asyncio.create_task(self._flush_mousemove(wait), name="cdp-mousemove")
+                self._background_tasks.add(self._mousemove_task)
+                self._mousemove_task.add_done_callback(self._background_tasks.discard)
+        elif type_ in ("mousePressed", "mouseReleased"):
+            # Clicks are low-frequency and must land in order (focus, submit), so keep them
+            # synchronous. The click belongs to the release, as in a browser: a client that presses
+            # twice for a double click gets its dblclick, and one that drags gets no click early.
             x, y = int(params["x"] // scale), int(params["y"] // scale)
             button = {"none": 0, "left": 0, "middle": 1, "right": 2, "back": 3, "forward": 4}.get(
                 params.get("button", "none"), 0
             )
-            await self._synthesize_mouse_event("click", x, y, params.get("modifiers", 0), button)
+            await self._flush_mousemove()
+            clicks = int(params.get("clickCount", 1))
+            held = {0: 1, 1: 4, 2: 2}.get(button, 0)
+            if type_ == "mousePressed":
+                self._mouse_buttons |= held
+                # A secondary press opens the context menu, as on the Mac.
+                types: tuple[str, ...] = ("mousedown", "contextmenu") if button == 2 else ("mousedown",)
+            else:
+                self._mouse_buttons &= ~held
+                types = ("mouseup", "click" if button == 0 else "auxclick")
+                if button == 0 and clicks == 2:
+                    types = (*types, "dblclick")
+            await self._synthesize_mouse_event(types, x, y, params.get("modifiers", 0), button, clicks)
 
         await self._simple_response(message, None)
 
@@ -3415,32 +3983,16 @@ class CdpTarget:
             await self._editing_key_event(message)
             return
         if type_ == "char":
-            # The page's own Enter handling must run first (e.g. google fires its search from a
-            # keydown listener on a <textarea> and prevents the default); only when the page
-            # leaves the events unhandled fall back to what a browser would do by default.
-            manipulation = (
-                "const enterInit = {key: 'Enter', code: 'Enter', bubbles: true, cancelable: true};"
-                "const keydown = new KeyboardEvent('keydown', enterInit);"
-                "const keypress = new KeyboardEvent('keypress', enterInit);"
-                "for (const event of [keydown, keypress]) {"
-                "    Object.defineProperty(event, 'keyCode', {get: () => 13});"
-                "    Object.defineProperty(event, 'which', {get: () => 13});"
-                "}"
-                "const prevented = !document.activeElement.dispatchEvent(keydown)"
-                "    || !document.activeElement.dispatchEvent(keypress);"
-                "document.activeElement.dispatchEvent("
-                "    new KeyboardEvent('keyup', {key: 'Enter', code: 'Enter', bubbles: true}));"
-                "if (!prevented) {"
-                "    var tagName = document.activeElement.tagName.toLowerCase();"
-                '    if (tagName === "textarea" || document.activeElement.isContentEditable) {'
-                '        document.activeElement.value = document.activeElement.value + "\\n";'
-                "    } else if (document.activeElement.form) {"
-                "        const form = document.activeElement.form;"
-                "        if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }"
-                "    }"
-                "}"
-            )
-            await self.evaluate_and_result(self._when_editable_js(manipulation))
+            acts, self._enter_handled = not self._enter_handled, False
+        else:
+            # DevTools announces the character in a "char" event after its keyDown; Playwright and
+            # Puppeteer send no "char" and put it in keyDown's own text, which used to do nothing.
+            # A "char" that follows such a keyDown is the same press, and does not act again.
+            acts = self._enter_handled = type_ != "keyUp" and bool(params.get("text"))
+        if acts:
+            context = await self._focused_context()
+            if await self._evaluate_key_handler(context, ENTER_KEY_JS) == "newline":
+                await self._type_text_in(context, "\n")
         await self._simple_response(message, None)
 
     async def _editing_key_event(self, message: dict[str, Any]) -> None:
@@ -3483,31 +4035,6 @@ class CdpTarget:
             await self._evaluate_key_handler(self._key_context, f"{KEY_UP_JS}({self._key_event_init(params)})")
         await self._simple_response(message, None)
 
-    @staticmethod
-    def _when_editable_js(manipulation: str) -> str:
-        """`manipulation`, run only when the focused element takes keyboard editing."""
-        return (
-            "function isEditable(element) {"
-            "    if (element.disabled || element.readOnly)"
-            "        return false;"
-            "    var tagName = element.tagName.toLowerCase();"
-            '    if (tagName === "textarea" || element.isContentEditable)'
-            "        return true;"
-            '    if (tagName != "input")'
-            "        return false;"
-            "    switch (element.type) {"
-            '    case "color": case "date": case "datetime-local": case "email": case "file": case "month": '
-            '    case "number": case "password": case "range": case "search": case "tel": case "text": case "time": '
-            '    case "url": case "week":'
-            "        return true;"
-            "    }"
-            "    return false;"
-            "}"
-            "if (isEditable(document.activeElement)) {"
-            f"{manipulation}"
-            "}"
-        )
-
     async def _target_created(self, message: dict[str, Any]):
         # These handlers run inside the receive loop; a device round-trip here (the old code
         # evaluated document.title/location.href) blocks delivery of every other event for the
@@ -3528,6 +4055,9 @@ class CdpTarget:
             logger.debug(f"ignoring {target_info.get('type')} target {new_target_id}")
             return
         self._page_targets.add(new_target_id)
+        # A process kept for the back/forward cache comes back under the id it had: it is alive
+        # again, and a wait on it must not be abandoned as one on a destroyed target is.
+        self._destroyed_targets.discard(new_target_id)
         if not target_info.get("isProvisional", False):
             # A provisional target becomes current only on didCommitProvisionalTarget; routing
             # commands to it earlier loses them if the load never commits.
@@ -3537,6 +4067,7 @@ class CdpTarget:
         else:
             self._provisional_target_id = new_target_id
             self._provisional_frame_id = None
+            self._provisional_navigation = None
         # New targets start with all agents disabled; without replaying the frontend's setup no
         # Network/Page/Console/Debugger event ever arrives again after a process swap and the
         # session appears dead after a couple of link clicks.
@@ -3572,6 +4103,13 @@ class CdpTarget:
         if destroyed_target_id == self._provisional_target_id:
             # The load never committed.
             self._provisional_target_id = self._provisional_frame_id = None
+            failed = self._provisional_navigation
+            if failed is None and len(self._pending_navigations) == 1:
+                # It went before its request was even announced; with one navigation waiting
+                # there is no doubt whose load it was.
+                failed = next(iter(self._pending_navigations))
+            if failed in self._pending_navigations:
+                self._navigation_failures[failed] = "net::ERR_FAILED"
         self._destroyed_targets.add(destroyed_target_id)
         self._setup_sent_targets.discard(destroyed_target_id)
         self._mark_target_responsive(destroyed_target_id)
@@ -3648,6 +4186,7 @@ class CdpTarget:
                 CdpTarget._normalize_native_functions(value)
 
     async def _target_dispatch_message_from_target(self, message: dict[str, Any]):
+        self._message_target_id = message["params"].get("targetId")
         await self._dispatch_target_message(json.loads(message["params"]["message"]))
 
     async def _dispatch_target_message(self, message: dict[str, Any]):
@@ -3978,6 +4517,14 @@ class CdpTarget:
     async def _binding_called(self, console_message: dict[str, Any]) -> None:
         """A call of a function installed by Runtime.addBinding (see _install_binding)."""
         parameters: list[dict[str, Any]] = console_message["parameters"]
+        if parameters[1].get("value") == HISTORY_BINDING:
+            # A walk through the history that stayed in the document is over; an entry pushed
+            # starts a new branch, with nothing ahead of it.
+            self._history_walking = False
+            if parameters[3].get("value") == "pushState":
+                self._history_forward = 0
+            await self._navigated_within_document(str(parameters[2].get("value", "")))
+            return
         context_id = parameters[3].get("value")
         await self.output_queue.put({
             "method": "Runtime.bindingCalled",
@@ -4075,10 +4622,11 @@ class CdpTarget:
         if main_context is not None:
             await self._emit_execution_context_destroyed(main_context, frame_id)
 
-    def _binding_install_script(self, name: str, context_id: int) -> str:
+    def _binding_install_script(self, name: str, context_id: Optional[int]) -> str:
         return (
             f"globalThis[{json.dumps(name)}] = function (payload) {{ "
-            f"console.debug({json.dumps(BINDING_MARKER)}, {json.dumps(name)}, String(payload), {context_id}); }};"
+            f"console.debug({json.dumps(BINDING_MARKER)}, {json.dumps(name)}, String(payload), "
+            f"{json.dumps(context_id)}); }};"
         )
 
     async def _install_binding(self, name: str, context_id: int) -> None:
@@ -4136,6 +4684,9 @@ class CdpTarget:
             world_name = params.get("executionContextName")
             scope = world_name if isinstance(world_name, str) and world_name else None
             self._bindings[name] = scope
+            if scope is None:
+                # In place before a document's first script, which may be the client's own.
+                await self._update_bootstrap_script()
             for context_id in self._binding_contexts(scope):
                 await self._install_binding(name, context_id)
         await self._result_response(message, {})
@@ -4190,6 +4741,7 @@ class CdpTarget:
         self._emitted_context_unique_ids.add(unique_id)
         self._frame_execution_ids[frame_id] = context["id"]
         if frame_id == self.frame_id:
+            self._context_commit = self._top_frame_commits
             # Only the top frame's context is the page's default. A subframe announces its own,
             # and letting that overwrite the default silently moved every evaluation addressed to
             # "the page" into the last frame that happened to load - an ad or payment iframe.
@@ -4366,6 +4918,12 @@ class CdpTarget:
         })
         await self._result_response(message, {})
 
+    async def _answer_intercept(self, message: dict[str, Any]) -> None:
+        """Answer a paused request on the target that paused it."""
+        await self._send_message_to_target(
+            message, target_id=self._intercept_targets.pop(message["params"].get("requestId"), None)
+        )
+
     async def _fetch_continue_request(self, message: dict[str, Any]) -> None:
         params = message.get("params", {})
         request_id = params.get("requestId")
@@ -4382,13 +4940,13 @@ class CdpTarget:
             overrides["headers"] = self._fetch_headers_to_object(params["headers"])
             changed = True
         if changed:
-            await self._send_message_to_target({
+            await self._answer_intercept({
                 "id": self.next_internal_id(),
                 "method": "Network.interceptWithRequest",
                 "params": overrides,
             })
         else:
-            await self._send_message_to_target({
+            await self._answer_intercept({
                 "id": self.next_internal_id(),
                 "method": "Network.interceptContinue",
                 "params": {"requestId": request_id, "stage": "request"},
@@ -4396,7 +4954,7 @@ class CdpTarget:
         await self._result_response(message, {})
 
     async def _fetch_continue_response(self, message: dict[str, Any]) -> None:
-        await self._send_message_to_target({
+        await self._answer_intercept({
             "id": self.next_internal_id(),
             "method": "Network.interceptContinue",
             "params": {"requestId": message.get("params", {}).get("requestId"), "stage": "response"},
@@ -4415,13 +4973,13 @@ class CdpTarget:
             token = base64.b64encode(
                 f"{challenge.get('username', '')}:{challenge.get('password', '')}".encode()
             ).decode()
-            await self._send_message_to_target({
+            await self._answer_intercept({
                 "id": self.next_internal_id(),
                 "method": "Network.interceptWithRequest",
                 "params": {"requestId": request_id, "headers": {"Authorization": f"Basic {token}"}},
             })
         else:
-            await self._send_message_to_target({
+            await self._answer_intercept({
                 "id": self.next_internal_id(),
                 "method": "Network.interceptContinue",
                 "params": {"requestId": request_id, "stage": "request"},
@@ -4431,7 +4989,7 @@ class CdpTarget:
     async def _fetch_fulfill_request(self, message: dict[str, Any]) -> None:
         params = message.get("params", {})
         headers = self._fetch_headers_to_object(params.get("responseHeaders"))
-        await self._send_message_to_target({
+        await self._answer_intercept({
             "id": self.next_internal_id(),
             "method": "Network.interceptRequestWithResponse",
             "params": {
@@ -4447,7 +5005,7 @@ class CdpTarget:
         await self._result_response(message, {})
 
     async def _fetch_fail_request(self, message: dict[str, Any]) -> None:
-        await self._send_message_to_target({
+        await self._answer_intercept({
             "id": self.next_internal_id(),
             "method": "Network.interceptRequestWithError",
             "params": {"requestId": message.get("params", {}).get("requestId"), "errorType": "General"},
@@ -4462,10 +5020,34 @@ class CdpTarget:
         if isinstance(request_id, str):
             if len(self._request_meta) > 512:
                 self._request_meta.clear()
+            request = cast(dict[str, Any], params.get("request") or {})
+            # Request ids start over in every process, so an earlier request may have had this one.
+            previous = self._request_meta.get(request_id, {}) if "redirectResponse" in params else {}
             self._request_meta[request_id] = {
                 "frameId": self._to_client_frame_id(params.get("frameId")),
                 "type": params.get("type"),
+                "postData": request.get("postData"),
+                # A redirect re-announces the request; it is still the same navigation's.
+                "navigation": previous.get("navigation"),
             }
+            meta = self._request_meta[request_id]
+            # A pending target requests one document before it commits: its own. Its frame may
+            # not have been heard of yet (see _provisional_frame_id), so the target vouches for it.
+            provisional = (
+                self._provisional_target_id is not None and self._message_target_id == self._provisional_target_id
+            )
+            top_document = params.get("type") == "Document" and (provisional or meta["frameId"] == self.frame_id)
+            if top_document and meta["navigation"] is None:
+                meta["navigation"] = self._navigation_loading(str(request.get("url", "")))
+            if isinstance(meta["navigation"], int):
+                self._requested_navigations.add(meta["navigation"])
+                if provisional:
+                    self._provisional_navigation = meta["navigation"]
+            if isinstance(request.get("postData"), str):
+                # WebKit sends the body inline; Chrome's clients read it from postDataEntries
+                # (Playwright) or ask for it when told there is one (Puppeteer).
+                request["hasPostData"] = True
+                request["postDataEntries"] = [{"bytes": base64.b64encode(request["postData"].encode()).decode()}]
             loader_id = params.get("loaderId")
             if params.get("type") == "Document" and isinstance(loader_id, str) and loader_id:
                 if len(self._document_request_ids) > 512:
@@ -4478,6 +5060,9 @@ class CdpTarget:
 
     async def _network_request_intercepted(self, message: dict[str, Any]) -> None:
         params = message["params"]
+        if len(self._intercept_targets) > 512:
+            self._intercept_targets.clear()
+        self._intercept_targets[params.get("requestId")] = self._message_target_id
         if not self._fetch_enabled:
             # A client driving WebKit's Network interception directly; leave its event untouched.
             await self.output_queue.put(message)
@@ -4498,6 +5083,9 @@ class CdpTarget:
 
     async def _network_response_intercepted(self, message: dict[str, Any]) -> None:
         params = message["params"]
+        if len(self._intercept_targets) > 512:
+            self._intercept_targets.clear()
+        self._intercept_targets[params.get("requestId")] = self._message_target_id
         if not self._fetch_enabled:
             await self.output_queue.put(message)
             return
@@ -4529,6 +5117,152 @@ class CdpTarget:
         """Refuse a request with a reason the frontend can show, rather than the domain-not-found
         error a raw forward to WebKit would produce."""
         await self._error_response(message, {"code": -32000, "message": f"{message['method']}: {reason}"})
+
+    async def _set_user_agent_override(self, message: dict[str, Any]) -> None:
+        """Chrome's user-agent override is WebKit's Page.overrideUserAgent; an empty one restores
+        the device's own, in both."""
+        user_agent = str(message.get("params", {}).get("userAgent") or "")
+        await self._forward_as(message, "Page.overrideUserAgent", {"value": user_agent} if user_agent else {})
+
+    async def _emulation_set_script_execution_disabled(self, message: dict[str, Any]) -> None:
+        disabled = bool(message.get("params", {}).get("value"))
+        await self._forward_as(message, "Page.overrideSetting", {"setting": "ScriptEnabled", "value": not disabled})
+
+    async def _page_close(self, message: dict[str, Any]) -> None:
+        await self.close_window()
+        await self._result_response(message, {})
+
+    async def _dom_set_file_input_files(self, message: dict[str, Any]) -> None:
+        """Put files into an <input type=file>. WebKit's protocol cannot; the bridge runs where the
+        files are, so it reads them and hands the page File objects - which is all the page ever
+        sees of a chosen file. Refusing this failed Playwright's setInputFiles(path) and
+        Puppeteer's uploadFile().
+
+        shortcut: the content travels inside one evaluation, so a file over
+        FILE_INPUT_MAX_BYTES is refused; upgrade to chunks if larger uploads are needed.
+        """
+        params = message.get("params", {})
+        object_id = params.get("objectId") or self._described_nodes.get(params.get("backendNodeId"))
+        if not isinstance(object_id, str):
+            await self._unsupported(message, "the element must be named by objectId")
+            return
+        files: list[dict[str, str]] = []
+        for path in cast(list[str], params.get("files") or []):
+            try:
+                content = await asyncio.to_thread(Path(path).read_bytes)
+            except OSError as error:
+                await self._unsupported(message, f"cannot read {path}: {error.strerror}")
+                return
+            if len(content) > FILE_INPUT_MAX_BYTES:
+                await self._unsupported(message, f"{path} is larger than {FILE_INPUT_MAX_BYTES} bytes")
+                return
+            mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
+            files.append({"name": Path(path).name, "type": mime, "content": base64.b64encode(content).decode()})
+        reply = await self.send_message_with_result(
+            "Runtime.callFunctionOn",
+            {"objectId": object_id, "functionDeclaration": SET_INPUT_FILES_JS, "arguments": [{"value": files}]},
+        )
+        if not reply.get("result") or reply["result"].get("wasThrown"):
+            await self._unsupported(message, "the page did not accept the files")
+            return
+        await self._result_response(message, {})
+
+    async def _input_dispatch_touch_event(self, message: dict[str, Any]) -> None:
+        """Touches, synthesized in-page like the mouse (WebKit has no Input domain). They were
+        acknowledged and dropped, so Puppeteer's tap() reported success and did nothing. A touch
+        that ends where it began is a tap, and is followed by the click a browser makes of one."""
+        params = message.get("params", {})
+        scale = self._screencast_scale()
+        type_ = str(params.get("type", ""))
+        points = [
+            (int(point.get("x", 0) // scale), int(point.get("y", 0) // scale))
+            for point in cast(list[dict[str, Any]], params.get("touchPoints") or [])
+        ]
+        if type_ == "touchStart" and points:
+            self._touch_start = self._touch_last = points[0]
+        elif type_ == "touchMove" and points:
+            self._touch_last = points[0]
+        if self._touch_last is not None and type_ in TOUCH_EVENT_TYPES:
+            x, y = self._touch_last
+            context_id, local_x, local_y = await self._context_at_point(x, y)
+            ended = type_ in ("touchEnd", "touchCancel")
+            expression = (
+                f"{TOUCH_JS}({json.dumps(TOUCH_EVENT_TYPES[type_])}, {local_x}, {local_y}, {json.dumps(ended)})"
+            )
+            await self._evaluate_json_in(context_id, expression, user_gesture=True)
+            if type_ == "touchEnd" and self._touch_start == self._touch_last:
+                await self._synthesize_mouse_event(("mouseover", "mousemove", "mousedown"), x, y, 0, 0)
+                await self._synthesize_mouse_event(("mouseup", "click"), x, y, 0, 0)
+            if ended:
+                self._touch_start = self._touch_last = None
+        await self._simple_response(message, None)
+
+    async def _network_get_request_post_data(self, message: dict[str, Any]) -> None:
+        body = self._request_meta.get(message.get("params", {}).get("requestId"), {}).get("postData")
+        if isinstance(body, str):
+            await self._result_response(message, {"postData": body})
+        else:
+            await self._error_response(message, {"code": -32000, "message": "No post data available for the request"})
+
+    async def _get_cookies(self, message: dict[str, Any]) -> None:
+        """Answer with the cookies WebKit reports, in Chrome's units (expiry in seconds, -1 for a
+        session cookie).
+
+        shortcut: WebKit lists the cookies of the documents the page has loaded, not the whole
+        store or the `urls` asked for; upgrade if a client needs cookies of a site it is not on.
+        """
+
+        async def translate(reply: dict[str, Any]) -> None:
+            for cookie in cast(list[dict[str, Any]], reply.get("result", {}).get("cookies", [])):
+                cookie["expires"] = -1 if cookie.get("session") else cookie.get("expires", 0) / 1000
+                cookie["size"] = len(str(cookie.get("name", ""))) + len(str(cookie.get("value", "")))
+                cookie["priority"] = "Medium"
+            await self.output_queue.put(reply)
+
+        await self._forward_and_translate(message, {"method": "Page.getCookies", "params": {}}, translate)
+
+    async def _set_cookies(self, message: dict[str, Any]) -> None:
+        params: dict[str, Any] = message.get("params") or {}
+        for cookie in cast(list[dict[str, Any]], params.get("cookies", [params])):
+            url = urlsplit(str(cookie.get("url") or ""))
+            expires = cookie.get("expires")
+            session = not isinstance(expires, (int, float)) or expires < 0
+            await self._send_internal(
+                "Page.setCookie",
+                {
+                    "cookie": {
+                        "name": cookie.get("name", ""),
+                        "value": cookie.get("value", ""),
+                        "domain": cookie.get("domain") or url.hostname or "",
+                        "path": cookie.get("path") or "/",
+                        "expires": 0 if session else cast(float, expires) * 1000,
+                        "session": session,
+                        "httpOnly": bool(cookie.get("httpOnly", False)),
+                        "secure": bool(cookie.get("secure", url.scheme == "https")),
+                        "sameSite": cookie.get("sameSite") or "None",
+                    }
+                },
+            )
+        await self._result_response(message, {"success": True} if message["method"] == "Network.setCookie" else {})
+
+    async def _delete_cookies(self, message: dict[str, Any]) -> None:
+        params: dict[str, Any] = message.get("params") or {}
+        url = params.get("url")
+        if not url and params.get("domain"):
+            url = f"https://{str(params['domain']).lstrip('.')}{params.get('path') or '/'}"
+        if not url:
+            # Named alone, a cookie is the page's own.
+            url = await self._evaluate_json("location.href") or ""
+        await self._send_internal("Page.deleteCookie", {"cookieName": params.get("name", ""), "url": url})
+        await self._result_response(message, {})
+
+    async def _clear_cookies(self, message: dict[str, Any]) -> None:
+        listed = await self.send_message_with_result("Page.getCookies", {})
+        for cookie in cast(list[dict[str, Any]], listed.get("result", {}).get("cookies", [])):
+            scheme = "https" if cookie.get("secure") else "http"
+            url = f"{scheme}://{str(cookie.get('domain', '')).lstrip('.')}{cookie.get('path') or '/'}"
+            await self._send_internal("Page.deleteCookie", {"cookieName": cookie.get("name", ""), "url": url})
+        await self._result_response(message, {})
 
     async def _forward_as(self, message: dict[str, Any], method: str, params: Optional[dict[str, Any]] = None) -> None:
         """Forward a client request under WebKit's name for it; the reply (an empty result, or a

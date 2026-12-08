@@ -7,7 +7,7 @@ export async function step(name, expected, fn) {
   try {
     assert.deepEqual(await fn(), expected);
   } catch (error) {
-    failures.push(`${name}: ${String(error.message).split('\n')[0]}`);
+    failures.push(`${name}: ${String(error.message).replace(/\n+/g, ' ')}`);
   }
 }
 
