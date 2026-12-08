@@ -98,6 +98,51 @@ WEBKIT_INTERNAL_SCRIPT_MARKERS = ("__InjectedScript", INTERNAL_SCRIPT_URL)
 # round-trip floods webinspectord and pauses the receive loop, which - on a chatty page - starves
 # event delivery until the frontend wedges. Intermediate moves are acked and dropped.
 MOUSEMOVE_MIN_INTERVAL = 0.08
+# In-page handler for a mouse wheel: the deltas are the DOM's (positive scrolls down and right, as
+# Chrome's own screencast sends them). The page sees the wheel event first and may prevent it;
+# otherwise the nearest container that can scroll that way does, or the window.
+WHEEL_JS = """(function (x, y, dx, dy) {
+  const element = document.elementFromPoint(x, y) || document.documentElement;
+  const wheel = new WheelEvent('wheel',
+      {clientX: x, clientY: y, deltaX: dx, deltaY: dy, bubbles: true, cancelable: true, view: window});
+  if (!element.dispatchEvent(wheel)) { return; }
+  const scrolls = (overflow, size, room) => /(auto|scroll)/.test(overflow) && size > room;
+  for (let node = element; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if ((dy && scrolls(style.overflowY, node.scrollHeight, node.clientHeight))
+        || (dx && scrolls(style.overflowX, node.scrollWidth, node.clientWidth))) {
+      node.scrollBy(dx, dy);
+      return;
+    }
+  }
+  window.scrollBy(dx, dy);
+})"""
+# Chrome's touch event types -> the DOM's.
+TOUCH_EVENT_TYPES = {
+    "touchStart": "touchstart",
+    "touchMove": "touchmove",
+    "touchEnd": "touchend",
+    "touchCancel": "touchcancel",
+}
+# Dispatches one single-finger touch event (and its pointer event) at a point; an ended touch has
+# left the screen, so it is listed as changed only.
+TOUCH_JS = """(function (type, x, y, ended) {
+  const element = document.elementFromPoint(x, y);
+  if (element === null) { return null; }
+  const pointer = {touchstart: 'pointerdown', touchmove: 'pointermove', touchend: 'pointerup',
+      touchcancel: 'pointercancel'}[type];
+  element.dispatchEvent(new PointerEvent(pointer, {clientX: x, clientY: y, pointerId: 2, pointerType: 'touch',
+      isPrimary: true, bubbles: true, cancelable: true, composed: true, view: window}));
+  if (typeof Touch !== 'function' || typeof TouchEvent !== 'function') { return false; }
+  const touch = new Touch({identifier: 1, target: element, clientX: x, clientY: y, screenX: x, screenY: y,
+      pageX: x + scrollX, pageY: y + scrollY});
+  const down = ended ? [] : [touch];
+  element.dispatchEvent(new TouchEvent(type, {touches: down, targetTouches: down, changedTouches: [touch],
+      bubbles: true, cancelable: true, composed: true, view: window}));
+  return true;
+})"""
+# Where the page's document remembers the element under the synthesized pointer (see _mouse_event_js).
+HOVERED_ELEMENT_KEY = "__pymobiledevice3_hovered__"
 
 # Seconds to wait for the event that completes a profiling stop (ScriptProfiler.trackingComplete,
 # Heap.trackingComplete, Timeline.recordingStopped) before answering the client without it.
@@ -704,6 +749,7 @@ class CdpTarget:
             "Page.navigate": self._page_navigate,
             "Page.setAdBlockingEnabled": partial(self._simple_response, value=None),
             "Page.addScriptToEvaluateOnNewDocument": self._page_add_script_to_evaluate_on_new_document,
+            "Input.dispatchTouchEvent": self._input_dispatch_touch_event,
             "Page.createIsolatedWorld": self._page_create_isolated_world,
             # WebKit implements neither, and Chrome's screenshot path is built on both.
             "Page.getLayoutMetrics": self._page_get_layout_metrics,
@@ -830,6 +876,14 @@ class CdpTarget:
         self._internal_id = 0
         # loop time of the last synthesized hover, to throttle high-frequency mouseMoved events.
         self._last_mousemove_time = 0.0
+        # The newest pointer position still held back by that throttle, and the task sending it.
+        self._pending_mousemove: Optional[tuple[int, int, int]] = None
+        # Where the touch in progress began and where it is now (see _input_dispatch_touch_event).
+        self._touch_start: Optional[tuple[int, int]] = None
+        self._touch_last: Optional[tuple[int, int]] = None
+        # Mouse buttons currently held (MouseEvent.buttons), for the moves of a drag.
+        self._mouse_buttons = 0
+        self._mousemove_task: Optional[asyncio.Task[None]] = None
         # Text a keyDown said it would produce, held until it is known whether the client also
         # sends the "char" event that classically carried it (see _input_dispatch_key_event).
         self._pending_key_text: Optional[str] = None
@@ -1275,6 +1329,9 @@ class CdpTarget:
                     if params_r.get("requestId") in self._document_request_device_ids:
                         # A document request, named by the id the client was given (_to_client_ids).
                         params_r["requestId"] = self._document_request_device_ids[params_r["requestId"]]
+                if self._pending_mousemove is not None and message["method"] != "Input.dispatchMouseEvent":
+                    # Whatever the client does next must find the pointer where it left it.
+                    await self._flush_mousemove()
                 if message["method"] in self.from_cdp_special_messages_methods:
                     await self.from_cdp_special_messages_methods[message["method"]](message)
                 elif message["method"].split(".", 1)[0] in NOOP_ABSENT_DOMAINS:
@@ -1686,9 +1743,13 @@ class CdpTarget:
         await self.output_queue.put(message)
         await self._emit_lifecycle_event("load", message.get("params", {}).get("timestamp"))
 
-    async def _evaluate_json_in(self, context_id: Optional[int], expression: str) -> Optional[Any]:
+    async def _evaluate_json_in(
+        self, context_id: Optional[int], expression: str, user_gesture: bool = False
+    ) -> Optional[Any]:
         """_evaluate_json, in one particular frame's execution context."""
         params: dict[str, Any] = {"expression": self._tag_internal(expression), "returnByValue": True}
+        if user_gesture:
+            params["emulateUserGesture"] = True
         if context_id:
             params["contextId"] = context_id
         response = await self.send_message_with_result("Runtime.evaluate", params)
@@ -3167,8 +3228,16 @@ class CdpTarget:
     def _screencast_scale(self) -> float:
         return self.screencast.get_scale() if self.screencast is not None else 1.0
 
-    def _mouse_event_js(self, type_: str, x: int, y: int, modifiers: int, button: int) -> str:
-        """Build the in-page expression that dispatches a synthesized mouse event at (x, y)."""
+    def _mouse_event_js(
+        self, types: tuple[str, ...], x: int, y: int, modifiers: int, button: int, clicks: int = 1
+    ) -> str:
+        """Build the in-page expression that dispatches synthesized mouse events at (x, y).
+
+        Each is preceded by the pointer event a browser sends with it - much of the web listens
+        to those alone. "mouseover" is sent once per element the pointer enters (with its
+        mouseenter), however many moves follow, and only a press takes focus - a pointer passing
+        over a page must not.
+        """
         event_params = json.dumps({
             "screenX": x,
             "screenY": y,
@@ -3179,31 +3248,53 @@ class CdpTarget:
             "metaKey": bool(modifiers & 4),
             "shiftKey": bool(modifiers & 8),
             "button": button,
+            "buttons": self._mouse_buttons,
+            "detail": clicks,
             "bubbles": True,
             "cancelable": True,
+            "composed": True,
+            "view": None,
         })
-        simulate_mouse_event = (
-            "function simulateMouseEvent(type){"
+        return (
+            "(function(types, init) {"
             f"const element = document.elementFromPoint({x}, {y});"
             "if (element === null) { return null; }"
-            f"const e = new MouseEvent(type, JSON.parse('{event_params}'));"
-            "element.dispatchEvent(e);"
-            "element.focus();"
-            "return e;}"
+            "init.view = window;"
+            "const pointer = {mouseover: 'pointerover', mouseenter: 'pointerenter', mousemove: 'pointermove',"
+            "    mousedown: 'pointerdown', mouseup: 'pointerup'};"
+            "const send = (type, extra) => {"
+            "  const eventInit = {...init, ...extra};"
+            "  if (pointer[type]) {"
+            "    element.dispatchEvent(new PointerEvent(pointer[type],"
+            "        {...eventInit, pointerId: 1, pointerType: 'mouse', isPrimary: true}));"
+            "  }"
+            "  return element.dispatchEvent(new MouseEvent(type, eventInit));"
+            "};"
+            "for (const type of types) {"
+            "  if (type === 'mouseover') {"
+            f"    if (document.{HOVERED_ELEMENT_KEY} === element) {{ continue; }}"
+            f"    document.{HOVERED_ELEMENT_KEY} = element;"
+            "    send('mouseenter', {bubbles: false, cancelable: false});"
+            "  }"
+            "  send(type, {});"
+            "  if (type === 'mousedown') { element.focus(); }"
+            "}"
+            f"return true;}})({json.dumps(types)}, {event_params})"
         )
-        return f'({simulate_mouse_event})("{type_}")'
 
-    async def _synthesize_mouse_event(self, type_: str, x: int, y: int, modifiers: int, button: int):
+    async def _synthesize_mouse_event(
+        self, types: tuple[str, ...], x: int, y: int, modifiers: int, button: int, clicks: int = 1
+    ):
         # Follow the point into the frame that owns it, so a click on something inside an iframe
         # reaches that element rather than the frame it happens to sit in.
         context_id, local_x, local_y = await self._context_at_point(x, y)
-        await self._evaluate_json_in(context_id, self._mouse_event_js(type_, local_x, local_y, modifiers, button))
-        if type_ == "click":
-            await self._evaluate_json_in(
-                context_id, self._mouse_event_js("mouseup", local_x, local_y, modifiers, button)
-            )
+        # Under a user gesture, as a real press is: what a page may only do in answer to one (open
+        # a window, start playback, write the clipboard) is otherwise refused.
+        await self._evaluate_json_in(
+            context_id, self._mouse_event_js(types, local_x, local_y, modifiers, button, clicks), user_gesture=True
+        )
 
-    async def _send_evaluate_noreply(self, expression: str) -> None:
+    async def _send_evaluate_noreply(self, expression: str, context_id: Optional[int] = None) -> None:
         """
         Fire-and-forget page evaluate for high-frequency screencast input (hover, scroll).
 
@@ -3218,7 +3309,10 @@ class CdpTarget:
             {
                 "id": self.next_internal_id(),
                 "method": "Runtime.evaluate",
-                "params": {"expression": self._tag_internal(expression)},
+                "params": {
+                    "expression": self._tag_internal(expression),
+                    **({"contextId": context_id} if context_id else {}),
+                },
             },
             record=False,
         )
@@ -3233,10 +3327,29 @@ class CdpTarget:
             pass
         else:
             x, y = int(params["x"] // scale), int(params["y"] // scale)
-            type_ = {"mousePressed": "click", "mouseMoved": "mousemove"}[params["type"]]
-            await self._synthesize_mouse_event(type_, x, y, params["modifiers"], params["button"])
+            types: dict[str, tuple[str, ...]] = {
+                "mousePressed": ("mousedown", "mouseup", "click"),
+                "mouseMoved": ("mouseover", "mousemove"),
+            }
+            await self._synthesize_mouse_event(types[params["type"]], x, y, params["modifiers"], params["button"])
 
         await self._simple_response(message, None)
+
+    async def _flush_mousemove(self, delay: float = 0) -> None:
+        """Send the pointer's latest position, if one is still waiting out the throttle."""
+        await asyncio.sleep(delay)
+        move, self._pending_mousemove = self._pending_mousemove, None
+        if move is None:
+            return
+        self._last_mousemove_time = asyncio.get_event_loop().time()
+        x, y, modifiers = move
+        context_id: Optional[int] = None
+        if len(self._frame_execution_ids) > 1:
+            # Only a page with child frames pays for finding the one under the pointer.
+            context_id, x, y = await self._context_at_point(x, y)
+        await self._send_evaluate_noreply(
+            self._mouse_event_js(("mouseover", "mousemove"), x, y, modifiers, 0), context_id
+        )
 
     async def _input_dispatch_mouse_event(self, message: dict[str, Any]):
         """
@@ -3249,24 +3362,43 @@ class CdpTarget:
         type_ = params["type"]
         if type_ == "mouseWheel":
             # Scrolling is frequent; don't block the receive loop waiting for the device.
-            delta_x, delta_y = params.get("deltaX", 0) // scale, params.get("deltaY", 0) // scale
-            await self._send_evaluate_noreply(f"window.scrollBy({-delta_x}, {-delta_y})")
+            x, y = int(params.get("x", 0) // scale), int(params.get("y", 0) // scale)
+            delta_x, delta_y = int(params.get("deltaX", 0) // scale), int(params.get("deltaY", 0) // scale)
+            await self._flush_mousemove()
+            await self._send_evaluate_noreply(f"{WHEEL_JS}({x}, {y}, {delta_x}, {delta_y})")
         elif type_ == "mouseMoved":
-            # Hover: throttle (DevTools streams dozens/sec) and never block on the device.
-            now = asyncio.get_event_loop().time()
-            if now - self._last_mousemove_time >= MOUSEMOVE_MIN_INTERVAL:
-                self._last_mousemove_time = now
-                x, y = int(params["x"] // scale), int(params["y"] // scale)
-                await self._send_evaluate_noreply(
-                    self._mouse_event_js("mousemove", x, y, params.get("modifiers", 0), 0)
-                )
-        elif type_ == "mousePressed":
-            # Clicks are low-frequency and must land in order (focus, submit), so keep them synchronous.
+            # Hover: throttle (DevTools streams dozens/sec) and never block on the device. The
+            # latest position always lands - a client's single hover() must not be the move dropped.
+            x, y = int(params["x"] // scale), int(params["y"] // scale)
+            self._pending_mousemove = (x, y, params.get("modifiers", 0))
+            wait = self._last_mousemove_time + MOUSEMOVE_MIN_INTERVAL - asyncio.get_event_loop().time()
+            if wait <= 0:
+                await self._flush_mousemove()
+            elif self._mousemove_task is None or self._mousemove_task.done():
+                self._mousemove_task = asyncio.create_task(self._flush_mousemove(wait), name="cdp-mousemove")
+                self._background_tasks.add(self._mousemove_task)
+                self._mousemove_task.add_done_callback(self._background_tasks.discard)
+        elif type_ in ("mousePressed", "mouseReleased"):
+            # Clicks are low-frequency and must land in order (focus, submit), so keep them
+            # synchronous. The click belongs to the release, as in a browser: a client that presses
+            # twice for a double click gets its dblclick, and one that drags gets no click early.
             x, y = int(params["x"] // scale), int(params["y"] // scale)
             button = {"none": 0, "left": 0, "middle": 1, "right": 2, "back": 3, "forward": 4}.get(
                 params.get("button", "none"), 0
             )
-            await self._synthesize_mouse_event("click", x, y, params.get("modifiers", 0), button)
+            await self._flush_mousemove()
+            clicks = int(params.get("clickCount", 1))
+            held = {0: 1, 1: 4, 2: 2}.get(button, 0)
+            if type_ == "mousePressed":
+                self._mouse_buttons |= held
+                # A secondary press opens the context menu, as on the Mac.
+                types: tuple[str, ...] = ("mousedown", "contextmenu") if button == 2 else ("mousedown",)
+            else:
+                self._mouse_buttons &= ~held
+                types = ("mouseup", "click" if button == 0 else "auxclick")
+                if button == 0 and clicks == 2:
+                    types = (*types, "dblclick")
+            await self._synthesize_mouse_event(types, x, y, params.get("modifiers", 0), button, clicks)
 
         await self._simple_response(message, None)
 
@@ -4551,6 +4683,36 @@ class CdpTarget:
         """Refuse a request with a reason the frontend can show, rather than the domain-not-found
         error a raw forward to WebKit would produce."""
         await self._error_response(message, {"code": -32000, "message": f"{message['method']}: {reason}"})
+
+    async def _input_dispatch_touch_event(self, message: dict[str, Any]) -> None:
+        """Touches, synthesized in-page like the mouse (WebKit has no Input domain). They were
+        acknowledged and dropped, so Puppeteer's tap() reported success and did nothing. A touch
+        that ends where it began is a tap, and is followed by the click a browser makes of one."""
+        params = message.get("params", {})
+        scale = self._screencast_scale()
+        type_ = str(params.get("type", ""))
+        points = [
+            (int(point.get("x", 0) // scale), int(point.get("y", 0) // scale))
+            for point in cast(list[dict[str, Any]], params.get("touchPoints") or [])
+        ]
+        if type_ == "touchStart" and points:
+            self._touch_start = self._touch_last = points[0]
+        elif type_ == "touchMove" and points:
+            self._touch_last = points[0]
+        if self._touch_last is not None and type_ in TOUCH_EVENT_TYPES:
+            x, y = self._touch_last
+            context_id, local_x, local_y = await self._context_at_point(x, y)
+            ended = type_ in ("touchEnd", "touchCancel")
+            expression = (
+                f"{TOUCH_JS}({json.dumps(TOUCH_EVENT_TYPES[type_])}, {local_x}, {local_y}, {json.dumps(ended)})"
+            )
+            await self._evaluate_json_in(context_id, expression, user_gesture=True)
+            if type_ == "touchEnd" and self._touch_start == self._touch_last:
+                await self._synthesize_mouse_event(("mouseover", "mousemove", "mousedown"), x, y, 0, 0)
+                await self._synthesize_mouse_event(("mouseup", "click"), x, y, 0, 0)
+            if ended:
+                self._touch_start = self._touch_last = None
+        await self._simple_response(message, None)
 
     async def _forward_as(self, message: dict[str, Any], method: str, params: Optional[dict[str, Any]] = None) -> None:
         """Forward a client request under WebKit's name for it; the reply (an empty result, or a

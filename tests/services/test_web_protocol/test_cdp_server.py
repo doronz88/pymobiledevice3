@@ -3113,6 +3113,83 @@ async def test_request_interception_follows_the_page_into_a_new_process(monkeypa
         assert (target_id, message["method"]) == ("page-2", "Network.interceptContinue")
 
 
+async def test_mouse_events_are_the_ones_a_browser_sends(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A pointer entering an element says so (mouseover), a click belongs to the release, two
+    presses make a double click, a secondary press opens the context menu, and every one of them
+    comes with its pointer event and the buttons held. Only mousemove and click used to be sent,
+    so a menu that opens on hover stayed closed, dblclick() did nothing and a page listening to
+    pointer events saw no input at all. A move held back by the throttle still lands before
+    whatever the client does next, and a wheel scrolls the way its deltas point."""
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        dispatched: list[tuple[str, bool]] = []
+
+        async def context_at_point(x: int, y: int) -> tuple[None, int, int]:
+            return None, x, y
+
+        async def evaluate_json_in(context_id: Optional[int], expression: str, user_gesture: bool = False) -> None:
+            dispatched.append((expression, user_gesture))
+
+        monkeypatch.setattr(target, "_context_at_point", context_at_point)
+        monkeypatch.setattr(target, "_evaluate_json_in", evaluate_json_in)
+
+        async def mouse(id_: int, type_: str, x: int, **extra: Any) -> None:
+            params = {"type": type_, "x": x, "y": 5, **extra}
+            await target.send({"id": id_, "method": "Input.dispatchMouseEvent", "params": params})
+            assert (await target.receive())["id"] == id_
+
+        await mouse(1, "mouseMoved", 10)
+        await mouse(2, "mouseMoved", 20)  # within the throttle of the first
+        await mouse(3, "mousePressed", 20, button="left", clickCount=2)
+        await mouse(4, "mouseReleased", 20, button="left", clickCount=2)
+        await mouse(5, "mousePressed", 20, button="right")
+        await mouse(6, "mouseWheel", 20, deltaX=0, deltaY=300)
+
+        evaluated = [message["params"]["expression"] for _, message in _sent_to_target(sent)]
+        moves = [expression for expression in evaluated if '["mouseover", "mousemove"]' in expression]
+        assert len(moves) == 2 and "elementFromPoint(20, 5)" in moves[-1], "the last position is not dropped"
+        assert "pointerdown" in moves[0] and "PointerEvent" in moves[0]
+        assert evaluated[-1].endswith("(20, 5, 0, 300)\n//# sourceURL=__pymobiledevice3_internal__")
+
+        press, release, secondary = dispatched
+        assert '["mousedown"]' in press[0] and '"buttons": 1' in press[0]
+        assert press[1], "a press is a user gesture"
+        assert '["mouseup", "click", "dblclick"]' in release[0] and '"buttons": 0' in release[0]
+        assert '["mousedown", "contextmenu"]' in secondary[0] and '"buttons": 2' in secondary[0]
+
+
+async def test_a_touch_reaches_the_page_and_a_tap_clicks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Input.dispatchTouchEvent was acknowledged and dropped, so Puppeteer's tap() reported
+    success and did nothing. A touch that ends where it began is a tap, and clicks."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+        dispatched: list[str] = []
+
+        async def context_at_point(x: int, y: int) -> tuple[None, int, int]:
+            return None, x, y
+
+        async def evaluate_json_in(context_id: Optional[int], expression: str, user_gesture: bool = False) -> None:
+            dispatched.append(expression)
+
+        monkeypatch.setattr(target, "_context_at_point", context_at_point)
+        monkeypatch.setattr(target, "_evaluate_json_in", evaluate_json_in)
+
+        async def touch(id_: int, type_: str, *points: tuple[int, int]) -> None:
+            params = {"type": type_, "touchPoints": [{"x": x, "y": y} for x, y in points]}
+            await target.send({"id": id_, "method": "Input.dispatchTouchEvent", "params": params})
+            assert (await target.receive())["id"] == id_
+
+        await touch(1, "touchStart", (30, 40))
+        await touch(2, "touchEnd")
+        assert dispatched[0].endswith('("touchstart", 30, 40, false)')
+        assert dispatched[1].endswith('("touchend", 30, 40, true)')
+        assert '"click"' in dispatched[-1], "a tap clicks"
+
+        dispatched.clear()
+        await touch(3, "touchStart", (30, 40))
+        await touch(4, "touchMove", (30, 90))
+        await touch(5, "touchEnd")
+        assert not any('"click"' in expression for expression in dispatched), "a swipe does not"
+
+
 async def test_user_preference_overrides_are_translated_and_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Chrome's dark-mode emulation - Emulation.setAutoDarkModeOverride and the media features of
     Emulation.setEmulatedMedia - maps onto WebKit's Page.overrideUserPreference (the command that
