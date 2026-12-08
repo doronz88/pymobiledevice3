@@ -99,6 +99,9 @@ WEBKIT_INTERNAL_SCRIPT_MARKERS = ("__InjectedScript", INTERNAL_SCRIPT_URL)
 # round-trip floods webinspectord and pauses the receive loop, which - on a chatty page - starves
 # event delivery until the frontend wedges. Intermediate moves are acked and dropped.
 MOUSEMOVE_MIN_INTERVAL = 0.08
+# Seconds a top-frame navigation is given to announce its document's context before the bridge
+# looks for one restored from the back/forward cache (see _announce_restored_document).
+RESTORED_DOCUMENT_GRACE = 0.3
 # In-page handler for a mouse wheel: the deltas are the DOM's (positive scrolls down and right, as
 # Chrome's own screencast sends them). The page sees the wheel event first and may prevent it;
 # otherwise the nearest container that can scroll that way does, or the window.
@@ -636,6 +639,9 @@ class CdpTarget:
         # A navigation to another site loads in a provisional target until it commits; its
         # document request is sent before that, in the top frame's name. The pending target and
         # WebKit's id for its top frame, so that request is reported in the client's frame.
+        # Top-frame commits counted when the top frame's main world was last announced: whether
+        # the document of the latest commit has one (see _announce_restored_document).
+        self._context_commit = -1
         self._provisional_target_id: Optional[str] = None
         # The target the message being dispatched came from, and for each paused request the
         # target that paused it: a cross-site navigation's document is paused by the provisional
@@ -1707,6 +1713,18 @@ class CdpTarget:
         """
         self._lifecycle_events_enabled = bool(message.get("params", {}).get("enabled", True))
         await self._simple_response(message, None)
+        if not self._lifecycle_events_enabled:
+            return
+        # Chrome answers with the lifecycle the current document has been through already. A page
+        # attached after it loaded (every page there is at connect time, a tab a click opened)
+        # otherwise never reaches "load", and Playwright's waitForLoadState() on it timed out.
+        state = await self._evaluate_json("document.readyState")
+        reached: dict[str, tuple[str, ...]] = {
+            "interactive": ("init", "DOMContentLoaded"),
+            "complete": ("init", "DOMContentLoaded", "load"),
+        }
+        for name in reached.get(str(state), ()):
+            await self._emit_lifecycle_event(name, None)
 
     async def _emit_lifecycle_event(
         self, name: str, timestamp: Any, frame_id: Optional[str] = None, loader_id: Optional[str] = None
@@ -1757,6 +1775,14 @@ class CdpTarget:
             # the worlds the client registered be re-created for the new document.
             await self._destroy_frame_contexts(client_frame_id)
             self._announced_worlds = {world for world in self._announced_worlds if world[0] != client_frame_id}
+        elif isinstance(client_frame_id, str):
+            # The same holds for the top frame when the navigation stays in its process. Only a
+            # client that enabled the debugger is told the global object was cleared; Playwright
+            # does not, kept the utility world of the document it left, and every locator and
+            # setContent() after a same-site goto() failed with "Execution context was destroyed".
+            await self._destroy_frame_contexts(client_frame_id)
+            self._frame_execution_ids.pop(client_frame_id, None)
+            self._announced_worlds = {world for world in self._announced_worlds if world[0] != client_frame_id}
         if (
             client_parent_id is not None
             and isinstance(client_frame_id, str)
@@ -1779,6 +1805,74 @@ class CdpTarget:
             frame_id=self._to_client_frame_id(webkit_frame_id),
             loader_id=frame.get("loaderId", ""),
         )
+        if is_top_frame and "Runtime.enable" in self._setup_messages:
+            # A client that does not follow execution contexts has none to lose.
+            task = asyncio.create_task(
+                self._announce_restored_document(self._loader_id, self.target_id, self._top_frame_commits),
+                name="cdp-restored-document",
+            )
+            self._background_tasks.add(task)
+            task.add_done_callback(self._background_tasks.discard)
+
+    async def _announce_restored_document(self, loader_id: str, target_id: str, commit: int) -> None:
+        """Tell the client about a document that came back from the back/forward cache.
+
+        WebKit reports the restore as a navigation - under the URL the page is leaving - and
+        nothing else: no cleared global object, no context, no load event, because the document
+        was never unloaded. A client was left with the context of the page it just left, so
+        every evaluation failed from then on (history.back() ended a Playwright session). A
+        fresh load announces its context in the same breath as its navigation; when none came,
+        ask the page which context it runs in now (WebKit numbers the restored one anew, and an
+        object's id names its context) and report that as the page's new one.
+
+        shortcut: only the top frame's main world is brought back; upgrade if a client needs the
+        child frames of a restored document.
+        """
+        await asyncio.sleep(RESTORED_DOCUMENT_GRACE)
+
+        def moved_on() -> bool:
+            # Another navigation is under way, or has swapped the process: its own commit follows.
+            pending = self._provisional_target_id is not None
+            announced = self._context_commit == commit
+            return pending or announced or self._loader_id != loader_id or self.target_id != target_id
+
+        if moved_on():
+            return
+        window = await self.send_message_with_result("Runtime.evaluate", {"expression": self._tag_internal("window")})
+        try:
+            object_id = json.loads(window["result"]["result"]["objectId"])
+            restored_id = int(object_id["injectedScriptId"])
+        except (KeyError, TypeError, ValueError):
+            return
+        url = await self._evaluate_json_in(restored_id, "location.href")
+        # Asked again: the context's own announcement may have been waiting behind these replies.
+        if not isinstance(url, str) or moved_on():
+            return
+        await self._debugger_global_object_cleared({})
+        parts = urlsplit(url)
+        await self.output_queue.put({
+            "method": "Page.frameNavigated",
+            "params": {
+                "frame": {
+                    "id": self.frame_id,
+                    "loaderId": loader_id,
+                    "url": url,
+                    "mimeType": "text/html",
+                    "securityOrigin": f"{parts.scheme}://{parts.netloc}",
+                },
+                "type": "BackForwardCacheRestore",
+            },
+        })
+        await self._runtime_execution_context_created({
+            "method": "Runtime.executionContextCreated",
+            "params": {"context": {"id": restored_id, "type": "normal", "name": "", "frameId": self._webkit_frame_id}},
+        })
+        timestamp = datetime.now().timestamp()
+        await self._page_dom_content_event_fired({
+            "method": "Page.domContentEventFired",
+            "params": {"timestamp": timestamp},
+        })
+        await self._page_load_event_fired({"method": "Page.loadEventFired", "params": {"timestamp": timestamp}})
 
     async def _page_frame_detached(self, message: dict[str, Any]):
         """Forward the detach and forget the frame, so one that comes back is announced again."""
@@ -3688,6 +3782,9 @@ class CdpTarget:
             logger.debug(f"ignoring {target_info.get('type')} target {new_target_id}")
             return
         self._page_targets.add(new_target_id)
+        # A process kept for the back/forward cache comes back under the id it had: it is alive
+        # again, and a wait on it must not be abandoned as one on a destroyed target is.
+        self._destroyed_targets.discard(new_target_id)
         if not target_info.get("isProvisional", False):
             # A provisional target becomes current only on didCommitProvisionalTarget; routing
             # commands to it earlier loses them if the load never commits.
@@ -4351,6 +4448,7 @@ class CdpTarget:
         self._emitted_context_unique_ids.add(unique_id)
         self._frame_execution_ids[frame_id] = context["id"]
         if frame_id == self.frame_id:
+            self._context_commit = self._top_frame_commits
             # Only the top frame's context is the page's default. A subframe announces its own,
             # and letting that overwrite the default silently moved every evaluation addressed to
             # "the page" into the last frame that happened to load - an ad or payment iframe.

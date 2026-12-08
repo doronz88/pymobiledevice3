@@ -3191,6 +3191,106 @@ async def test_cookies_are_read_and_written_in_chromes_terms(monkeypatch: pytest
         assert [(c["name"], c["expires"], c["size"]) for c in cookies] == [("a", 1700000000, 3), ("s", -1, 1)]
 
 
+async def test_a_document_restored_from_the_back_forward_cache_is_announced(monkeypatch: pytest.MonkeyPatch) -> None:
+    """WebKit reports a back/forward-cache restore as a bare navigation, under the URL the page
+    is leaving, and announces no context for the document that came back: every evaluation
+    failed from then on (a history.back() ended a Playwright session). The bridge asks the page
+    which context it runs in and reports it, with the real URL and the load the client waits for.
+    A navigation that announces its own context - every fresh load - is left alone."""
+    monkeypatch.setattr("pymobiledevice3.services.web_protocol.cdp_target.RESTORED_DOCUMENT_GRACE", 0)
+
+    def navigated(loader_id: str) -> dict[str, Any]:
+        frame = {"id": "0.7", "loaderId": loader_id, "url": "https://example.com/?second"}
+        return {"method": "Page.frameNavigated", "params": {"frame": frame}}
+
+    def context_created(context_id: int) -> dict[str, Any]:
+        context = {"id": context_id, "type": "normal", "name": "", "frameId": "0.7"}
+        return {"method": "Runtime.executionContextCreated", "params": {"context": context}}
+
+    async def drain(target: CdpTarget) -> list[dict[str, Any]]:
+        await asyncio.sleep(0.05)
+        return [await target.receive() for _ in range(target.output_queue.qsize())]
+
+    with offline_cdp_target(monkeypatch) as (target, _):
+        running_in = [5]
+
+        async def window_object(method: str, params: dict[str, Any]) -> dict[str, Any]:
+            object_id = json.dumps({"injectedScriptId": running_in[0], "id": 1})
+            return {"result": {"result": {"type": "object", "objectId": object_id}}}
+
+        async def evaluate_json_in(context_id: Optional[int], expression: str) -> str:
+            return "https://example.com/"
+
+        monkeypatch.setattr(target, "send_message_with_result", window_object)
+        monkeypatch.setattr(target, "_evaluate_json_in", evaluate_json_in)
+
+        # A fresh load: its context arrives with it.
+        await target._dispatch_target_message(navigated("0.1"))
+        await target._dispatch_target_message(context_created(5))
+        fresh = [event["method"] for event in await drain(target)]
+        assert fresh == ["Page.frameNavigated", "Runtime.executionContextCreated"]
+
+        # A restore: the navigation alone.
+        running_in[0] = 9
+        await target._dispatch_target_message(navigated("0.2"))
+        events = await drain(target)
+        assert [event["method"] for event in events] == [
+            "Runtime.executionContextDestroyed",
+            "Page.frameNavigated",
+            "Runtime.executionContextsCleared",
+            "DOM.documentUpdated",
+            "Page.frameNavigated",
+            "Runtime.executionContextCreated",
+            "Page.domContentEventFired",
+            "Page.loadEventFired",
+        ]
+        restored = events[4]["params"]
+        assert events[0]["params"]["executionContextId"] == 5, "the document it left is over"
+        assert (restored["type"], restored["frame"]["url"]) == ("BackForwardCacheRestore", "https://example.com/")
+        assert restored["frame"]["loaderId"] == "loader-0.2"
+        assert events[5]["params"]["context"]["id"] == 9
+
+
+async def _drain(target: CdpTarget, wait: float = 0.05) -> list[dict[str, Any]]:
+    """Everything the bridge has for the client once it has had `wait` seconds to produce it."""
+    await asyncio.sleep(wait)
+    return [await target.receive() for _ in range(target.output_queue.qsize())]
+
+
+def _top_frame_navigated(loader_id: str, url: str = "https://example.com/") -> dict[str, Any]:
+    return {"method": "Page.frameNavigated", "params": {"frame": {"id": "0.7", "loaderId": loader_id, "url": url}}}
+
+
+def _main_context_created(context_id: int) -> dict[str, Any]:
+    context = {"id": context_id, "type": "normal", "name": "", "frameId": "0.7"}
+    return {"method": "Runtime.executionContextCreated", "params": {"context": context}}
+
+
+async def test_a_navigation_within_the_process_ends_the_top_frames_contexts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only a client that enabled the debugger hears that the global object was cleared.
+    Playwright does not: after a goto() to the same site it kept the utility world of the
+    document it had left, and every locator and setContent() failed with "Execution context was
+    destroyed". The navigation itself now ends them, and the worlds are made again."""
+    monkeypatch.setattr("pymobiledevice3.services.web_protocol.cdp_target.RESTORED_DOCUMENT_GRACE", 30)
+    with offline_cdp_target(monkeypatch) as (target, _):
+        params = {"source": "", "worldName": "utility"}
+        await target.send({"id": 1, "method": "Page.addScriptToEvaluateOnNewDocument", "params": params})
+        await _drain(target)
+        await target._dispatch_target_message(_main_context_created(5))
+        first = [event for event in await _drain(target) if event.get("method") == "Runtime.executionContextCreated"]
+        assert [event["params"]["context"]["name"] for event in first] == ["utility", ""]
+        world_id = first[0]["params"]["context"]["id"]
+
+        await target._dispatch_target_message(_top_frame_navigated("0.2"))
+        await target._dispatch_target_message(_main_context_created(9))
+        events = await _drain(target)
+        destroyed = [e["params"]["executionContextId"] for e in events if e["method"].endswith("ContextDestroyed")]
+        assert sorted(destroyed) == sorted([world_id, 5])
+        created = [e["params"]["context"] for e in events if e["method"].endswith("ContextCreated")]
+        assert [context["name"] for context in created] == ["utility", ""]
+        assert created[0]["id"] != world_id and created[1]["id"] == 9
+
+
 async def test_enter_acts_whichever_way_the_client_spells_it(monkeypatch: pytest.MonkeyPatch) -> None:
     """DevTools announces Enter's character in a "char" event; Playwright and Puppeteer put it in
     keyDown's own text and send no "char" - and Enter did nothing for them: no form submitted, no
@@ -3224,6 +3324,33 @@ async def test_enter_acts_whichever_way_the_client_spells_it(monkeypatch: pytest
         await key(4, "char", text="\r")
         await key(5, "keyUp")
         assert len(handled) == 2 and typed == ["\n", "\n"]
+
+
+async def test_a_document_that_already_loaded_reports_its_lifecycle(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Chrome answers Page.setLifecycleEventsEnabled with the lifecycle the current document has
+    been through. Without it a page attached after it loaded - every page at connect time, a tab
+    a click opened - never reached "load", and Playwright's waitForLoadState() on it timed out."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+
+        async def ready_state(expression: str) -> str:
+            return "complete"
+
+        monkeypatch.setattr(target, "_evaluate_json", ready_state)
+        await target.send({"id": 1, "method": "Page.setLifecycleEventsEnabled", "params": {"enabled": True}})
+        events = await _drain(target)
+        assert [event["params"]["name"] for event in events[1:]] == ["init", "DOMContentLoaded", "load"]
+
+
+async def test_a_target_that_comes_back_is_alive_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A process kept for the back/forward cache returns under the target id it had. Still listed
+    as destroyed, every request the bridge made of it was given up on at once - going back to
+    another site left the session without a page."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+        await target._target_created(_target_created("page-2", "page"))
+        await target._target_destroyed({"params": {"targetId": "page-2"}})
+        assert "page-2" in target._destroyed_targets
+        await target._target_created(_target_created("page-2", "page", isProvisional=True))
+        assert "page-2" not in target._destroyed_targets
 
 
 async def test_a_touch_reaches_the_page_and_a_tap_clicks(monkeypatch: pytest.MonkeyPatch) -> None:
