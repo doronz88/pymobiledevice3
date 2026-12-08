@@ -17,6 +17,7 @@ import pytest
 from pymobiledevice3.services.web_protocol import cdp_browser
 from pymobiledevice3.services.web_protocol.cdp_browser import (
     HELD_TARGETS,
+    PAGE_LOCKS,
     CdpBrowser,
     HeldTargets,
     adopt_held_target,
@@ -185,6 +186,33 @@ async def announce_jscontext(browser: CdpBrowser, page_id: int) -> None:
 async def attached_session(websocket: FakeWebSocket) -> str:
     await eventually(lambda: websocket.events("Target.attachedToTarget"))
     return websocket.events("Target.attachedToTarget")[-1]["params"]["sessionId"]
+
+
+async def test_a_page_that_never_answers_does_not_hold_up_the_others(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every tab of a Safari sitting in the background is listed, suspended, and never reports
+    an inspection target. Attached one after the other, each cost the whole target timeout
+    before the next was tried: a client asking for the pages of the app in front gave up first
+    (Playwright's connectOverCDP timed out). Each page is attached on its own, the listing waits
+    a moment for the quick ones, and one that failed is not retried on every listing."""
+    monkeypatch.setattr("pymobiledevice3.services.web_protocol.cdp_browser.AUTO_ATTACH_GRACE", 0.2)
+    async with offline_browser() as (browser, connection, _):
+        tabs = web_page_listing(1)
+        for page_id in (2, 3):
+            tabs["__argument"]["WIRListingKey"].update(web_page_listing(page_id)["__argument"]["WIRListingKey"])
+        await browser.inspector._handle_recv(tabs)
+
+        started = asyncio.get_event_loop().time()
+        await enable_auto_attach(browser, wait_for_debugger=False)
+        assert asyncio.get_event_loop().time() - started < 5, "the answer did not wait for pages that never answer"
+        assert len(connection.arguments("_rpc_forwardSocketSetup:")) == 3, "all three were tried, at once"
+
+        connection.sent.clear()
+        await browser._sync_targets()
+        assert connection.arguments("_rpc_forwardSocketSetup:") == [], "a page still being attached is not tried again"
+    # The client is gone with those attaches still waiting: nothing may stay held for the next one.
+    await asyncio.sleep(0.05)
+    held = [page_id for page_id, lock in PAGE_LOCKS.items() if page_id.startswith(APP_ID) and lock.locked()]
+    assert held == []
 
 
 async def test_wait_for_debugger_on_start_enables_automatic_inspection_on_the_device() -> None:
