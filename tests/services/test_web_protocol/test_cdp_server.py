@@ -3080,6 +3080,39 @@ async def test_a_document_request_is_named_by_the_document_it_loads(monkeypatch:
         assert json.loads(sent[-1]["params"]["message"])["params"]["requestId"] == "0.5"
 
 
+def _sent_to_target(sent: list[dict[str, Any]]) -> list[tuple[str, dict[str, Any]]]:
+    """(target, message) of everything the bridge sent to a page target."""
+    wrapped = [data["params"] for data in sent if data.get("method") == "Target.sendMessageToTarget"]
+    return [(params["targetId"], json.loads(params["message"])) for params in wrapped]
+
+
+async def test_request_interception_follows_the_page_into_a_new_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A cross-site navigation loads its document in a new process, which knows nothing of the
+    patterns Fetch.enable armed and pauses nothing: a client that routes requests waited for the
+    document's pause forever (Playwright's goto() returned no response, or timed out). And the
+    request it does pause belongs to that pending target, not to the page the client still talks
+    to - WebKit answered the continue with "Missing pending intercept request"."""
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        await target.send({"id": 1, "method": "Fetch.enable", "params": {"patterns": [{"urlPattern": "*"}]}})
+        assert (await target.receive())["id"] == 1
+
+        await target._target_created(_target_created("page-2", "page", isProvisional=True, isPaused=True))
+        await target.receive()  # Target.targetInfoChanged
+        replayed = [message["method"] for target_id, message in _sent_to_target(sent) if target_id == "page-2"]
+        assert {"Network.addInterception", "Network.setInterceptionEnabled"} <= set(replayed)
+
+        intercepted = {"method": "Network.requestIntercepted", "params": {"requestId": "0.5", "request": {}}}
+        await target._target_dispatch_message_from_target({
+            "params": {"targetId": "page-2", "message": json.dumps(intercepted)}
+        })
+        assert (await target.receive())["method"] == "Fetch.requestPaused"
+
+        await target.send({"id": 2, "method": "Fetch.continueRequest", "params": {"requestId": "0.5"}})
+        assert (await target.receive())["id"] == 2
+        target_id, message = _sent_to_target(sent)[-1]
+        assert (target_id, message["method"]) == ("page-2", "Network.interceptContinue")
+
+
 async def test_user_preference_overrides_are_translated_and_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Chrome's dark-mode emulation - Emulation.setAutoDarkModeOverride and the media features of
     Emulation.setEmulatedMedia - maps onto WebKit's Page.overrideUserPreference (the command that

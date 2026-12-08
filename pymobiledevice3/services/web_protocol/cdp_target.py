@@ -238,6 +238,9 @@ TARGET_CLOSED_ERROR: dict[str, Any] = {"code": -32000, "message": "Inspected tar
 # swap. These keep their latest params only.
 REPLAYED_SETUP_METHODS = frozenset({
     "Network.setResourceCachingDisabled",
+    # Fetch.enable (see _fetch_enable): without it the document a cross-site navigation loads is
+    # never paused, and a client that routes requests waits for that pause forever.
+    "Network.setInterceptionEnabled",
     "Page.setEmulatedMedia",
     "Debugger.setBreakpointsActive",
     "Debugger.setPauseOnExceptions",
@@ -254,6 +257,7 @@ NETWORK_THROTTLING_METHOD = "Network.setEmulatedConditions"
 
 # Replayed setup methods that accumulate state entry-by-entry (one replay per distinct params).
 REPLAYED_MULTI_SETUP_METHODS = frozenset({
+    "Network.addInterception",
     "Debugger.setBreakpointByUrl",
     "Debugger.setShouldBlackboxURL",
 })
@@ -545,6 +549,11 @@ class CdpTarget:
         # document request is sent before that, in the top frame's name. The pending target and
         # WebKit's id for its top frame, so that request is reported in the client's frame.
         self._provisional_target_id: Optional[str] = None
+        # The target the message being dispatched came from, and for each paused request the
+        # target that paused it: a cross-site navigation's document is paused by the provisional
+        # target, which only becomes the current one once that request went through.
+        self._message_target_id: Optional[str] = None
+        self._intercept_targets: dict[str, Optional[str]] = {}
         self._provisional_frame_id: Optional[str] = None
         # WebKit's Web Inspector cannot create isolated worlds (Page.createIsolatedWorld). Chrome
         # clients (Playwright) run their own helpers in one and block until its context is
@@ -3648,6 +3657,7 @@ class CdpTarget:
                 CdpTarget._normalize_native_functions(value)
 
     async def _target_dispatch_message_from_target(self, message: dict[str, Any]):
+        self._message_target_id = message["params"].get("targetId")
         await self._dispatch_target_message(json.loads(message["params"]["message"]))
 
     async def _dispatch_target_message(self, message: dict[str, Any]):
@@ -4366,6 +4376,12 @@ class CdpTarget:
         })
         await self._result_response(message, {})
 
+    async def _answer_intercept(self, message: dict[str, Any]) -> None:
+        """Answer a paused request on the target that paused it."""
+        await self._send_message_to_target(
+            message, target_id=self._intercept_targets.pop(message["params"].get("requestId"), None)
+        )
+
     async def _fetch_continue_request(self, message: dict[str, Any]) -> None:
         params = message.get("params", {})
         request_id = params.get("requestId")
@@ -4382,13 +4398,13 @@ class CdpTarget:
             overrides["headers"] = self._fetch_headers_to_object(params["headers"])
             changed = True
         if changed:
-            await self._send_message_to_target({
+            await self._answer_intercept({
                 "id": self.next_internal_id(),
                 "method": "Network.interceptWithRequest",
                 "params": overrides,
             })
         else:
-            await self._send_message_to_target({
+            await self._answer_intercept({
                 "id": self.next_internal_id(),
                 "method": "Network.interceptContinue",
                 "params": {"requestId": request_id, "stage": "request"},
@@ -4396,7 +4412,7 @@ class CdpTarget:
         await self._result_response(message, {})
 
     async def _fetch_continue_response(self, message: dict[str, Any]) -> None:
-        await self._send_message_to_target({
+        await self._answer_intercept({
             "id": self.next_internal_id(),
             "method": "Network.interceptContinue",
             "params": {"requestId": message.get("params", {}).get("requestId"), "stage": "response"},
@@ -4415,13 +4431,13 @@ class CdpTarget:
             token = base64.b64encode(
                 f"{challenge.get('username', '')}:{challenge.get('password', '')}".encode()
             ).decode()
-            await self._send_message_to_target({
+            await self._answer_intercept({
                 "id": self.next_internal_id(),
                 "method": "Network.interceptWithRequest",
                 "params": {"requestId": request_id, "headers": {"Authorization": f"Basic {token}"}},
             })
         else:
-            await self._send_message_to_target({
+            await self._answer_intercept({
                 "id": self.next_internal_id(),
                 "method": "Network.interceptContinue",
                 "params": {"requestId": request_id, "stage": "request"},
@@ -4431,7 +4447,7 @@ class CdpTarget:
     async def _fetch_fulfill_request(self, message: dict[str, Any]) -> None:
         params = message.get("params", {})
         headers = self._fetch_headers_to_object(params.get("responseHeaders"))
-        await self._send_message_to_target({
+        await self._answer_intercept({
             "id": self.next_internal_id(),
             "method": "Network.interceptRequestWithResponse",
             "params": {
@@ -4447,7 +4463,7 @@ class CdpTarget:
         await self._result_response(message, {})
 
     async def _fetch_fail_request(self, message: dict[str, Any]) -> None:
-        await self._send_message_to_target({
+        await self._answer_intercept({
             "id": self.next_internal_id(),
             "method": "Network.interceptRequestWithError",
             "params": {"requestId": message.get("params", {}).get("requestId"), "errorType": "General"},
@@ -4478,6 +4494,9 @@ class CdpTarget:
 
     async def _network_request_intercepted(self, message: dict[str, Any]) -> None:
         params = message["params"]
+        if len(self._intercept_targets) > 512:
+            self._intercept_targets.clear()
+        self._intercept_targets[params.get("requestId")] = self._message_target_id
         if not self._fetch_enabled:
             # A client driving WebKit's Network interception directly; leave its event untouched.
             await self.output_queue.put(message)
@@ -4498,6 +4517,9 @@ class CdpTarget:
 
     async def _network_response_intercepted(self, message: dict[str, Any]) -> None:
         params = message["params"]
+        if len(self._intercept_targets) > 512:
+            self._intercept_targets.clear()
+        self._intercept_targets[params.get("requestId")] = self._message_target_id
         if not self._fetch_enabled:
             await self.output_queue.put(message)
             return
