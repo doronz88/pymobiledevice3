@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
 from typing import Any, Callable, Optional, cast
-from urllib.parse import urlsplit
+from urllib.parse import urldefrag, urlsplit
 
 from pymobiledevice3.exceptions import ScreencastUnavailableError
 from pymobiledevice3.services.web_protocol.cdp_profiling import (
@@ -74,6 +74,10 @@ SWAP_COMMIT_POLL_INTERVAL = 0.05
 # Seconds Page.navigate waits for the navigation it started to commit before answering without a
 # loaderId (which is how an in-page navigation is reported - see _page_navigate).
 NAVIGATE_COMMIT_TIMEOUT = 10.0
+# How long a Page.navigate whose document was requested waits for it to commit or fail.
+NAVIGATE_LOAD_TIMEOUT = 300.0
+# How long a failed navigation's answer waits for Safari's error page to commit.
+ERROR_PAGE_COMMIT_TIMEOUT = 2.0
 
 # How far synthesized input follows a point or the focus down into nested frames before giving up.
 MAX_FRAME_DESCENT = 5
@@ -639,9 +643,30 @@ class CdpTarget:
         # A navigation to another site loads in a provisional target until it commits; its
         # document request is sent before that, in the top frame's name. The pending target and
         # WebKit's id for its top frame, so that request is reported in the client's frame.
+        # Page.navigate (see _answer_navigate_on_commit): the number of the latest one, whether
+        # its document has been requested, the document a pending target is loading, and the
+        # URLs whose load ended without a document.
+        self._navigation_seq = 0
+        # number -> the URL it asked for, while unanswered; those whose document has been
+        # requested; how the load of one ended, if without a document; and the one a pending
+        # target is loading.
+        self._pending_navigations: dict[int, str] = {}
+        self._requested_navigations: set[int] = set()
+        self._navigation_failures: dict[int, str] = {}
+        self._provisional_navigation: Optional[int] = None
+        # The last navigation within the top document that was announced (see
+        # _navigated_within_document); a new document starts over.
+        self._within_document_url: Optional[str] = None
         # Top-frame commits counted when the top frame's main world was last announced: whether
         # the document of the latest commit has one (see _announce_restored_document).
         self._context_commit = -1
+        # Where the page was in its session history when the client last asked for it.
+        self._history_index = 0
+        # How many entries lie ahead of the page because the client walked back over them, and
+        # whether the navigation such a walk causes is still to come. Any other navigation
+        # starts a new branch of history, which has nothing ahead.
+        self._history_forward = 0
+        self._history_walking = False
         self._provisional_target_id: Optional[str] = None
         # The target the message being dispatched came from, and for each paused request the
         # target that paused it: a cross-site navigation's document is paused by the provisional
@@ -708,6 +733,7 @@ class CdpTarget:
             "Log.enable": self._log_enable,
             "Log.startViolationsReport": partial(self._simple_response, value=None),
             "Page.getNavigationHistory": self._page_get_navigation_history,
+            "Page.navigateToHistoryEntry": self._page_navigate_to_history_entry,
             "Page.startScreencast": self._page_start_screencast,
             "Page.stopScreencast": self._page_stop_screencast,
             "Page.screencastFrameAck": self._page_screencast_frame_ack,
@@ -873,6 +899,7 @@ class CdpTarget:
             "Network.responseReceived": self._network_response_received,
             "Network.loadingFinished": self._network_loading_finished,
             "Network.requestWillBeSent": self._network_request_will_be_sent,
+            "Network.loadingFailed": self._network_loading_failed,
             "Network.requestIntercepted": self._network_request_intercepted,
             "Network.responseIntercepted": self._network_response_intercepted,
             # WebKit reports a load's progress with the pre-lifecycle events Chrome has long since
@@ -1579,37 +1606,121 @@ class CdpTarget:
         the new loaderId, and Playwright waits for a *same-document* navigation when it is absent -
         an event a real page load never sends, so page.goto() hung until its timeout. WebKit only
         reveals the loaderId once the document commits, so start the navigation and report the
-        commit that follows. Nothing commits for an in-page navigation (a fragment change), and
-        answering without a loaderId is then exactly right.
+        commit that follows. A navigation to another fragment of the same document commits
+        nothing; it is answered without a loaderId, and announced the way Chrome announces it.
         """
-        url = json.dumps(message["params"]["url"])
+        requested = str(message["params"]["url"])
+        # The page resolves the URL, as it will when it navigates: "#part" and "http://host#part"
+        # (no path) are both fragments of the document "http://host/".
+        resolved = await self._evaluate_json(
+            f"(() => {{ try {{ return [location.href, new URL({json.dumps(requested)}, location.href).href]; }}"
+            " catch (error) { return null; } })()"
+        )
+        current, target = cast(list[str], resolved) if isinstance(resolved, list) else ("", requested)
+        if urlsplit(target).scheme == "data":
+            # Nothing is requested and nothing commits; say so now rather than after the wait.
+            error = "Safari blocks a navigation to a data: URL"
+            await self._result_response(message, {"frameId": self.frame_id, "errorText": error})
+            return
+        within = bool(current) and "#" in target and urldefrag(target)[0] == urldefrag(current)[0]
         commits_before = self._top_frame_commits
+        self._navigation_seq += 1
+        seq = self._navigation_seq
+        if not within:
+            self._pending_navigations[seq] = urldefrag(target)[0]
         # Fire-and-forget: a committed navigation destroys the target and WebKit never answers the
         # evaluation, and waiting for that would pause the receive loop past the commit below.
         await self._send_message_to_target(
             {
                 "id": self.next_internal_id(),
                 "method": "Runtime.evaluate",
-                "params": {"expression": self._tag_internal(f"location.href = {url}")},
+                "params": {"expression": self._tag_internal(f"location.href = {json.dumps(requested)}")},
             },
             record=False,
         )
+        if within:
+            # Said here rather than left to the page's own report (see HISTORY_HOOK_JS): going to
+            # the fragment the page is already on changes nothing there, and a client waits for it.
+            await self._navigated_within_document(target)
+            await self._result_response(message, {"frameId": self.frame_id})
+            return
         # The wait runs off the input loop: everything else the client sends - screencast acks
         # above all - has to keep being served while a navigation is in flight, and a load that
         # never commits must not freeze the session for the whole timeout.
-        self._spawn(self._answer_navigate_on_commit(message["id"], commits_before))
+        self._spawn(self._answer_navigate_on_commit(message["id"], commits_before, seq))
 
-    async def _answer_navigate_on_commit(self, id_: int, commits_before: int) -> None:
-        """Answer a Page.navigate once the navigation it started commits (see _page_navigate)."""
-        deadline = asyncio.get_event_loop().time() + NAVIGATE_COMMIT_TIMEOUT
-        while self._top_frame_commits == commits_before and asyncio.get_event_loop().time() < deadline:
+    async def _navigated_within_document(self, url: str) -> None:
+        """Announce a navigation within the top document, once however many noticed it."""
+        if url == self._within_document_url:
+            return
+        self._within_document_url = url
+        await self.output_queue.put({
+            "method": "Page.navigatedWithinDocument",
+            "params": {"frameId": self.frame_id, "url": url},
+        })
+
+    def _navigation_loading(self, url: str) -> Optional[int]:
+        """The Page.navigate a top-frame document request belongs to: the latest one still
+        unanswered that asked for this URL, else (a redirect) the latest one unanswered."""
+        wanted = urldefrag(url)[0]
+        for seq in sorted(self._pending_navigations, reverse=True):
+            if self._pending_navigations[seq] == wanted:
+                return seq
+        return max(self._pending_navigations, default=None)
+
+    async def _answer_navigate_on_commit(self, id_: int, commits_before: int, seq: int) -> None:
+        """Answer a Page.navigate once the navigation it started commits, or ends without a
+        document: that is an error to a client (Playwright's goto() rejects with it), and used to
+        be answered as if the page had navigated within its document - which sent the client
+        waiting for an event that never comes. A navigation another one overtook is aborted."""
+        started = asyncio.get_event_loop().time()
+        error: Optional[str] = None
+        while self._top_frame_commits == commits_before and error is None:
             # The receive loop is what applies the commit (see _page_frame_navigated). The client
             # collects the commit it forwards meanwhile and matches it against the loaderId below.
-            await asyncio.sleep(SWAP_COMMIT_POLL_INTERVAL)
+            waited = asyncio.get_event_loop().time() - started
+            if seq in self._navigation_failures:
+                break
+            if seq != self._navigation_seq:
+                error = "net::ERR_ABORTED"
+            elif waited >= (NAVIGATE_LOAD_TIMEOUT if seq in self._requested_navigations else NAVIGATE_COMMIT_TIMEOUT):
+                # Nothing was even requested (a scheme Safari hands to an app), or a server that
+                # answers nothing for longer than any client waits.
+                error = "net::ERR_ABORTED"
+            else:
+                await asyncio.sleep(SWAP_COMMIT_POLL_INTERVAL)
+        failure = self._navigation_failures.pop(seq, None)
+        if failure is not None:
+            # Safari commits its own error page right after; that is not the document asked for.
+            # Answer once it has, or it lands in the middle of whatever the client does next.
+            error = failure
+            settled = asyncio.get_event_loop().time() + ERROR_PAGE_COMMIT_TIMEOUT
+            shows_error_page = failure == "net::ERR_FAILED"
+            while (
+                shows_error_page
+                and self._top_frame_commits == commits_before
+                and asyncio.get_event_loop().time() < settled
+            ):
+                await asyncio.sleep(SWAP_COMMIT_POLL_INTERVAL)
+        elif error is None and seq != self._navigation_seq:
+            # The commit is the document of the navigation that overtook this one.
+            error = "net::ERR_ABORTED"
+        self._pending_navigations.pop(seq, None)
+        self._requested_navigations.discard(seq)
         result: dict[str, Any] = {"frameId": self.frame_id}
-        if self._top_frame_commits != commits_before:
+        if error is not None:
+            result["errorText"] = error
+        else:
             result["loaderId"] = self._loader_id
         await self.output_queue.put({"id": id_, "result": result})
+
+    async def _network_loading_failed(self, message: dict[str, Any]) -> None:
+        params = message["params"]
+        seq = self._request_meta.get(params.get("requestId"), {}).get("navigation")
+        if isinstance(seq, int) and seq in self._pending_navigations:
+            # A download or a 204 ends the load too, with nothing to show: Chrome calls it aborted.
+            self._navigation_failures[seq] = "net::ERR_ABORTED" if params.get("canceled") else "net::ERR_FAILED"
+        await self.output_queue.put(message)
 
     def _spawn(self, coroutine: Coroutine[Any, Any, None]) -> None:
         """Run a coroutine detached from the loop that started it, keeping a reference so it is
@@ -1756,6 +1867,10 @@ class CdpTarget:
                 self._webkit_frame_id = webkit_frame_id
             self._loader_id = frame.get("loaderId", "") or ""
             self._top_frame_commits += 1
+            if not self._history_walking:
+                self._history_forward = 0
+            self._history_walking = False
+            self._within_document_url = None
         # This handler bypasses the pass-through path, so map the frame ids here.
         self._map_frame_ids_outbound(message)
         # Chrome requires Page.frameNavigated.type; WebKit omits it. Every navigation the bridge
@@ -2688,6 +2803,21 @@ class CdpTarget:
         await self._send_message_to_target(message)
 
     async def _page_get_navigation_history(self, message: dict[str, Any]):
+        """Report the tab's session history, which WebKit's protocol does not expose.
+
+        The page knows how long it is, and the bridge how far back it has walked it (see
+        _page_navigate_to_history_entry); the Navigation API (Safari 26.2) adds the entries of
+        the site the page is on. Entries nobody can name carry the current URL. When unsure the
+        page is taken to be at the end: a client is told there is nothing to go forward to,
+        rather than sent to an entry that is not there.
+        """
+        history = await self._evaluate_json(
+            "(() => {"
+            "  const entries = window.navigation && navigation.currentEntry ? navigation.entries() : [];"
+            "  return {length: history.length, urls: entries.map(entry => entry.url || ''),"
+            "          index: entries.length ? navigation.currentEntry.index : 0};"
+            "})()"
+        )
         href = await self.evaluate_and_result("window.location.href")
         title = await self.evaluate_and_result("document.title")
         # evaluate_and_result returns None when the device does not answer in time (common during
@@ -2699,10 +2829,27 @@ class CdpTarget:
             href = self.protocol.page.web_url or "about:blank"
         if not isinstance(title, str):
             title = ""
-        await self.output_queue.put({
-            "id": message["id"],
-            "result": {"currentIndex": 0, "entries": [{"id": 0, "url": href, "title": title}]},
-        })
+        typed = cast(dict[str, Any], history) if isinstance(history, dict) else {}
+        site_urls = cast(list[str], typed.get("urls") or [])
+        site_index = int(typed.get("index", 0))
+        length = max(int(typed.get("length", 1)), len(site_urls), 1)
+        forward = min(max(self._history_forward, len(site_urls) - 1 - site_index), length - 1)
+        index = self._history_index = length - 1 - forward
+        entries: list[dict[str, Any]] = [{"id": i, "url": href, "title": ""} for i in range(length)]
+        for offset, url in enumerate(site_urls):
+            if url and 0 <= index - site_index + offset < length:
+                entries[index - site_index + offset]["url"] = url
+        entries[index] = {"id": index, "url": href, "title": title}
+        await self.output_queue.put({"id": message["id"], "result": {"currentIndex": index, "entries": entries}})
+
+    async def _page_navigate_to_history_entry(self, message: dict[str, Any]):
+        """Entries are numbered by position (see _page_get_navigation_history), so the way to one
+        is the distance from where the page was when the client last asked."""
+        delta = int(message.get("params", {}).get("entryId", self._history_index)) - self._history_index
+        self._history_forward = max(0, self._history_forward - delta)
+        self._history_walking = True
+        await self._send_internal("Runtime.evaluate", {"expression": self._tag_internal(f"history.go({delta})")})
+        await self._result_response(message, {})
 
     async def _page_start_screencast(self, message: dict[str, Any]):
         params = message["params"]
@@ -3794,6 +3941,7 @@ class CdpTarget:
         else:
             self._provisional_target_id = new_target_id
             self._provisional_frame_id = None
+            self._provisional_navigation = None
         # New targets start with all agents disabled; without replaying the frontend's setup no
         # Network/Page/Console/Debugger event ever arrives again after a process swap and the
         # session appears dead after a couple of link clicks.
@@ -3829,6 +3977,13 @@ class CdpTarget:
         if destroyed_target_id == self._provisional_target_id:
             # The load never committed.
             self._provisional_target_id = self._provisional_frame_id = None
+            failed = self._provisional_navigation
+            if failed is None and len(self._pending_navigations) == 1:
+                # It went before its request was even announced; with one navigation waiting
+                # there is no doubt whose load it was.
+                failed = next(iter(self._pending_navigations))
+            if failed in self._pending_navigations:
+                self._navigation_failures[failed] = "net::ERR_FAILED"
         self._destroyed_targets.add(destroyed_target_id)
         self._setup_sent_targets.discard(destroyed_target_id)
         self._mark_target_responsive(destroyed_target_id)
@@ -4727,10 +4882,28 @@ class CdpTarget:
         if isinstance(request_id, str):
             if len(self._request_meta) > 512:
                 self._request_meta.clear()
+            request = cast(dict[str, Any], params.get("request") or {})
+            # Request ids start over in every process, so an earlier request may have had this one.
+            previous = self._request_meta.get(request_id, {}) if "redirectResponse" in params else {}
             self._request_meta[request_id] = {
                 "frameId": self._to_client_frame_id(params.get("frameId")),
                 "type": params.get("type"),
+                # A redirect re-announces the request; it is still the same navigation's.
+                "navigation": previous.get("navigation"),
             }
+            meta = self._request_meta[request_id]
+            # A pending target requests one document before it commits: its own. Its frame may
+            # not have been heard of yet (see _provisional_frame_id), so the target vouches for it.
+            provisional = (
+                self._provisional_target_id is not None and self._message_target_id == self._provisional_target_id
+            )
+            top_document = params.get("type") == "Document" and (provisional or meta["frameId"] == self.frame_id)
+            if top_document and meta["navigation"] is None:
+                meta["navigation"] = self._navigation_loading(str(request.get("url", "")))
+            if isinstance(meta["navigation"], int):
+                self._requested_navigations.add(meta["navigation"])
+                if provisional:
+                    self._provisional_navigation = meta["navigation"]
             loader_id = params.get("loaderId")
             if params.get("type") == "Document" and isinstance(loader_id, str) and loader_id:
                 if len(self._document_request_ids) > 512:

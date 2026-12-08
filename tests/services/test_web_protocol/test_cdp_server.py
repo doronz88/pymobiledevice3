@@ -6,6 +6,7 @@ import logging
 import socket
 import threading
 import time
+import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import AsyncGenerator, Generator
@@ -3191,6 +3192,50 @@ async def test_cookies_are_read_and_written_in_chromes_terms(monkeypatch: pytest
         assert [(c["name"], c["expires"], c["size"]) for c in cookies] == [("a", 1700000000, 3), ("s", -1, 1)]
 
 
+async def test_the_session_history_is_reported_and_walked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """WebKit's protocol has no session history; the page knows its length and its own site's
+    entries, and the bridge how far back it walked. One entry was reported whatever the tab had
+    been through, so Playwright's goBack() and goForward() did nothing."""
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        # Four entries, the last two on the site the page is on; the page is at the end.
+        page: dict[str, Any] = {"length": 4, "urls": ["https://b.example/1", "https://b.example/2"], "index": 1}
+
+        async def evaluate_json(expression: str) -> dict[str, Any]:
+            return page
+
+        async def evaluate_and_result(expression: str) -> str:
+            return "https://b.example/2" if "href" in expression else "B"
+
+        monkeypatch.setattr(target, "_evaluate_json", evaluate_json)
+        monkeypatch.setattr(target, "evaluate_and_result", evaluate_and_result)
+
+        await target.send({"id": 1, "method": "Page.getNavigationHistory"})
+        history = (await target.receive())["result"]
+        assert history["currentIndex"] == 3
+        assert [entry["url"] for entry in history["entries"][2:]] == ["https://b.example/1", "https://b.example/2"]
+        assert history["entries"][3]["title"] == "B"
+
+        # Back two, onto another site: the page no longer knows what lies ahead, the bridge does.
+        await target.send({"id": 2, "method": "Page.navigateToHistoryEntry", "params": {"entryId": 1}})
+        assert (await target.receive()) == {"id": 2, "result": {}}
+        assert "history.go(-2)" in _sent_to_target(sent)[-1][1]["params"]["expression"]
+        frame = {"id": "0.7", "loaderId": "0.2", "url": "https://a.example/"}
+        await target._dispatch_target_message({"method": "Page.frameNavigated", "params": {"frame": frame}})
+        page.update(urls=["https://a.example/"], index=0)
+        await target.send({"id": 3, "method": "Page.getNavigationHistory"})
+        while (answer := await target.receive()).get("id") != 3:
+            pass
+        assert answer["result"]["currentIndex"] == 1
+
+        # A navigation of any other kind starts a new branch, with nothing ahead of it.
+        await target._dispatch_target_message({"method": "Page.frameNavigated", "params": {"frame": frame}})
+        page.update(length=2)
+        await target.send({"id": 4, "method": "Page.getNavigationHistory"})
+        while (answer := await target.receive()).get("id") != 4:
+            pass
+        assert answer["result"]["currentIndex"] == 1 == len(answer["result"]["entries"]) - 1
+
+
 async def test_a_document_restored_from_the_back_forward_cache_is_announced(monkeypatch: pytest.MonkeyPatch) -> None:
     """WebKit reports a back/forward-cache restore as a bare navigation, under the URL the page
     is leaving, and announces no context for the document that came back: every evaluation
@@ -3291,6 +3336,69 @@ async def test_a_navigation_within_the_process_ends_the_top_frames_contexts(monk
         assert created[0]["id"] != world_id and created[1]["id"] == 9
 
 
+async def test_a_navigation_that_loads_nothing_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Chrome answers Page.navigate with errorText when the load ends without a document, and a
+    client rejects on it. An unreachable host used to be answered with Safari's own error page as
+    if it were the document (Playwright's goto() resolved with no response); a navigation another
+    one overtook was left waiting. A change of fragment loads nothing and is not an error: it is
+    announced as a navigation within the document. Safari refuses a data: URL outright."""
+    monkeypatch.setattr("pymobiledevice3.services.web_protocol.cdp_target.RESTORED_DOCUMENT_GRACE", 30)
+    with offline_cdp_target(monkeypatch) as (target, _):
+
+        async def resolve(expression: str) -> list[str]:
+            # What the page answers: where it is, and the URL asked for as it resolves there.
+            asked = json.loads(expression[expression.index("new URL(") + 8 : expression.index(", location.href)")])
+            return ["https://example.com/", urllib.parse.urljoin("https://example.com/", asked)]
+
+        monkeypatch.setattr(target, "_evaluate_json", resolve)
+
+        async def navigate(id_: int, url: str) -> None:
+            await target.send({"id": id_, "method": "Page.navigate", "params": {"url": url}})
+            await asyncio.sleep(0.02)
+
+        def answer(events: list[dict[str, Any]], id_: int) -> dict[str, Any]:
+            return next(event["result"] for event in events if event.get("id") == id_)
+
+        # The pending target that was loading the document goes away without committing.
+        await navigate(1, "https://gone.example/")
+        await target._dispatch_target_message(_main_context_created(1))
+        await target._target_created(_target_created("page-2", "page", isProvisional=True))
+        await target._dispatch_target_message({
+            "method": "Runtime.executionContextCreated",
+            "params": {"context": {"id": 1, "type": "normal", "name": "", "frameId": "0.9"}},
+        })
+        # Request ids start over in each process: an earlier request had this one's.
+        target._request_meta["0.5"] = {"navigation": 0}
+        request = {"requestId": "0.5", "frameId": "0.9", "loaderId": "0.9", "type": "Document"}
+        will_be_sent = {
+            "method": "Network.requestWillBeSent",
+            "params": {**request, "request": {"url": "https://gone.example/"}},
+        }
+        await target._target_dispatch_message_from_target({
+            "params": {"targetId": "page-2", "message": json.dumps(will_be_sent)}
+        })
+        await target._target_destroyed({"params": {"targetId": "page-2"}})
+        await target._dispatch_target_message(_top_frame_navigated("0.3", "data:text/html,"))  # Safari's error page
+        assert answer(await _drain(target, 0.15), 1) == {"frameId": target.frame_id, "errorText": "net::ERR_FAILED"}
+
+        # Overtaken by another navigation, which commits.
+        await navigate(2, "https://slow.example/")
+        await navigate(3, "https://example.org/")
+        await target._dispatch_target_message(_top_frame_navigated("0.4", "https://example.org/"))
+        events = await _drain(target, 0.15)
+        assert answer(events, 2)["errorText"] == "net::ERR_ABORTED"
+        assert answer(events, 3) == {"frameId": target.frame_id, "loaderId": "loader-0.4"}
+
+        await navigate(4, "#part")
+        events = await _drain(target)
+        assert answer(events, 4) == {"frameId": target.frame_id}
+        within = next(event for event in events if event.get("method") == "Page.navigatedWithinDocument")
+        assert within["params"] == {"frameId": target.frame_id, "url": "https://example.com/#part"}
+
+        await navigate(5, "data:text/html,<p>x</p>")
+        assert "data: URL" in answer(await _drain(target), 5)["errorText"]
+
+
 async def test_enter_acts_whichever_way_the_client_spells_it(monkeypatch: pytest.MonkeyPatch) -> None:
     """DevTools announces Enter's character in a "char" event; Playwright and Puppeteer put it in
     keyDown's own text and send no "char" - and Enter did nothing for them: no form submitted, no
@@ -3351,6 +3459,37 @@ async def test_a_target_that_comes_back_is_alive_again(monkeypatch: pytest.Monke
         assert "page-2" in target._destroyed_targets
         await target._target_created(_target_created("page-2", "page", isProvisional=True))
         assert "page-2" not in target._destroyed_targets
+
+
+async def test_a_cancelled_load_aborts_its_navigation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A download or a 204 ends a navigation's load without a document; WebKit reports the
+    request cancelled, and Chrome answers Page.navigate with net::ERR_ABORTED. Another frame's
+    document failing meanwhile is none of the navigation's business."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+
+        async def resolve(expression: str) -> list[str]:
+            return ["https://example.com/", "https://example.com/file.zip"]
+
+        monkeypatch.setattr(target, "_evaluate_json", resolve)
+        await target._dispatch_target_message(_main_context_created(1))
+        await target.send({"id": 1, "method": "Page.navigate", "params": {"url": "https://example.com/file.zip"}})
+        await asyncio.sleep(0.02)
+
+        def will_be_sent(request_id: str, frame_id: str, url: str) -> dict[str, Any]:
+            params = {"requestId": request_id, "frameId": frame_id, "loaderId": "0.9", "type": "Document"}
+            return {"method": "Network.requestWillBeSent", "params": {**params, "request": {"url": url}}}
+
+        def failed(request_id: str, **extra: Any) -> dict[str, Any]:
+            return {"method": "Network.loadingFailed", "params": {"requestId": request_id, **extra}}
+
+        await target._dispatch_target_message(will_be_sent("0.5", "0.7", "https://example.com/file.zip"))
+        await target._dispatch_target_message(will_be_sent("0.6", "0.8", "https://ads.example/frame"))
+        await target._dispatch_target_message(failed("0.6"))
+        assert not [event for event in await _drain(target, 0.15) if event.get("id") == 1]
+
+        await target._dispatch_target_message(failed("0.5", canceled=True))
+        answer = next(event for event in await _drain(target, 0.15) if event.get("id") == 1)
+        assert answer["result"] == {"frameId": target.frame_id, "errorText": "net::ERR_ABORTED"}
 
 
 async def test_a_touch_reaches_the_page_and_a_tap_clicks(monkeypatch: pytest.MonkeyPatch) -> None:
