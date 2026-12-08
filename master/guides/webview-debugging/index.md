@@ -73,6 +73,8 @@ A `JSContext` only answers the inspector while the thread hosting it services it
 
 Because the frontend is Node.js's, the bridge presents the Node.js inspector surface on top of WebKit's: an uncaught exception, an unhandled rejection or a parse error is reported as `Runtime.exceptionThrown` (WebKit reports these as console messages, which VS Code's debugger does not render on their own); `Runtime.addBinding` exposes a page function whose calls arrive as `Runtime.bindingCalled`; the console's `inspect()` becomes `Runtime.inspectRequested`; and the `NodeRuntime`, `NodeWorker` and `NodeTracing` domains an editor enables on attach are acknowledged (WebKit has none of them). A URL breakpoint set before its script exists binds and reports `Debugger.breakpointResolved` once the script loads, as it would against Node.js.
 
+The console, for a page as for a `JSContext`, takes what Chrome's does: `await` at the top level, and a `let`, `const` or `class` typed a second time. JavaScriptCore refuses both, so the bridge rewrites console input (and only that - what a client sends with `replMode`): a top-level `let`, `const` or `class` is declared as a `var`, and input with a top-level `await` runs inside an async function, its declarations assigned to globals. The visible differences: a `const` made in the console can be assigned to, and a top-level `await` is not available while paused at a breakpoint.
+
 ## Memory and Performance panels
 
 WebKit records the same three things Chrome's profiling panels read - a heap snapshot, sampled call stacks and a log of main-thread work - in formats of its own, so the bridge converts them on the way to the frontend.

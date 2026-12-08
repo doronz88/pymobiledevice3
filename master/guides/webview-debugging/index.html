@@ -3078,6 +3078,13 @@ as <code>Runtime.bindingCalled</code>; the console's <code>inspect()</code> beco
 the <code>NodeRuntime</code>, <code>NodeWorker</code> and <code>NodeTracing</code> domains an editor enables on attach are
 acknowledged (WebKit has none of them). A URL breakpoint set before its script exists binds and
 reports <code>Debugger.breakpointResolved</code> once the script loads, as it would against Node.js.</p>
+<p>The console, for a page as for a <code>JSContext</code>, takes what Chrome's does: <code>await</code> at the top
+level, and a <code>let</code>, <code>const</code> or <code>class</code> typed a second time. JavaScriptCore refuses both, so the
+bridge rewrites console input (and only that - what a client sends with <code>replMode</code>): a
+top-level <code>let</code>, <code>const</code> or <code>class</code> is declared as a <code>var</code>, and input with a top-level <code>await</code>
+runs inside an async function, its declarations assigned to globals. The visible differences: a
+<code>const</code> made in the console can be assigned to, and a top-level <code>await</code> is not available while
+paused at a breakpoint.</p>
 <h2 id="memory-and-performance-panels">Memory and Performance panels<a class="headerlink" href="#memory-and-performance-panels" title="Permanent link">&para;</a></h2>
 <p>WebKit records the same three things Chrome's profiling panels read - a heap snapshot,
 sampled call stacks and a log of main-thread work - in formats of its own, so the bridge
