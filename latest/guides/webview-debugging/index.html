@@ -3205,9 +3205,31 @@ simulator or a desktop browser pretending to be one.</p>
 <code>pressSequentially</code>, <code>type</code>, <code>press</code>, <code>keyboard.insertText</code>), clicking and hovering,
 screenshots, network observation (<code>page.on('request')</code>, <code>page.on('response')</code>), and
 child frames - including cross-origin ones nested several levels deep, through
-<code>page.frames()</code>, <code>frameLocator()</code> and <code>frame.evaluate()</code>.</p>
+<code>page.frames()</code>, <code>frameLocator()</code> and <code>frame.evaluate()</code>. Also: history (<code>goBack</code>,
+<code>goForward</code>, and a page's own <code>history.back()</code>), single-page-app routing
+(<code>waitForURL</code> after a <code>pushState</code>), init scripts and exposed functions
+(<code>addInitScript</code>, <code>exposeFunction</code>), cookies, file uploads (<code>setInputFiles</code>,
+<code>uploadFile</code>), pointer, wheel and touch input (<code>hover</code>, <code>dblclick</code>, <code>mouse.wheel</code>,
+<code>tap</code>), a user-agent override, and opening and closing tabs (<code>newPage</code>, <code>close</code>).</p>
 <p>Attaching to a page that is <em>already open</em> works too: you do not have to be connected
 before it loads.</p>
+<p>What WebKit's inspector protocol leaves no way to do:</p>
+<ul>
+<li><strong>JavaScript dialogs.</strong> <code>alert()</code>, <code>confirm()</code> and <code>prompt()</code> show on the device and
+  block the page until someone taps them; no <code>dialog</code> event reaches the client.</li>
+<li><strong>Trusted input.</strong> Input is dispatched as DOM events in the page, under a user
+  gesture. A page that checks <code>event.isTrusted</code> sees <code>false</code>, and native drag-and-drop
+  does not start.</li>
+<li><strong><code>goto()</code> to a <code>data:</code> URL.</strong> Safari blocks it; the call fails at once. Use
+  <code>setContent()</code>.</li>
+<li><strong>Viewport, geolocation, timezone and permission emulation.</strong> The device's screen is
+  the viewport; <code>setViewportSize()</code> is acknowledged and changes nothing.</li>
+<li><strong>Closing a tab the client did not open.</strong> Safari only lets a script close a tab a
+  script opened; <code>close()</code> on any other tab fails.</li>
+<li><strong>Downloads, PDF output, workers and accessibility snapshots.</strong></li>
+</ul>
+<p>A failed navigation rejects as in Chrome, with <code>net::ERR_FAILED</code> or <code>net::ERR_ABORTED</code>
+rather than Chrome's specific error code.</p>
 <h3 id="request-interception-and-http-basic-auth">Request interception and HTTP Basic auth<a class="headerlink" href="#request-interception-and-http-basic-auth" title="Permanent link">&para;</a></h3>
 <p>Chrome's <code>Fetch</code> domain is available, translated onto WebKit's own request
 interception. Arm it and every matching request pauses as <code>Fetch.requestPaused</code>,
