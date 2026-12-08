@@ -4,11 +4,13 @@ import hashlib
 import itertools
 import json
 import logging
+import mimetypes
 import re
 from collections.abc import Awaitable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
+from pathlib import Path
 from typing import Any, Callable, Optional, cast
 from urllib.parse import urldefrag, urlsplit
 
@@ -125,6 +127,21 @@ WHEEL_JS = """(function (x, y, dx, dy) {
   }
   window.scrollBy(dx, dy);
 })"""
+# The largest file DOM.setFileInputFiles carries into the page (see _dom_set_file_input_files).
+FILE_INPUT_MAX_BYTES = 32 * 1024 * 1024
+# Called on an <input type=file> with [{name, type, content (base64)}]: gives it those files and
+# tells the page, as choosing them in the picker would.
+SET_INPUT_FILES_JS = """function (files) {
+  const transfer = new DataTransfer();
+  for (const file of files) {
+    const bytes = Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0));
+    transfer.items.add(new File([bytes], file.name, {type: file.type}));
+  }
+  this.files = transfer.files;
+  this.dispatchEvent(new Event('input', {bubbles: true, composed: true}));
+  this.dispatchEvent(new Event('change', {bubbles: true}));
+  return true;
+}"""
 # Chrome's touch event types -> the DOM's.
 TOUCH_EVENT_TYPES = {
     "touchStart": "touchstart",
@@ -773,6 +790,10 @@ class CdpTarget:
             "Page.setLifecycleEventsEnabled": self._page_set_lifecycle_events_enabled,
             "Emulation.setEmulatedMedia": self._emulation_set_emulated_media,
             "Emulation.setTouchEmulationEnabled": partial(self._simple_response, value=None),
+            # The device's screen is the viewport and cannot be resized. Refusing made Puppeteer's
+            # connect() fail outright (it sets its default viewport on every page), so acknowledge.
+            "Emulation.setDeviceMetricsOverride": partial(self._simple_response, value=None),
+            "Emulation.clearDeviceMetricsOverride": partial(self._simple_response, value=None),
             "Emulation.setFocusEmulationEnabled": partial(self._simple_response, value=None),
             "Emulation.setEmulatedVisionDeficiency": partial(self._simple_response, value=None),
             "Emulation.setAutoDarkModeOverride": self._emulation_set_auto_dark_mode_override,
@@ -854,6 +875,17 @@ class CdpTarget:
             "Page.removeScriptToEvaluateOnNewDocument": self._page_remove_script_to_evaluate_on_new_document,
             "Page.enable": self._page_enable,
             "Network.getRequestPostData": self._network_get_request_post_data,
+            # Chrome's names for what WebKit's Page domain does.
+            "Network.setUserAgentOverride": self._set_user_agent_override,
+            "Emulation.setUserAgentOverride": self._set_user_agent_override,
+            "Emulation.setScriptExecutionDisabled": self._emulation_set_script_execution_disabled,
+            # Nothing to do on a device: its one tab is in front, and a screenshot has the page's
+            # own background. Refusing these failed bringToFront() and screenshot({omitBackground}).
+            "Page.bringToFront": partial(self._simple_response, value=None),
+            "Emulation.setDefaultBackgroundColorOverride": partial(self._simple_response, value=None),
+            "Page.close": self._page_close,
+            "Performance.getMetrics": partial(self._result_response, result={"metrics": []}),
+            "DOM.setFileInputFiles": self._dom_set_file_input_files,
             "Input.dispatchTouchEvent": self._input_dispatch_touch_event,
             "Page.createIsolatedWorld": self._page_create_isolated_world,
             # WebKit implements neither, and Chrome's screenshot path is built on both.
@@ -2110,6 +2142,16 @@ class CdpTarget:
     def is_flat(self) -> bool:
         """Whether this is an un-multiplexed debuggable - a JSContext, with no page behind it."""
         return self._flat
+
+    async def open_window(self, url: str) -> bool:
+        """Open `url` in a new tab from this page - the only way WebKit's protocol offers to make
+        one. Under a user gesture, or Safari's pop-up blocker refuses it."""
+        opened = await self._evaluate_json_in(None, f"window.open({json.dumps(url)}) !== null", user_gesture=True)
+        return opened is True
+
+    async def close_window(self) -> None:
+        """Close this page's tab. Safari lets a script close only a tab a script opened."""
+        await self._send_internal("Runtime.evaluate", {"expression": self._tag_internal("window.close()")})
 
     async def _top_frame_context(self) -> Optional[int]:
         """The execution context of the frame the client attached to."""
@@ -5075,6 +5117,55 @@ class CdpTarget:
         """Refuse a request with a reason the frontend can show, rather than the domain-not-found
         error a raw forward to WebKit would produce."""
         await self._error_response(message, {"code": -32000, "message": f"{message['method']}: {reason}"})
+
+    async def _set_user_agent_override(self, message: dict[str, Any]) -> None:
+        """Chrome's user-agent override is WebKit's Page.overrideUserAgent; an empty one restores
+        the device's own, in both."""
+        user_agent = str(message.get("params", {}).get("userAgent") or "")
+        await self._forward_as(message, "Page.overrideUserAgent", {"value": user_agent} if user_agent else {})
+
+    async def _emulation_set_script_execution_disabled(self, message: dict[str, Any]) -> None:
+        disabled = bool(message.get("params", {}).get("value"))
+        await self._forward_as(message, "Page.overrideSetting", {"setting": "ScriptEnabled", "value": not disabled})
+
+    async def _page_close(self, message: dict[str, Any]) -> None:
+        await self.close_window()
+        await self._result_response(message, {})
+
+    async def _dom_set_file_input_files(self, message: dict[str, Any]) -> None:
+        """Put files into an <input type=file>. WebKit's protocol cannot; the bridge runs where the
+        files are, so it reads them and hands the page File objects - which is all the page ever
+        sees of a chosen file. Refusing this failed Playwright's setInputFiles(path) and
+        Puppeteer's uploadFile().
+
+        shortcut: the content travels inside one evaluation, so a file over
+        FILE_INPUT_MAX_BYTES is refused; upgrade to chunks if larger uploads are needed.
+        """
+        params = message.get("params", {})
+        object_id = params.get("objectId") or self._described_nodes.get(params.get("backendNodeId"))
+        if not isinstance(object_id, str):
+            await self._unsupported(message, "the element must be named by objectId")
+            return
+        files: list[dict[str, str]] = []
+        for path in cast(list[str], params.get("files") or []):
+            try:
+                content = await asyncio.to_thread(Path(path).read_bytes)
+            except OSError as error:
+                await self._unsupported(message, f"cannot read {path}: {error.strerror}")
+                return
+            if len(content) > FILE_INPUT_MAX_BYTES:
+                await self._unsupported(message, f"{path} is larger than {FILE_INPUT_MAX_BYTES} bytes")
+                return
+            mime = mimetypes.guess_type(path)[0] or "application/octet-stream"
+            files.append({"name": Path(path).name, "type": mime, "content": base64.b64encode(content).decode()})
+        reply = await self.send_message_with_result(
+            "Runtime.callFunctionOn",
+            {"objectId": object_id, "functionDeclaration": SET_INPUT_FILES_JS, "arguments": [{"value": files}]},
+        )
+        if not reply.get("result") or reply["result"].get("wasThrown"):
+            await self._unsupported(message, "the page did not accept the files")
+            return
+        await self._result_response(message, {})
 
     async def _input_dispatch_touch_event(self, message: dict[str, Any]) -> None:
         """Touches, synthesized in-page like the mouse (WebKit has no Input domain). They were

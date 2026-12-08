@@ -13,6 +13,7 @@ from collections.abc import AsyncGenerator, Generator
 from contextlib import asynccontextmanager, contextmanager, suppress
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Optional, cast
 from urllib.parse import urlsplit
 
@@ -3561,6 +3562,32 @@ async def test_a_cancelled_load_aborts_its_navigation(monkeypatch: pytest.Monkey
         assert answer["result"] == {"frameId": target.frame_id, "errorText": "net::ERR_ABORTED"}
 
 
+async def test_files_are_put_into_a_file_input(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """WebKit's protocol cannot set an <input type=file>; the bridge runs where the files are,
+    reads them and hands the page File objects. DOM.setFileInputFiles was refused, which failed
+    Playwright's setInputFiles(path) and Puppeteer's uploadFile()."""
+    upload = tmp_path / "notes.txt"
+    upload.write_bytes(b"hello")
+    with offline_cdp_target(monkeypatch) as (target, _):
+        calls: list[dict[str, Any]] = []
+
+        async def call_function_on(method: str, params: dict[str, Any]) -> dict[str, Any]:
+            calls.append(params)
+            return {"result": {"result": {"type": "boolean", "value": True}, "wasThrown": False}}
+
+        monkeypatch.setattr(target, "send_message_with_result", call_function_on)
+        params = {"objectId": "input-1", "files": [str(upload)]}
+        await target.send({"id": 1, "method": "DOM.setFileInputFiles", "params": params})
+        assert (await target.receive()) == {"id": 1, "result": {}}
+        (file,) = calls[0]["arguments"][0]["value"]
+        assert calls[0]["objectId"] == "input-1"
+        assert (file["name"], file["type"], base64.b64decode(file["content"])) == ("notes.txt", "text/plain", b"hello")
+
+        params = {"objectId": "input-1", "files": [str(tmp_path / "absent.txt")]}
+        await target.send({"id": 2, "method": "DOM.setFileInputFiles", "params": params})
+        assert "cannot read" in (await target.receive())["error"]["message"]
+
+
 async def test_a_touch_reaches_the_page_and_a_tap_clicks(monkeypatch: pytest.MonkeyPatch) -> None:
     """Input.dispatchTouchEvent was acknowledged and dropped, so Puppeteer's tap() reported
     success and did nothing. A touch that ends where it began is a tap, and clicks."""
@@ -3592,6 +3619,18 @@ async def test_a_touch_reaches_the_page_and_a_tap_clicks(monkeypatch: pytest.Mon
         await touch(4, "touchMove", (30, 90))
         await touch(5, "touchEnd")
         assert not any('"click"' in expression for expression in dispatched), "a swipe does not"
+
+
+async def test_chromes_page_settings_reach_webkits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A user agent and the JavaScript switch exist in WebKit under other names; under Chrome's
+    they were refused (Puppeteer's setUserAgent() and setJavaScriptEnabled() threw)."""
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        await target.send({"id": 1, "method": "Network.setUserAgentOverride", "params": {"userAgent": "probe/1"}})
+        await target.send({"id": 2, "method": "Emulation.setScriptExecutionDisabled", "params": {"value": True}})
+        await asyncio.sleep(0.05)
+        forwarded = {message["method"]: message["params"] for _, message in _sent_to_target(sent)}
+        assert forwarded["Page.overrideUserAgent"] == {"value": "probe/1"}
+        assert forwarded["Page.overrideSetting"] == {"setting": "ScriptEnabled", "value": False}
 
 
 async def test_user_preference_overrides_are_translated_and_replayed(monkeypatch: pytest.MonkeyPatch) -> None:

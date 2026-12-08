@@ -42,6 +42,11 @@ PAGE_LISTING_FLUSH = 0.5
 TARGET_CREATION_TIMEOUT = 30
 # Seconds between page-listing refreshes while target discovery/auto-attach is active
 TARGET_POLL_INTERVAL = 2.0
+# How long Target.createTarget waits for the tab it opened to be listed, and how often it looks.
+NEW_TARGET_TIMEOUT = 10.0
+NEW_TARGET_POLL_INTERVAL = 0.2
+# How long Target.closeTarget waits for the tab to leave the listing before saying it did not close.
+CLOSE_TARGET_TIMEOUT = 3.0
 # Seconds a JSContext that appeared in a listing is left to its automatic-inspection candidate
 # before being attached as an already-running target. The device pushes the listing a few
 # milliseconds ahead of the candidate; a context that never gets one (made inspectable before
@@ -216,6 +221,7 @@ class CdpBrowser:
         self._events_session: Optional[str] = None
         self._poll_task: Optional[asyncio.Task[None]] = None
         self._refresh_lock = asyncio.Lock()
+        self._background: set[asyncio.Task[None]] = set()
         self._send_lock = asyncio.Lock()
         self._handlers = {
             "Browser.getVersion": self._browser_get_version,
@@ -228,6 +234,9 @@ class CdpBrowser:
             "Target.getTargetInfo": self._target_get_target_info,
             "Target.attachToTarget": self._target_attach_to_target,
             "Target.detachFromTarget": self._target_detach_from_target,
+            "Target.createTarget": self._target_create_target,
+            "Target.closeTarget": self._target_close_target,
+            "Target.createBrowserContext": self._target_create_browser_context,
         }
 
     async def run(self) -> None:
@@ -247,6 +256,8 @@ class CdpBrowser:
             await asyncio.gather(self._poll_task, return_exceptions=True)
             self._poll_task = None
         await self._stop_waiting_for_new_targets()
+        for task in list(self._background):
+            task.cancel()
         for attachment in list(self._attachments.values()):
             await self._close_attachment(attachment, notify=False)
 
@@ -469,6 +480,61 @@ class CdpBrowser:
     def _a_page_attachment(self) -> Optional[_PageAttachment]:
         """An attached web page (not a JSContext, which has neither cookies nor windows)."""
         return next((a for a in self._attachments.values() if not a.target.is_flat), None)
+
+    async def _target_create_target(self, message: dict[str, Any]) -> None:
+        # Off the read loop: the tab takes a moment to be listed, and the client goes on talking.
+        task = asyncio.create_task(self._open_tab(message))
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    async def _open_tab(self, message: dict[str, Any]) -> None:
+        """Open a tab (Playwright's newPage(), Puppeteer's too). WebKit's protocol has no command
+        for it, so a page the client is attached to opens one, and the tab that then shows up in
+        the device's listing is the answer."""
+        url = str(message.get("params", {}).get("url") or "about:blank")
+        await self._refresh_targets()
+        before = set(self._known_targets)
+        opener = self._a_page_attachment()
+        if opener is None or not await opener.target.open_window(url):
+            await self._reply_error(message, "a tab can only be opened from a page the client is attached to")
+            return
+        deadline = asyncio.get_event_loop().time() + NEW_TARGET_TIMEOUT
+        while asyncio.get_event_loop().time() < deadline:
+            await self._refresh_targets()
+            opened = [page_id for page_id in self._known_targets if page_id not in before]
+            if opened:
+                await self._reply(message, {"targetId": opened[0]})
+                return
+            await asyncio.sleep(NEW_TARGET_POLL_INTERVAL)
+        await self._reply_error(message, "the device did not list the new tab in time")
+
+    async def _target_close_target(self, message: dict[str, Any]) -> None:
+        """Close a tab the client is attached to; the listing that follows reports it gone."""
+        attachment = self._attachments.get(str(message.get("params", {}).get("targetId")))
+        if attachment is None:
+            await self._reply_error(message, "only a tab the client is attached to can be closed")
+            return
+        await attachment.target.close_window()
+        deadline = asyncio.get_event_loop().time() + CLOSE_TARGET_TIMEOUT
+        while attachment.page_id in self._known_targets and asyncio.get_event_loop().time() < deadline:
+            await asyncio.sleep(NEW_TARGET_POLL_INTERVAL)
+            await self._refresh_targets()
+        if attachment.page_id in self._known_targets:
+            # Saying it closed left the client waiting forever for the tab to go away.
+            await self._reply_error(message, "Safari only lets a tab that a script opened be closed")
+            return
+        await self._reply(message, {"success": True})
+
+    async def _target_create_browser_context(self, message: dict[str, Any]) -> None:
+        """Safari on a device has the one browsing context; an empty answer made a client go on
+        with a context whose id was undefined."""
+        await self._reply_error(message, "the device's browser has a single context; use the default one")
+
+    async def _reply_error(self, message: dict[str, Any], text: str) -> None:
+        response: dict[str, Any] = {"id": message["id"], "error": {"code": -32000, "message": text}}
+        if "sessionId" in message:
+            response["sessionId"] = message["sessionId"]
+        await self._send(response)
 
     def _ensure_poll(self) -> None:
         if self._poll_task is None or self._poll_task.done():
