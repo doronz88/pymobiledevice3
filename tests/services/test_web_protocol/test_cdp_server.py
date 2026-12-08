@@ -3672,6 +3672,35 @@ async def test_a_script_named_by_a_source_url_comment_is_reported_under_that_nam
         assert (reported["url"], reported["hasSourceURL"]) == ("app://bundle/main.js", True)
 
 
+async def test_a_paused_frames_variable_can_be_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Editing a value in the Scope pane is Debugger.setVariableValue, which WebKit does not have;
+    an assignment evaluated in the paused frame does the same. Anything but a primitive assigned
+    to a plain name is refused rather than evaluated."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+        evaluated: list[dict[str, Any]] = []
+
+        async def evaluate_on_call_frame(method: str, params: dict[str, Any]) -> dict[str, Any]:
+            evaluated.append({"method": method, **params})
+            return {"result": {"result": {"type": "number", "value": 100}, "wasThrown": False}}
+
+        monkeypatch.setattr(target, "send_message_with_result", evaluate_on_call_frame)
+
+        async def set_value(id_: int, name: str, value: dict[str, Any]) -> dict[str, Any]:
+            params = {"scopeNumber": 0, "variableName": name, "newValue": value, "callFrameId": "frame-0"}
+            await target.send({"id": id_, "method": "Debugger.setVariableValue", "params": params})
+            return await target.receive()
+
+        assert await set_value(1, "local", {"value": "it's"}) == {"id": 1, "result": {}}
+        assert evaluated[0]["method"] == "Debugger.evaluateOnCallFrame" and evaluated[0]["callFrameId"] == "frame-0"
+        assert evaluated[0]["expression"].startswith('local = "it\'s"')
+        assert await set_value(2, "big", {"unserializableValue": "12n"}) == {"id": 2, "result": {}}
+        assert evaluated[1]["expression"].startswith("big = 12n")
+
+        assert "error" in await set_value(3, "a; alert(1)", {"value": 1})
+        assert "error" in await set_value(4, "local", {"objectId": "object-1"})
+        assert len(evaluated) == 2
+
+
 async def test_user_preference_overrides_are_translated_and_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Chrome's dark-mode emulation - Emulation.setAutoDarkModeOverride and the media features of
     Emulation.setEmulatedMedia - maps onto WebKit's Page.overrideUserPreference (the command that

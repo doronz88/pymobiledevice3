@@ -807,6 +807,7 @@ class CdpTarget:
             "Debugger.setBreakpointsActive": self._debugger_set_breakpoints_active,
             "Debugger.setBlackboxPatterns": self._debugger_set_blackbox_patterns,
             "Debugger.setBreakpointByUrl": self._debugger_set_breakpoint_by_url,
+            "Debugger.setVariableValue": self._debugger_set_variable_value,
             "DOMDebugger.setBreakOnCSPViolation": partial(self._simple_response, value=None),
             "DOMDebugger.getEventListeners": self._domdebugger_get_event_listeners,
             "Network.setCacheDisabled": self._network_set_cache_disabled,
@@ -3222,6 +3223,31 @@ class CdpTarget:
         if condition:
             params.setdefault("options", {})["condition"] = condition
         await self._send_message_to_target(message)
+
+    async def _debugger_set_variable_value(self, message: dict[str, Any]) -> None:
+        """Change a variable of a paused frame (editing a value in the Scope pane). WebKit has no
+        command for it, but an assignment evaluated in that frame is the same thing.
+
+        shortcut: the value must be a primitive; an object named by objectId is refused. Upgrade
+        if a client needs to assign one.
+        """
+        params = message.get("params", {})
+        name = str(params.get("variableName", ""))
+        value = cast(dict[str, Any], params.get("newValue") or {})
+        if not re.fullmatch(r"[A-Za-z_$][\w$]*", name) or "objectId" in value:
+            await self._unsupported(message, "only a primitive can be assigned to a named variable")
+            return
+        literal = (
+            str(value["unserializableValue"]) if "unserializableValue" in value else json.dumps(value.get("value"))
+        )
+        reply = await self.send_message_with_result(
+            "Debugger.evaluateOnCallFrame",
+            {"callFrameId": params.get("callFrameId"), "expression": self._tag_internal(f"{name} = {literal}")},
+        )
+        if not reply.get("result") or reply["result"].get("wasThrown"):
+            await self._unsupported(message, f"could not assign to {name}")
+            return
+        await self._result_response(message, {})
 
     def _names_a_script_with_its_own_url(self, params: dict[str, Any]) -> bool:
         """Whether a URL breakpoint is for a script the app named, rather than one of the URLs
