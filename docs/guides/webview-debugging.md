@@ -418,6 +418,16 @@ and script sources, so treat it as sensitive.
   `newCDPSession`); those share the one underlying session.
 - The page listing is polled as a fallback, so a tab the device did not announce on
   its own is still discovered (and auto-attached) within a couple of seconds.
+- Only what is on screen answers. iOS suspends an app in the background, and its pages
+  and JSContexts stay listed but silent: bring the app to the front before attaching. A
+  suspended one does not hold up the others - with Safari sitting behind your app, a
+  browser-level client still gets the app's page within a few seconds.
+- A `WKWebView` document the app loaded with `loadHTMLString:baseURL:` is not part of
+  the page's history, so nothing (not `goBack()`, not the page's own `history.back()`)
+  returns to it after a navigation.
+- Messages of tens of megabytes pass in both directions (a 40 MB expression, a 32 MB
+  result). The bridge needs several times a message's size while it passes through, and
+  the memory comes back to the system some time after.
 - The manual pause button (`Debugger.pause`) cannot interrupt JavaScript that is already
   busy in a tight loop: WebKit handles inspector messages on the page's own JavaScript
   thread, so the pause lands when the script next yields. Armed while the page is idle it

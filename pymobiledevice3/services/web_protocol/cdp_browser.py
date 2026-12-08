@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import itertools
 import logging
 import uuid
@@ -40,6 +41,10 @@ JS_TARGET_TYPE = "node"
 PAGE_LISTING_FLUSH = 0.5
 # Seconds to wait for the device to report the inspection target of a new debugger session
 TARGET_CREATION_TIMEOUT = 30
+# How long a listing waits for the pages it started attaching before it goes on without the slow
+# ones (they are announced when they answer), and how long a page that failed is left alone.
+AUTO_ATTACH_GRACE = 3.0
+ATTACH_RETRY_INTERVAL = 30.0
 # Seconds between page-listing refreshes while target discovery/auto-attach is active
 TARGET_POLL_INTERVAL = 2.0
 # How long Target.createTarget waits for the tab it opened to be listed, and how often it looks.
@@ -222,6 +227,9 @@ class CdpBrowser:
         self._poll_task: Optional[asyncio.Task[None]] = None
         self._refresh_lock = asyncio.Lock()
         self._background: set[asyncio.Task[None]] = set()
+        # page_id -> its auto-attach in flight, and when a page that failed may be tried again.
+        self._attaching: dict[str, asyncio.Task[None]] = {}
+        self._attach_retry_at: dict[str, float] = {}
         self._send_lock = asyncio.Lock()
         self._handlers = {
             "Browser.getVersion": self._browser_get_version,
@@ -256,7 +264,7 @@ class CdpBrowser:
             await asyncio.gather(self._poll_task, return_exceptions=True)
             self._poll_task = None
         await self._stop_waiting_for_new_targets()
-        for task in list(self._background):
+        for task in [*self._background, *self._attaching.values()]:
             task.cancel()
         for attachment in list(self._attachments.values()):
             await self._close_attachment(attachment, notify=False)
@@ -564,6 +572,7 @@ class CdpBrowser:
         new pages, destroy gone ones and, unless `attach` is off, auto-attach the new ones."""
         async with self._refresh_lock:
             pages = self._list_pages()
+            attaching: list[asyncio.Task[None]] = []
             for page_id in [known for known in self._known_targets if known not in pages]:
                 await self._destroy_target(page_id)
             for page_id, (application, page) in pages.items():
@@ -582,7 +591,37 @@ class CdpBrowser:
                 if attach and self._auto_attach and page_id not in self._attachments:
                     if self._left_to_its_candidate(page_id, page):
                         continue
-                    await self._auto_attach_page(page_id)
+                    started = self._start_auto_attach(page_id)
+                    if started is not None:
+                        attaching.append(started)
+            if attaching:
+                # Only the ones this listing started: a page still not answering from an earlier
+                # one has had its wait.
+                await asyncio.wait(attaching, timeout=AUTO_ATTACH_GRACE)
+
+    def _start_auto_attach(self, page_id: str) -> Optional[asyncio.Task[None]]:
+        """Attach a listed page without making the others wait for it.
+
+        A page that will never answer is common: every tab of a Safari that sits in the
+        background is listed, suspended. Attached one after the other, each cost the full
+        TARGET_CREATION_TIMEOUT before the next was tried, so a client asking for the pages of an
+        app in front of such a Safari gave up before its page was reached (Playwright's
+        connectOverCDP timed out). Each attach runs on its own; one that failed is left alone
+        for a while rather than retried on every listing.
+        """
+        now = asyncio.get_event_loop().time()
+        if page_id in self._attaching or self._attach_retry_at.get(page_id, 0) > now:
+            return None
+
+        async def attach() -> None:
+            try:
+                if not await self._auto_attach_page(page_id):
+                    self._attach_retry_at[page_id] = asyncio.get_event_loop().time() + ATTACH_RETRY_INTERVAL
+            finally:
+                self._attaching.pop(page_id, None)
+
+        self._attaching[page_id] = asyncio.create_task(attach())
+        return self._attaching[page_id]
 
     def _left_to_its_candidate(self, page_id: str, page: Page) -> bool:
         """Whether a listed JSContext is to be attached from its automatic-inspection candidate
@@ -606,6 +645,7 @@ class CdpBrowser:
 
     async def _destroy_target(self, page_id: str) -> None:
         self._known_targets.pop(page_id, None)
+        self._attach_retry_at.pop(page_id, None)
         self._awaiting_candidate.pop(page_id, None)
         attachment = self._attachments.get(page_id)
         if attachment is not None:
@@ -701,6 +741,15 @@ class CdpBrowser:
                 CdpTarget.create(protocol, automatically_pause=waiting_for_debugger and self._pause_on_start),
                 TARGET_CREATION_TIMEOUT,
             )
+        except asyncio.CancelledError:
+            # The client went away while the device was still silent (see _start_auto_attach).
+            # Left held, the page's lock would keep every later client from attaching to it.
+            with contextlib.suppress(Exception):
+                await asyncio.shield(
+                    self.inspector.teardown_inspector_socket(wir_session_id, application.id_, page.id_)
+                )
+            lock.release()
+            raise
         except (asyncio.TimeoutError, TimeoutError):
             # A page already being debugged over another Web Inspector connection - a second
             # pymobiledevice3, Safari's own Web Inspector, or a client that exited without

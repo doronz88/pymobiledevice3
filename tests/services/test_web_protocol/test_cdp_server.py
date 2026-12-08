@@ -2063,7 +2063,7 @@ async def testp_cdp_server_drives_a_javascript_context(lockdown: LockdownClient)
     which Chrome's JavaScript-only frontend never sends. The bridge must cover all of it.
     """
     async with cdp_server(lockdown) as (port, _):
-        targets = [target for target in await http_get_json(port, "/json/list") if target["type"] == "node"]
+        targets = await list_targets_of_type(port, "node")
         if not targets:
             pytest.skip("no inspectable JSContext on the device")
         assert targets[0]["devtoolsFrontendUrl"].startswith("/devtools/js_app.html?"), (
@@ -2966,13 +2966,13 @@ async def test_runtime_enable_enables_the_page_domain_first(monkeypatch: pytest.
 
     with offline_cdp_target(monkeypatch) as (target, sent):
         await target._runtime_enable({"id": 1, "method": "Runtime.enable", "params": {}})
-        assert forwarded(sent) == ["Page.enable", "Runtime.enable", "Inspector.enable"]
+        assert forwarded(sent) == ["Page.enable", "Runtime.enable", "Inspector.enable", "Console.enable"]
         assert "Page.enable" in target._setup_messages, "it must be replayed onto a target that takes over"
 
     with offline_cdp_target(monkeypatch) as (target, sent):
         target._setup_messages["Page.enable"] = {}  # the client enabled Page itself
         await target._runtime_enable({"id": 1, "method": "Runtime.enable", "params": {}})
-        assert forwarded(sent) == ["Runtime.enable", "Inspector.enable"]
+        assert forwarded(sent) == ["Runtime.enable", "Inspector.enable", "Console.enable"]
 
     with offline_cdp_target(monkeypatch) as (target, sent):
         target._flat = True  # a JSContext has no Page domain
@@ -3631,6 +3631,100 @@ async def test_chromes_page_settings_reach_webkits(monkeypatch: pytest.MonkeyPat
         forwarded = {message["method"]: message["params"] for _, message in _sent_to_target(sent)}
         assert forwarded["Page.overrideUserAgent"] == {"value": "probe/1"}
         assert forwarded["Page.overrideSetting"] == {"setting": "ScriptEnabled", "value": False}
+
+
+async def test_a_jscontext_script_with_its_own_url_takes_a_url_breakpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A JSContext script the app named (evaluateScript:withSourceURL:) binds a URL breakpoint
+    on the device like a page's. The bridge kept such a breakpoint to itself, waiting for one of
+    the URLs it makes up for unnamed scripts, so it never hit. An editor's catch-all pattern for
+    scripts to come still waits."""
+    with offline_cdp_target(monkeypatch) as (target, sent):
+        target._flat = True  # a JSContext
+
+        async def set_breakpoint(id_: int, **params: Any) -> list[dict[str, Any]]:
+            before = len(sent)
+            await target.send({"id": id_, "method": "Debugger.setBreakpointByUrl", "params": params})
+            await asyncio.sleep(0.05)
+            return [data for data in sent[before:] if data.get("method") == "Debugger.setBreakpointByUrl"]
+
+        (forwarded,) = await set_breakpoint(1, url="app://bundle/main.js", lineNumber=3)
+        assert forwarded["params"] == {"url": "app://bundle/main.js", "lineNumber": 3}
+
+        assert await set_breakpoint(2, urlRegex="[.\\\\/]bundle\\.js$", lineNumber=0) == []
+        assert (await target.receive())["result"]["locations"] == []
+
+        parsed = {"scriptId": "7", "url": "app://bundle/main.js", "startLine": 0, "startColumn": 0}
+        await target._dispatch_target_message({"method": "Debugger.scriptParsed", "params": parsed})
+        (forwarded,) = await set_breakpoint(3, urlRegex="main\\.js$", lineNumber=1)
+        assert forwarded["params"]["urlRegex"] == "main\\.js$"
+
+
+async def test_a_script_named_by_a_source_url_comment_is_reported_under_that_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WebKit reports a //# sourceURL name apart from the script's (empty) URL; Chrome reports it
+    as the URL. Left empty, a client listed an eval'd bundle - anything a build tool names this
+    way - as an anonymous script."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+        parsed = {"scriptId": "7", "url": "", "sourceURL": "app://bundle/main.js", "startLine": 0, "startColumn": 0}
+        await target._dispatch_target_message({"method": "Debugger.scriptParsed", "params": parsed})
+        reported = (await target.receive())["params"]
+        assert (reported["url"], reported["hasSourceURL"]) == ("app://bundle/main.js", True)
+
+
+async def test_a_functions_own_scope_is_local(monkeypatch: pytest.MonkeyPatch) -> None:
+    """WebKit reports a function's own variables as a closure named after it, like the closures
+    around it; Chrome reports them as "local". A client showed "Closure (f)" where its Local
+    section belongs. Only the innermost closure carrying the frame's name is the frame's own."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+
+        def scope(type_: str, name: str = "") -> dict[str, Any]:
+            return {"type": type_, "name": name, "object": {"type": "object", "objectId": "scope"}}
+
+        def frame(function_name: str, *scopes: dict[str, Any]) -> dict[str, Any]:
+            location = {"scriptId": "7", "lineNumber": 1, "columnNumber": 0}
+            return {"callFrameId": "f", "functionName": function_name, "location": location, "scopeChain": list(scopes)}
+
+        frames = [
+            frame("inner", scope("closure", "inner"), scope("closure", "outer"), scope("global")),
+            frame("global code", scope("closure", "<global>"), scope("global")),
+        ]
+        await target._dispatch_target_message({
+            "method": "Debugger.paused",
+            "params": {"callFrames": frames, "reason": "other"},
+        })
+        paused = next(event for event in await _drain(target) if event.get("method") == "Debugger.paused")
+        types = [[s["type"] for s in f["scopeChain"]] for f in paused["params"]["callFrames"]]
+        assert types == [["local", "closure", "global"], ["closure", "global"]]
+
+
+async def test_a_paused_frames_variable_can_be_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Editing a value in the Scope pane is Debugger.setVariableValue, which WebKit does not have;
+    an assignment evaluated in the paused frame does the same. Anything but a primitive assigned
+    to a plain name is refused rather than evaluated."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+        evaluated: list[dict[str, Any]] = []
+
+        async def evaluate_on_call_frame(method: str, params: dict[str, Any]) -> dict[str, Any]:
+            evaluated.append({"method": method, **params})
+            return {"result": {"result": {"type": "number", "value": 100}, "wasThrown": False}}
+
+        monkeypatch.setattr(target, "send_message_with_result", evaluate_on_call_frame)
+
+        async def set_value(id_: int, name: str, value: dict[str, Any]) -> dict[str, Any]:
+            params = {"scopeNumber": 0, "variableName": name, "newValue": value, "callFrameId": "frame-0"}
+            await target.send({"id": id_, "method": "Debugger.setVariableValue", "params": params})
+            return await target.receive()
+
+        assert await set_value(1, "local", {"value": "it's"}) == {"id": 1, "result": {}}
+        assert evaluated[0]["method"] == "Debugger.evaluateOnCallFrame" and evaluated[0]["callFrameId"] == "frame-0"
+        assert evaluated[0]["expression"].startswith('local = "it\'s"')
+        assert await set_value(2, "big", {"unserializableValue": "12n"}) == {"id": 2, "result": {}}
+        assert evaluated[1]["expression"].startswith("big = 12n")
+
+        assert "error" in await set_value(3, "a; alert(1)", {"value": 1})
+        assert "error" in await set_value(4, "local", {"objectId": "object-1"})
+        assert len(evaluated) == 2
 
 
 async def test_user_preference_overrides_are_translated_and_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -4841,7 +4935,7 @@ async def testp_cdp_server_binds_url_breakpoints_set_before_a_jscontext_script(l
     covered on a page, where WebKit does report them.)
     """
     async with cdp_server(lockdown) as (port, _):
-        targets = [target for target in await http_get_json(port, "/json/list") if target["type"] == "node"]
+        targets = await list_targets_of_type(port, "node")
         if not targets:
             pytest.skip("no inspectable JSContext on the device")
         for target in targets:

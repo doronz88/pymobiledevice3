@@ -138,6 +138,8 @@ JS_RESERVED_WORDS = frozenset({
 
 OSUTILS = get_os_utils()
 logger = logging.getLogger(__name__)
+# The largest message the CDP server accepts from a client.
+CDP_MAX_MESSAGE_SIZE = 256 * 1024 * 1024
 
 
 class _GetAccessToDebug(logging.Filter):
@@ -512,6 +514,10 @@ async def cdp(
             port=port,
             ws_ping_timeout=None,
             ws="wsproto",
+            # uvicorn drops the connection on a message over 16 MiB by default. A client sends
+            # more than that in one piece without thinking of it as large: a bundle to evaluate,
+            # a file for an <input>, a response body to fulfil a request with.
+            ws_max_size=CDP_MAX_MESSAGE_SIZE,
         )
     )
     serve_task = asyncio.create_task(server.serve(), name="cdp-server")

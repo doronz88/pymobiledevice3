@@ -279,6 +279,8 @@ UNHANDLED_REJECTION_PREFIX = "Unhandled Promise Rejection: "
 # A binding installed by Runtime.addBinding reports its calls through console.debug with this
 # marker as the first argument; the bridge turns those into Runtime.bindingCalled and never
 # forwards them as console output. WebKit has no binding mechanism of its own.
+# The scheme of the URL a URL-less JSContext script is given (see _debugger_script_parsed).
+FLAT_SCRIPT_URL_SCHEME = "jscontext:"
 BINDING_MARKER = "__pymobiledevice3_binding__"
 # The name under which the page reports a navigation within its document, over the channel
 # bindings use. WebKit's protocol reports only new documents (Page.navigatedWithinDocument was
@@ -805,6 +807,7 @@ class CdpTarget:
             "Debugger.setBreakpointsActive": self._debugger_set_breakpoints_active,
             "Debugger.setBlackboxPatterns": self._debugger_set_blackbox_patterns,
             "Debugger.setBreakpointByUrl": self._debugger_set_breakpoint_by_url,
+            "Debugger.setVariableValue": self._debugger_set_variable_value,
             "DOMDebugger.setBreakOnCSPViolation": partial(self._simple_response, value=None),
             "DOMDebugger.getEventListeners": self._domdebugger_get_event_listeners,
             "Network.setCacheDisabled": self._network_set_cache_disabled,
@@ -3188,7 +3191,10 @@ class CdpTarget:
 
     async def _debugger_set_breakpoint_by_url(self, message: dict[str, Any]):
         params = message["params"]
-        if self._flat:
+        # A JSContext script the app gave a URL of its own (evaluateScript:withSourceURL:) binds on
+        # the device like any page script; only the URLs the bridge made up for URL-less scripts
+        # need the detour below. Held back as one of those, such a breakpoint never hit.
+        if self._flat and not self._names_a_script_with_its_own_url(params):
             script_id = self._flat_breakpoint_script(params)
             if script_id is not None:
                 # A URL breakpoint does not bind on a URL-less JSContext script; set it by the
@@ -3215,8 +3221,47 @@ class CdpTarget:
             return
         condition = params.pop("condition", "")
         if condition:
-            params["options"]["condition"] = condition
+            params.setdefault("options", {})["condition"] = condition
         await self._send_message_to_target(message)
+
+    async def _debugger_set_variable_value(self, message: dict[str, Any]) -> None:
+        """Change a variable of a paused frame (editing a value in the Scope pane). WebKit has no
+        command for it, but an assignment evaluated in that frame is the same thing.
+
+        shortcut: the value must be a primitive; an object named by objectId is refused. Upgrade
+        if a client needs to assign one.
+        """
+        params = message.get("params", {})
+        name = str(params.get("variableName", ""))
+        value = cast(dict[str, Any], params.get("newValue") or {})
+        if not re.fullmatch(r"[A-Za-z_$][\w$]*", name) or "objectId" in value:
+            await self._unsupported(message, "only a primitive can be assigned to a named variable")
+            return
+        literal = (
+            str(value["unserializableValue"]) if "unserializableValue" in value else json.dumps(value.get("value"))
+        )
+        reply = await self.send_message_with_result(
+            "Debugger.evaluateOnCallFrame",
+            {"callFrameId": params.get("callFrameId"), "expression": self._tag_internal(f"{name} = {literal}")},
+        )
+        if not reply.get("result") or reply["result"].get("wasThrown"):
+            await self._unsupported(message, f"could not assign to {name}")
+            return
+        await self._result_response(message, {})
+
+    def _names_a_script_with_its_own_url(self, params: dict[str, Any]) -> bool:
+        """Whether a URL breakpoint is for a script the app named, rather than one of the URLs
+        the bridge made up: an exact URL that is not one of those, or a pattern that matches a
+        named script already seen (an editor's catch-all pattern for scripts to come is not)."""
+        url = params.get("url")
+        if url:
+            return not str(url).startswith(FLAT_SCRIPT_URL_SCHEME)
+        try:
+            pattern = re.compile(str(params.get("urlRegex") or ""))
+        except re.error:
+            return False
+        named = (known for known in self._script_id_to_url.values() if not known.startswith(FLAT_SCRIPT_URL_SCHEME))
+        return bool(params.get("urlRegex")) and any(known and pattern.search(known) for known in named)
 
     def _flat_breakpoint_script(self, params: dict[str, Any]) -> Optional[str]:
         """The JSContext script a URL breakpoint targets: by exact synthetic URL, or by a urlRegex
@@ -3369,18 +3414,19 @@ class CdpTarget:
         # WebKit only reports the console's inspect() through Inspector.inspect once the Inspector
         # domain is enabled - something no Chrome client sends, as V8 has no such domain.
         await self._send_message_to_target({"id": self.next_internal_id(), "method": "Inspector.enable", "params": {}})
-        if not self._flat:
-            return
         # Chrome's frontend expects console output to follow from Runtime.enable alone (V8 emits
         # Runtime.consoleAPICalled once the Runtime domain is on) and never enables a console
         # domain on a JavaScript-only target - it sends Log.enable only for frame targets. WebKit
         # gates Console.messageAdded behind Console.enable, so without this every console.log on
-        # the debuggable is silently dropped.
+        # the debuggable is silently dropped. The same goes for a page whose client enables
+        # Runtime and nothing else: it heard no console call, and no logpoint.
         await self._send_message_to_target({
             "id": self.next_internal_id(),
             "method": "Console.enable",
             "params": {},
         })
+        if not self._flat:
+            return
         if JS_CONTEXT_UNIQUE_ID in self._emitted_context_unique_ids:
             return
         # A JSContext debuggable announces no execution context - JavaScriptCore's inspector has no
@@ -4297,12 +4343,18 @@ class CdpTarget:
                 self._internal_script_ids.add(str(internal_id))
             return
         script_id = params.get("scriptId")
+        if source and not params.get("url"):
+            # Named by a //# sourceURL comment, which WebKit reports apart from the (empty) URL.
+            # Chrome reports that name as the URL; left empty, a client listed the script - an
+            # eval'd bundle, anything a build tool names this way - as anonymous.
+            params["url"] = source
+            params["hasSourceURL"] = True
         if not source and self._flat and script_id is not None:
             # A JSContext's own scripts carry no URL (nothing gave them a sourceURL). An editor
             # sets a breakpoint by URL, which cannot match an empty one, so the breakpoint never
             # binds. Give the script a stable synthetic URL so it is addressable, and translate
             # the URL breakpoint back to this script (see _debugger_set_breakpoint_by_url).
-            source = f"jscontext:///{script_id}.js"
+            source = f"{FLAT_SCRIPT_URL_SCHEME}///{script_id}.js"
             params["url"] = source
             self._flat_script_url_to_id[source] = script_id
         if script_id is not None:
@@ -4475,8 +4527,14 @@ class CdpTarget:
             if "url" not in frame:
                 script_id = frame.get("location", {}).get("scriptId")
                 frame["url"] = self._script_id_to_url.get(script_id, "")
+            own_scope_pending = bool(frame.get("functionName"))
             for scope in frame.get("scopeChain", []):
-                scope["type"] = WEBKIT_SCOPE_TYPE_MAP.get(scope["type"], "closure")
+                # WebKit calls a function's own variables a closure like any other, named after
+                # the function; Chrome calls them "local", and a client lists them as Local and
+                # opens them first. The innermost closure carrying the frame's name is that one.
+                own = own_scope_pending and scope["type"] == "closure" and scope.get("name") == frame["functionName"]
+                own_scope_pending = own_scope_pending and scope["type"] != "closure"
+                scope["type"] = "local" if own else WEBKIT_SCOPE_TYPE_MAP.get(scope["type"], "closure")
                 # WebKit names the defining position `location`; Chrome calls it `startLocation`.
                 if "location" in scope:
                     scope["startLocation"] = scope.pop("location")
