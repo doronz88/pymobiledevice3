@@ -8,10 +8,15 @@ comments and regular expressions are skipped, and brackets are counted.
 The scanner can misjudge (a `/` it takes for a division, a line break that does not end a
 statement), so a caller must have the device parse a rewritten source before running it.
 
-Everything here is pure: text in, text out, no protocol I/O.
+Nothing here talks to a device: the caller passes in how to ask it whether a source parses.
 """
 
 import re
+from collections.abc import Awaitable
+from typing import Callable
+
+# How many places the last statement of console input may start at are tried, from the end.
+LAST_STATEMENT_CANDIDATES = 4
 
 _WORD = re.compile(r"[\w$]+")
 _DECLARATION = re.compile(
@@ -164,3 +169,46 @@ def rewrite_declarations(source: str, in_async: bool) -> tuple[str, list[int], s
             boundaries.append(length)
         position = end
     return "".join(out), boundaries, declarations
+
+
+async def rewrite_console_input(source: str, parses: Callable[[str], Awaitable[bool]]) -> tuple[str, bool]:
+    """Give console input the two things V8's REPL mode adds.
+
+    A `let`, `const` or `class` can be declared again, and `await` works at the top level;
+    JavaScriptCore refuses both. `parses` asks the device whether a source parses
+    (`Runtime.parse`): every rewritten source is put to it first, and one that does not parse is
+    not used.
+
+    Returns the source to evaluate, and whether it evaluates to a promise to await for the result.
+    """
+    if await parses(source):
+        rewritten = rewrite_declarations(source, False)[0]
+        return (rewritten if rewritten != source and await parses(rewritten) else source), False
+    # Not a program. With a top-level `await` it is the body of an async function - whose
+    # last statement, if that is an expression, is what the console shows.
+    if "await" not in source:
+        return source, False
+    body, boundaries, declarations = rewrite_declarations(source, True)
+    if not await parses(f"(async () => {{{body}\n}})"):
+        body, boundaries, declarations = source, [0], set[int]()
+        if not await parses(f"(async () => {{{body}\n}})"):
+            return source, False  # a syntax error of its own; the device words it best
+    wrapped = f"(async () => {{{body}\n}})()"
+    for boundary in reversed(boundaries[-LAST_STATEMENT_CANDIDATES:]):
+        head = body[:boundary]
+        tail = body[boundary:].rstrip().rstrip(";")
+        if not tail.strip():
+            continue
+        if boundary + len(tail) - len(tail.lstrip()) in declarations:
+            break  # a declaration has no value
+        if (
+            await parses(f"(async () => {{{head}\n}})")
+            and await parses(f"(async () => (\n{tail}\n))")
+            # A line that reads on from the one before it (`+ b`, `(c)`) is not a statement.
+            and (head.rstrip().endswith(";") or not head.strip() or not await parses(f"(async () => (0 {tail}\n))"))
+        ):
+            wrapped = f"(async () => {{{head}\nreturn (\n{tail}\n)}})()"
+            break
+    # The promise is awaited a round trip later; mark it handled now, or one that rejects first
+    # is reported as an unhandled rejection on top of the error the console shows.
+    return f"(promise => (promise.catch(() => {{}}), promise))({wrapped})", True

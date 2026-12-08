@@ -620,7 +620,7 @@ class JsShell(ABC):
     ) -> "AbstractAsyncContextManager[JsShell]": ...
 
     @abstractmethod
-    async def evaluate_expression(self, exp: str, return_by_value: bool = False) -> Any: ...
+    async def evaluate_expression(self, exp: str, return_by_value: bool = False, repl: bool = False) -> Any: ...
 
     @abstractmethod
     async def navigate(self, url: str) -> None: ...
@@ -633,7 +633,7 @@ class JsShell(ABC):
             return
 
         # Ctrl-C abandons this evaluation, not the shell.
-        evaluation = asyncio.create_task(self.evaluate_expression(exp), name="js-shell-evaluate")
+        evaluation = asyncio.create_task(self.evaluate_expression(exp, repl=True), name="js-shell-evaluate")
         with cancel_on_sigint(evaluation) as interrupted:
             try:
                 result = await evaluation
@@ -696,7 +696,7 @@ class AutomationJsShell(JsShell):
             finally:
                 await automation_session.stop_session()
 
-    async def evaluate_expression(self, exp: str, return_by_value: bool = False) -> Any:
+    async def evaluate_expression(self, exp: str, return_by_value: bool = False, repl: bool = False) -> Any:
         return await self.driver.execute_script(f"return {exp}")
 
     async def navigate(self, url: str) -> None:
@@ -736,8 +736,8 @@ class InspectorJsShell(JsShell):
 
             yield cls(inspector_session)
 
-    async def evaluate_expression(self, exp: str, return_by_value: bool = False) -> Any:
-        return await self.inspector_session.runtime_evaluate(exp, return_by_value=return_by_value)
+    async def evaluate_expression(self, exp: str, return_by_value: bool = False, repl: bool = False) -> Any:
+        return await self.inspector_session.runtime_evaluate(exp, return_by_value=return_by_value, repl=repl)
 
     async def navigate(self, url: str):
         await self.inspector_session.navigate_to_url(url)

@@ -42,6 +42,10 @@ own `console.log` output streams into the same terminal as it happens. Tab compl
 real properties of live objects on the page (`document.`, `window.loc`...), and history (with
 suggestions as you type) persists across sessions. Ctrl+C abandons a slow evaluation, Ctrl+D exits.
 
+A line is read the way a browser console reads it: `await` works at the top level
+(`await fetch('/api').then(r => r.json())`), and a `let`, `const` or `class` can be typed again
+without "Can't create duplicate variable".
+
 With `--automation` the shell instead drives a fresh, automation-controlled Safari (or the app given
 by `--bundle-id`), which also needs Remote Automation enabled next to Web Inspector. For
 an IPython prompt with the Python automation objects, use `webinspector shell`.
