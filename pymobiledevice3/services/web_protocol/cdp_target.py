@@ -3603,6 +3603,18 @@ class CdpTarget:
             # console autocomplete inspects; normalize them (see _normalize_native_functions).
             self._normalize_native_functions(message["result"])
             self._normalize_remote_object_subtypes(message["result"])
+            result = cast(dict[str, Any], message["result"])
+            if result.get("wasThrown") and "exceptionDetails" not in result:
+                # WebKit flags a thrown evaluation with wasThrown; Chrome reports exceptionDetails
+                # and its clients read nothing else - Playwright and Puppeteer resolved a throwing
+                # or rejecting evaluate() with undefined instead of raising.
+                result["exceptionDetails"] = {
+                    "exceptionId": message.get("id", 0),
+                    "text": "Uncaught",
+                    "lineNumber": 0,
+                    "columnNumber": 0,
+                    "exception": result.get("result"),
+                }
         if "error" in message:
             # Expected protocol-level errors (e.g. element-only DOM queries on text nodes) are
             # already delivered to the frontend, which copes; don't shout about them here.

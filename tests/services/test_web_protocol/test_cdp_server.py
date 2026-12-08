@@ -2978,6 +2978,19 @@ async def test_runtime_enable_enables_the_page_domain_first(monkeypatch: pytest.
         assert "Page.enable" not in [m["method"] for m in sent]
 
 
+async def test_a_thrown_evaluation_carries_exception_details(monkeypatch: pytest.MonkeyPatch) -> None:
+    """WebKit flags a thrown evaluation with wasThrown; Chrome's clients read only exceptionDetails,
+    so without it Playwright and Puppeteer resolved a throwing evaluate() with undefined."""
+    error = {"type": "object", "subtype": "error", "className": "Error", "description": "Error: boom"}
+    with offline_cdp_target(monkeypatch) as (target, _):
+        await target._dispatch_target_message({"id": 7, "result": {"result": dict(error), "wasThrown": True}})
+        details = target.output_queue.get_nowait()["result"]["exceptionDetails"]
+        assert details["exception"] == error and details["text"] == "Uncaught"
+
+        await target._dispatch_target_message({"id": 8, "result": {"result": {"type": "number", "value": 1}}})
+        assert "exceptionDetails" not in target.output_queue.get_nowait()["result"]
+
+
 async def test_the_top_frame_keeps_its_id_and_gets_new_contexts_across_a_process_swap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
