@@ -3672,6 +3672,32 @@ async def test_a_script_named_by_a_source_url_comment_is_reported_under_that_nam
         assert (reported["url"], reported["hasSourceURL"]) == ("app://bundle/main.js", True)
 
 
+async def test_a_functions_own_scope_is_local(monkeypatch: pytest.MonkeyPatch) -> None:
+    """WebKit reports a function's own variables as a closure named after it, like the closures
+    around it; Chrome reports them as "local". A client showed "Closure (f)" where its Local
+    section belongs. Only the innermost closure carrying the frame's name is the frame's own."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+
+        def scope(type_: str, name: str = "") -> dict[str, Any]:
+            return {"type": type_, "name": name, "object": {"type": "object", "objectId": "scope"}}
+
+        def frame(function_name: str, *scopes: dict[str, Any]) -> dict[str, Any]:
+            location = {"scriptId": "7", "lineNumber": 1, "columnNumber": 0}
+            return {"callFrameId": "f", "functionName": function_name, "location": location, "scopeChain": list(scopes)}
+
+        frames = [
+            frame("inner", scope("closure", "inner"), scope("closure", "outer"), scope("global")),
+            frame("global code", scope("closure", "<global>"), scope("global")),
+        ]
+        await target._dispatch_target_message({
+            "method": "Debugger.paused",
+            "params": {"callFrames": frames, "reason": "other"},
+        })
+        paused = next(event for event in await _drain(target) if event.get("method") == "Debugger.paused")
+        types = [[s["type"] for s in f["scopeChain"]] for f in paused["params"]["callFrames"]]
+        assert types == [["local", "closure", "global"], ["closure", "global"]]
+
+
 async def test_a_paused_frames_variable_can_be_changed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Editing a value in the Scope pane is Debugger.setVariableValue, which WebKit does not have;
     an assignment evaluated in the paused frame does the same. Anything but a primitive assigned

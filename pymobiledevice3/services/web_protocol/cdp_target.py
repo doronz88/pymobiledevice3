@@ -4526,8 +4526,14 @@ class CdpTarget:
             if "url" not in frame:
                 script_id = frame.get("location", {}).get("scriptId")
                 frame["url"] = self._script_id_to_url.get(script_id, "")
+            own_scope_pending = bool(frame.get("functionName"))
             for scope in frame.get("scopeChain", []):
-                scope["type"] = WEBKIT_SCOPE_TYPE_MAP.get(scope["type"], "closure")
+                # WebKit calls a function's own variables a closure like any other, named after
+                # the function; Chrome calls them "local", and a client lists them as Local and
+                # opens them first. The innermost closure carrying the frame's name is that one.
+                own = own_scope_pending and scope["type"] == "closure" and scope.get("name") == frame["functionName"]
+                own_scope_pending = own_scope_pending and scope["type"] != "closure"
+                scope["type"] = "local" if own else WEBKIT_SCOPE_TYPE_MAP.get(scope["type"], "closure")
                 # WebKit names the defining position `location`; Chrome calls it `startLocation`.
                 if "location" in scope:
                     scope["startLocation"] = scope.pop("location")
