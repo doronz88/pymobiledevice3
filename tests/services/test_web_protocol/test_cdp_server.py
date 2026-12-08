@@ -3157,6 +3157,41 @@ async def test_mouse_events_are_the_ones_a_browser_sends(monkeypatch: pytest.Mon
         assert '["mousedown", "contextmenu"]' in secondary[0] and '"buttons": 2' in secondary[0]
 
 
+async def test_enter_acts_whichever_way_the_client_spells_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DevTools announces Enter's character in a "char" event; Playwright and Puppeteer put it in
+    keyDown's own text and send no "char" - and Enter did nothing for them: no form submitted, no
+    line broken. It acts once per press either way, and a multi-line field gets its line break."""
+    with offline_cdp_target(monkeypatch) as (target, _):
+        handled: list[str] = []
+        typed: list[str] = []
+
+        async def focused_context() -> None:
+            return None
+
+        async def evaluate_key_handler(context_id: Optional[int], expression: str) -> str:
+            handled.append(expression)
+            return "newline"
+
+        async def type_text_in(context_id: Optional[int], text: str) -> None:
+            typed.append(text)
+
+        monkeypatch.setattr(target, "_focused_context", focused_context)
+        monkeypatch.setattr(target, "_evaluate_key_handler", evaluate_key_handler)
+        monkeypatch.setattr(target, "_type_text_in", type_text_in)
+
+        async def key(id_: int, type_: str, **extra: Any) -> None:
+            params = {"type": type_, "key": "Enter", **extra}
+            await target.send({"id": id_, "method": "Input.dispatchKeyEvent", "params": params})
+            assert (await target.receive())["id"] == id_
+
+        await key(1, "keyDown", text="\r")  # Playwright
+        await key(2, "keyUp")
+        await key(3, "rawKeyDown")  # DevTools
+        await key(4, "char", text="\r")
+        await key(5, "keyUp")
+        assert len(handled) == 2 and typed == ["\n", "\n"]
+
+
 async def test_a_touch_reaches_the_page_and_a_tap_clicks(monkeypatch: pytest.MonkeyPatch) -> None:
     """Input.dispatchTouchEvent was acknowledged and dropped, so Puppeteer's tap() reported
     success and did nothing. A touch that ends where it began is a tap, and clicks."""

@@ -464,9 +464,39 @@ DEBUGGER_PAUSED_REASON = {
 # In-page handler for a keyDown the bridge received (see CdpTarget._editing_key_event). Dispatches
 # the keydown to the focused element and, unless the page prevented its default, performs the key's
 # editing action on a field: select-all (Cmd/Ctrl-A), caret movement by character, word (Alt) or
-# line (Cmd, Home/End) with Shift extending the selection, Backspace and Delete - replacing the
+# line (Cmd, Home/End) with Shift extending the selection, Tab to the next field, Backspace and Delete - replacing the
 # selection when there is one, and honouring beforeinput. Up/Down move to the ends of a single-line
 # input only; in a textarea they are left alone. Returns "prevented", "handled" or "none".
+# In-page handler for Enter. The page's own handling runs first (google fires its search from a
+# keydown listener on a <textarea> and prevents the default); only when the page leaves the events
+# unhandled does the bridge do what a browser would: a line break in a multi-line field (returns
+# "newline", for the caller to type), a click on a focused button or link, or the implicit
+# submission of the field's form.
+ENTER_KEY_JS = """(function () {
+  const el = document.activeElement || document.body;
+  const init = {key: 'Enter', code: 'Enter', bubbles: true, cancelable: true};
+  const keydown = new KeyboardEvent('keydown', init), keypress = new KeyboardEvent('keypress', init);
+  for (const event of [keydown, keypress]) {
+    for (const name of ['keyCode', 'which']) { Object.defineProperty(event, name, {get: () => 13}); }
+  }
+  const prevented = !el.dispatchEvent(keydown) || !el.dispatchEvent(keypress);
+  el.dispatchEvent(new KeyboardEvent('keyup', {key: 'Enter', code: 'Enter', bubbles: true}));
+  if (prevented) { return 'prevented'; }
+  const tag = el.tagName ? el.tagName.toLowerCase() : '';
+  if (el.disabled) { return 'none'; }
+  if ((tag === 'textarea' && !el.readOnly) || el.isContentEditable) { return 'newline'; }
+  if (tag === 'button' || tag === 'summary' || (tag === 'a' && el.href)
+      || (tag === 'input' && ['submit', 'button', 'reset', 'image'].includes(el.type))) {
+    el.click();
+    return 'clicked';
+  }
+  if (tag === 'input' && el.form) {
+    if (el.form.requestSubmit) { el.form.requestSubmit(); } else { el.form.submit(); }
+    return 'submitted';
+  }
+  return 'none';
+})()"""
+
 KEY_DOWN_JS = """(function (k) {
   const el = document.activeElement || document.body;
   const event = new KeyboardEvent('keydown', {key: k.key, code: k.code, altKey: k.alt, ctrlKey: k.ctrl,
@@ -481,6 +511,18 @@ KEY_DOWN_JS = """(function (k) {
     if (isField) { el.select(); }
     else if (el.isContentEditable) { document.execCommand('selectAll'); }
     else { document.getSelection().selectAllChildren(document.body); }
+    return 'handled';
+  }
+  if (k.key === 'Tab' && !k.meta && !k.ctrl && !k.alt) {
+    // shortcut: document order, a positive tabindex is not sorted first; upgrade if a page relies on it.
+    const stops = [...document.querySelectorAll(
+        'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]')].filter(
+        (e) => !e.disabled && e.tabIndex >= 0 && e.type !== 'hidden' && e.getClientRects().length);
+    if (!stops.length) { return 'none'; }
+    const at = stops.indexOf(el);
+    const next = stops[at === -1 ? (k.shift ? stops.length - 1 : 0) : (at + (k.shift ? -1 : 1) + stops.length) % stops.length];
+    next.focus();
+    if (next.tagName === 'INPUT' && typeof next.select === 'function') { try { next.select(); } catch (e) {} }
     return 'handled';
   }
   const fire = (type, inputType) => el.dispatchEvent(
@@ -883,6 +925,8 @@ class CdpTarget:
         self._touch_last: Optional[tuple[int, int]] = None
         # Mouse buttons currently held (MouseEvent.buttons), for the moves of a drag.
         self._mouse_buttons = 0
+        # Whether the Enter being pressed has been acted on (see _input_dispatch_key_event).
+        self._enter_handled = False
         self._mousemove_task: Optional[asyncio.Task[None]] = None
         # Text a keyDown said it would produce, held until it is known whether the client also
         # sends the "char" event that classically carried it (see _input_dispatch_key_event).
@@ -3556,32 +3600,16 @@ class CdpTarget:
             await self._editing_key_event(message)
             return
         if type_ == "char":
-            # The page's own Enter handling must run first (e.g. google fires its search from a
-            # keydown listener on a <textarea> and prevents the default); only when the page
-            # leaves the events unhandled fall back to what a browser would do by default.
-            manipulation = (
-                "const enterInit = {key: 'Enter', code: 'Enter', bubbles: true, cancelable: true};"
-                "const keydown = new KeyboardEvent('keydown', enterInit);"
-                "const keypress = new KeyboardEvent('keypress', enterInit);"
-                "for (const event of [keydown, keypress]) {"
-                "    Object.defineProperty(event, 'keyCode', {get: () => 13});"
-                "    Object.defineProperty(event, 'which', {get: () => 13});"
-                "}"
-                "const prevented = !document.activeElement.dispatchEvent(keydown)"
-                "    || !document.activeElement.dispatchEvent(keypress);"
-                "document.activeElement.dispatchEvent("
-                "    new KeyboardEvent('keyup', {key: 'Enter', code: 'Enter', bubbles: true}));"
-                "if (!prevented) {"
-                "    var tagName = document.activeElement.tagName.toLowerCase();"
-                '    if (tagName === "textarea" || document.activeElement.isContentEditable) {'
-                '        document.activeElement.value = document.activeElement.value + "\\n";'
-                "    } else if (document.activeElement.form) {"
-                "        const form = document.activeElement.form;"
-                "        if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }"
-                "    }"
-                "}"
-            )
-            await self.evaluate_and_result(self._when_editable_js(manipulation))
+            acts, self._enter_handled = not self._enter_handled, False
+        else:
+            # DevTools announces the character in a "char" event after its keyDown; Playwright and
+            # Puppeteer send no "char" and put it in keyDown's own text, which used to do nothing.
+            # A "char" that follows such a keyDown is the same press, and does not act again.
+            acts = self._enter_handled = type_ != "keyUp" and bool(params.get("text"))
+        if acts:
+            context = await self._focused_context()
+            if await self._evaluate_key_handler(context, ENTER_KEY_JS) == "newline":
+                await self._type_text_in(context, "\n")
         await self._simple_response(message, None)
 
     async def _editing_key_event(self, message: dict[str, Any]) -> None:
@@ -3623,31 +3651,6 @@ class CdpTarget:
             self._key_default_prevented = False
             await self._evaluate_key_handler(self._key_context, f"{KEY_UP_JS}({self._key_event_init(params)})")
         await self._simple_response(message, None)
-
-    @staticmethod
-    def _when_editable_js(manipulation: str) -> str:
-        """`manipulation`, run only when the focused element takes keyboard editing."""
-        return (
-            "function isEditable(element) {"
-            "    if (element.disabled || element.readOnly)"
-            "        return false;"
-            "    var tagName = element.tagName.toLowerCase();"
-            '    if (tagName === "textarea" || element.isContentEditable)'
-            "        return true;"
-            '    if (tagName != "input")'
-            "        return false;"
-            "    switch (element.type) {"
-            '    case "color": case "date": case "datetime-local": case "email": case "file": case "month": '
-            '    case "number": case "password": case "range": case "search": case "tel": case "text": case "time": '
-            '    case "url": case "week":'
-            "        return true;"
-            "    }"
-            "    return false;"
-            "}"
-            "if (isEditable(document.activeElement)) {"
-            f"{manipulation}"
-            "}"
-        )
 
     async def _target_created(self, message: dict[str, Any]):
         # These handlers run inside the receive loop; a device round-trip here (the old code
