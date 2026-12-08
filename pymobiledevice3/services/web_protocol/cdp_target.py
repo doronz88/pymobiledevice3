@@ -2078,13 +2078,19 @@ class CdpTarget:
         described = await self._call_on_object(
             object_id,
             "function() {"
-            "  if (!this.tagName) { return null; }"
+            "  if (!this.nodeType) { return null; }"
+            # Not only elements are described: Puppeteer describes the document itself to adopt
+            # it into its utility world, before every type() and click().
+            "  if (!this.tagName) {"
+            "    return { nodeName: this.nodeName, localName: '', nodeType: this.nodeType };"
+            "  }"
             "  const tag = this.tagName.toLowerCase();"
             "  const frames = Array.prototype.slice.call("
             "      this.ownerDocument.querySelectorAll('iframe, frame'));"
             "  return {"
             "    nodeName: this.tagName,"
             "    localName: tag,"
+            "    nodeType: 1,"
             "    isFrame: tag === 'iframe' || tag === 'frame',"
             "    index: frames.indexOf(this),"
             "    name: this.getAttribute ? (this.getAttribute('name') || '') : '',"
@@ -2102,7 +2108,7 @@ class CdpTarget:
         node: dict[str, Any] = {
             "nodeId": 0,
             "backendNodeId": backend_node_id,
-            "nodeType": 1,
+            "nodeType": info.get("nodeType", 1),
             "nodeName": info.get("nodeName", ""),
             "localName": info.get("localName", ""),
             "nodeValue": "",

@@ -1405,6 +1405,14 @@ async def testp_cdp_server_resolves_a_node_back_to_a_handle(lockdown: LockdownCl
                 f"a described node must carry an id the client can name it by again: {described}"
             )
 
+            # Not only elements are described: Puppeteer describes the document itself, to adopt
+            # it into its utility world, before every type() and click().
+            document = await command("Runtime.evaluate", {"expression": "document"})
+            described_document = await command(
+                "DOM.describeNode", {"objectId": document["result"]["result"]["objectId"]}
+            )
+            assert described_document.get("result", {}).get("node", {}).get("nodeType") == 9, described_document
+
             resolved = await command("DOM.resolveNode", {"backendNodeId": backend_node_id})
             assert "result" in resolved, f"a described node must resolve back: {resolved.get('error')}"
             resolved_object_id = resolved["result"]["object"]["objectId"]
