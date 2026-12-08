@@ -1561,7 +1561,9 @@ class CdpTarget:
         if is_top_frame:
             # A top-frame navigation commits a new document; remember its loader for the
             # lifecycle events that follow.
-            self._learn_webkit_frame_id(webkit_frame_id)
+            # Latest wins: a navigation that swapped the process gave the top frame a new id.
+            if isinstance(webkit_frame_id, str):
+                self._webkit_frame_id = webkit_frame_id
             self._loader_id = frame.get("loaderId", "") or ""
             self._top_frame_commits += 1
         # This handler bypasses the pass-through path, so map the frame ids here.
@@ -2078,13 +2080,19 @@ class CdpTarget:
         described = await self._call_on_object(
             object_id,
             "function() {"
-            "  if (!this.tagName) { return null; }"
+            "  if (!this.nodeType) { return null; }"
+            # Not only elements are described: Puppeteer describes the document itself to adopt
+            # it into its utility world, before every type() and click().
+            "  if (!this.tagName) {"
+            "    return { nodeName: this.nodeName, localName: '', nodeType: this.nodeType };"
+            "  }"
             "  const tag = this.tagName.toLowerCase();"
             "  const frames = Array.prototype.slice.call("
             "      this.ownerDocument.querySelectorAll('iframe, frame'));"
             "  return {"
             "    nodeName: this.tagName,"
             "    localName: tag,"
+            "    nodeType: 1,"
             "    isFrame: tag === 'iframe' || tag === 'frame',"
             "    index: frames.indexOf(this),"
             "    name: this.getAttribute ? (this.getAttribute('name') || '') : '',"
@@ -2102,7 +2110,7 @@ class CdpTarget:
         node: dict[str, Any] = {
             "nodeId": 0,
             "backendNodeId": backend_node_id,
-            "nodeType": 1,
+            "nodeType": info.get("nodeType", 1),
             "nodeName": info.get("nodeName", ""),
             "localName": info.get("localName", ""),
             "nodeValue": "",
@@ -3472,6 +3480,8 @@ class CdpTarget:
         if not target_info.get("isProvisional", False):
             # A provisional target becomes current only on didCommitProvisionalTarget; routing
             # commands to it earlier loses them if the load never commits.
+            if new_target_id != self.target_id:
+                await self._page_process_replaced()
             self.target_id = new_target_id
         # New targets start with all agents disabled; without replaying the frontend's setup no
         # Network/Page/Console/Debugger event ever arrives again after a process swap and the
@@ -3593,6 +3603,18 @@ class CdpTarget:
             # console autocomplete inspects; normalize them (see _normalize_native_functions).
             self._normalize_native_functions(message["result"])
             self._normalize_remote_object_subtypes(message["result"])
+            result = cast(dict[str, Any], message["result"])
+            if result.get("wasThrown") and "exceptionDetails" not in result:
+                # WebKit flags a thrown evaluation with wasThrown; Chrome reports exceptionDetails
+                # and its clients read nothing else - Playwright and Puppeteer resolved a throwing
+                # or rejecting evaluate() with undefined instead of raising.
+                result["exceptionDetails"] = {
+                    "exceptionId": message.get("id", 0),
+                    "text": "Uncaught",
+                    "lineNumber": 0,
+                    "columnNumber": 0,
+                    "exception": result.get("result"),
+                }
         if "error" in message:
             # Expected protocol-level errors (e.g. element-only DOM queries on text nodes) are
             # already delivered to the frontend, which copes; don't shout about them here.
@@ -3648,12 +3670,22 @@ class CdpTarget:
     async def _target_did_commit_provisional_target(self, message: dict[str, Any]):
         # The provisional target replaces the committed one only now; from here on route the
         # frontend's commands to it.
+        await self._page_process_replaced()
         self.target_id = message["params"]["newTargetId"]
         # Normally already done at targetCreated; covers a commit whose creation we never saw.
         # Only page targets are ever committed, so recording it here keeps _target_destroyed
         # recognizing it as one.
         self._page_targets.add(self.target_id)
         await self._send_setup_to_target(self.target_id)
+
+    async def _page_process_replaced(self) -> None:
+        """A new page target is a new process: its top frame has a new WebKit id and its context
+        ids start over. Forget the old id, so the new one is learned and reported as the frame
+        the client attached to, and end the old contexts, so the new ones are announced rather
+        than taken for repeats. Otherwise the client is told about a frame it never heard of and
+        its navigation never finishes (Playwright's goto() to another site timed out)."""
+        self._webkit_frame_id = None
+        await self._debugger_global_object_cleared({})
 
     async def _debugger_script_parsed(self, message: dict[str, Any]):
         # Drop scripts that are not the page's own: the bridge's internal evaluations (screencast
