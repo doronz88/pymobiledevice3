@@ -162,9 +162,20 @@ await browser.close();
 
 Puppeteer attaches the same way with `puppeteer.connect({ browserURL: 'http://127.0.0.1:9222' })`.
 
-What works: navigation and its waits (`goto`, `reload`, `waitForNavigation`, `waitForLoadState`), reading and evaluating, every text-input API (`fill`, `pressSequentially`, `type`, `press`, `keyboard.insertText`), clicking and hovering, screenshots, network observation (`page.on('request')`, `page.on('response')`), and child frames - including cross-origin ones nested several levels deep, through `page.frames()`, `frameLocator()` and `frame.evaluate()`.
+What works: navigation and its waits (`goto`, `reload`, `waitForNavigation`, `waitForLoadState`), reading and evaluating, every text-input API (`fill`, `pressSequentially`, `type`, `press`, `keyboard.insertText`), clicking and hovering, screenshots, network observation (`page.on('request')`, `page.on('response')`), and child frames - including cross-origin ones nested several levels deep, through `page.frames()`, `frameLocator()` and `frame.evaluate()`. Also: history (`goBack`, `goForward`, and a page's own `history.back()`), single-page-app routing (`waitForURL` after a `pushState`), init scripts and exposed functions (`addInitScript`, `exposeFunction`), cookies, file uploads (`setInputFiles`, `uploadFile`), pointer, wheel and touch input (`hover`, `dblclick`, `mouse.wheel`, `tap`), a user-agent override, and opening and closing tabs (`newPage`, `close`).
 
 Attaching to a page that is *already open* works too: you do not have to be connected before it loads.
+
+What WebKit's inspector protocol leaves no way to do:
+
+- **JavaScript dialogs.** `alert()`, `confirm()` and `prompt()` show on the device and block the page until someone taps them; no `dialog` event reaches the client.
+- **Trusted input.** Input is dispatched as DOM events in the page, under a user gesture. A page that checks `event.isTrusted` sees `false`, and native drag-and-drop does not start.
+- **`goto()` to a `data:` URL.** Safari blocks it; the call fails at once. Use `setContent()`.
+- **Viewport, geolocation, timezone and permission emulation.** The device's screen is the viewport; `setViewportSize()` is acknowledged and changes nothing.
+- **Closing a tab the client did not open.** Safari only lets a script close a tab a script opened; `close()` on any other tab fails.
+- **Downloads, PDF output, workers and accessibility snapshots.**
+
+A failed navigation rejects as in Chrome, with `net::ERR_FAILED` or `net::ERR_ABORTED` rather than Chrome's specific error code.
 
 ### Request interception and HTTP Basic auth
 
