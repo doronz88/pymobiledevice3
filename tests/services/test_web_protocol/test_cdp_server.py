@@ -2063,7 +2063,7 @@ async def testp_cdp_server_drives_a_javascript_context(lockdown: LockdownClient)
     which Chrome's JavaScript-only frontend never sends. The bridge must cover all of it.
     """
     async with cdp_server(lockdown) as (port, _):
-        targets = [target for target in await http_get_json(port, "/json/list") if target["type"] == "node"]
+        targets = await list_targets_of_type(port, "node")
         if not targets:
             pytest.skip("no inspectable JSContext on the device")
         assert targets[0]["devtoolsFrontendUrl"].startswith("/devtools/js_app.html?"), (
@@ -4935,7 +4935,7 @@ async def testp_cdp_server_binds_url_breakpoints_set_before_a_jscontext_script(l
     covered on a page, where WebKit does report them.)
     """
     async with cdp_server(lockdown) as (port, _):
-        targets = [target for target in await http_get_json(port, "/json/list") if target["type"] == "node"]
+        targets = await list_targets_of_type(port, "node")
         if not targets:
             pytest.skip("no inspectable JSContext on the device")
         for target in targets:
