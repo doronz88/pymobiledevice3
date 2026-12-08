@@ -1561,7 +1561,9 @@ class CdpTarget:
         if is_top_frame:
             # A top-frame navigation commits a new document; remember its loader for the
             # lifecycle events that follow.
-            self._learn_webkit_frame_id(webkit_frame_id)
+            # Latest wins: a navigation that swapped the process gave the top frame a new id.
+            if isinstance(webkit_frame_id, str):
+                self._webkit_frame_id = webkit_frame_id
             self._loader_id = frame.get("loaderId", "") or ""
             self._top_frame_commits += 1
         # This handler bypasses the pass-through path, so map the frame ids here.
@@ -3478,6 +3480,8 @@ class CdpTarget:
         if not target_info.get("isProvisional", False):
             # A provisional target becomes current only on didCommitProvisionalTarget; routing
             # commands to it earlier loses them if the load never commits.
+            if new_target_id != self.target_id:
+                await self._page_process_replaced()
             self.target_id = new_target_id
         # New targets start with all agents disabled; without replaying the frontend's setup no
         # Network/Page/Console/Debugger event ever arrives again after a process swap and the
@@ -3654,12 +3658,22 @@ class CdpTarget:
     async def _target_did_commit_provisional_target(self, message: dict[str, Any]):
         # The provisional target replaces the committed one only now; from here on route the
         # frontend's commands to it.
+        await self._page_process_replaced()
         self.target_id = message["params"]["newTargetId"]
         # Normally already done at targetCreated; covers a commit whose creation we never saw.
         # Only page targets are ever committed, so recording it here keeps _target_destroyed
         # recognizing it as one.
         self._page_targets.add(self.target_id)
         await self._send_setup_to_target(self.target_id)
+
+    async def _page_process_replaced(self) -> None:
+        """A new page target is a new process: its top frame has a new WebKit id and its context
+        ids start over. Forget the old id, so the new one is learned and reported as the frame
+        the client attached to, and end the old contexts, so the new ones are announced rather
+        than taken for repeats. Otherwise the client is told about a frame it never heard of and
+        its navigation never finishes (Playwright's goto() to another site timed out)."""
+        self._webkit_frame_id = None
+        await self._debugger_global_object_cleared({})
 
     async def _debugger_script_parsed(self, message: dict[str, Any]):
         # Drop scripts that are not the page's own: the bridge's internal evaluations (screencast

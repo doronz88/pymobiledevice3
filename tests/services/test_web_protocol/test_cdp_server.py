@@ -2875,7 +2875,12 @@ async def test_a_page_target_takes_over_the_session(monkeypatch: pytest.MonkeyPa
 
         assert target.target_id == "page-2"
         assert [json.loads(m["params"]["message"])["method"] for m in sent] == ["Runtime.enable"]
-        assert target.output_queue.get_nowait()["method"] == "Target.targetInfoChanged"
+        # The old process's contexts ended with it (see the process-swap test below).
+        assert [target.output_queue.get_nowait()["method"] for _ in range(3)] == [
+            "Runtime.executionContextsCleared",
+            "DOM.documentUpdated",
+            "Target.targetInfoChanged",
+        ]
 
 
 async def test_call_function_on_without_object_id_targets_the_context_global(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2971,6 +2976,50 @@ async def test_runtime_enable_enables_the_page_domain_first(monkeypatch: pytest.
         target._flat = True  # a JSContext has no Page domain
         await target._runtime_enable({"id": 1, "method": "Runtime.enable", "params": {}})
         assert "Page.enable" not in [m["method"] for m in sent]
+
+
+async def test_the_top_frame_keeps_its_id_and_gets_new_contexts_across_a_process_swap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A cross-site navigation replaces the page's process: WebKit gives the top frame a new id and
+    starts its context ids over. The client must keep seeing the frame it attached to, and be told
+    the old contexts ended and the new one exists - otherwise Playwright's goto() never finishes,
+    and what it evaluates next runs against a context that is gone."""
+
+    def drain(target: CdpTarget) -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
+        while not target.output_queue.empty():
+            events.append(target.output_queue.get_nowait())
+        return events
+
+    def context_created(frame_id: str) -> dict[str, Any]:
+        context = {"id": 1, "type": "normal", "name": "", "frameId": frame_id}
+        return {"method": "Runtime.executionContextCreated", "params": {"context": context}}
+
+    with offline_cdp_target(monkeypatch) as (target, _):
+        await target._dispatch_target_message(context_created("0.7"))
+        assert drain(target)[0]["params"]["context"]["auxData"]["frameId"] == target.frame_id
+
+        await target._target_created({
+            "params": {"targetInfo": {"targetId": "page-2", "type": "page", "isProvisional": True}}
+        })
+        await target._target_did_commit_provisional_target({
+            "params": {"oldTargetId": "page-1", "newTargetId": "page-2"}
+        })
+        await target._dispatch_target_message({
+            "method": "Page.frameNavigated",
+            "params": {"frame": {"id": "0.350", "loaderId": "0.351", "url": "https://example.org/"}},
+        })
+        await target._dispatch_target_message(context_created("0.350"))
+        events = drain(target)
+        methods = [event.get("method") for event in events]
+
+        navigated = events[methods.index("Page.frameNavigated")]
+        assert navigated["params"]["frame"]["id"] == target.frame_id
+        cleared = methods.index("Runtime.executionContextsCleared")
+        created = methods.index("Runtime.executionContextCreated")
+        assert cleared < created, f"the new process's context must be announced after the old ones end: {methods}"
+        assert events[created]["params"]["context"]["auxData"]["frameId"] == target.frame_id
 
 
 async def test_user_preference_overrides_are_translated_and_replayed(monkeypatch: pytest.MonkeyPatch) -> None:
