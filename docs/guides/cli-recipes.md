@@ -617,6 +617,29 @@ pymobiledevice3 developer core-device fetch-app-icon com.example.app /path/to/ic
 pymobiledevice3 developer core-device fetch-app-icon com.example.app /path/to/icon.png --no-placeholder
 ```
 
+StandBy and motion, each stream printing one JSON line per update until interrupted (checked on
+iOS 27.3 with Xcode 27.2's DDI; a device or DDI without them reports the feature as unsupported):
+
+```shell
+# Whether StandBy and the lock screen are showing, now and on every change
+pymobiledevice3 developer core-device monitor-standby-state
+
+# Which of the motion streams below the device offers
+pymobiledevice3 developer core-device get-motion-capabilities
+
+# A foldable's hinge angle; report changes of 5 degrees or more, sampled twice a second
+pymobiledevice3 developer core-device monitor-hinge-angle --threshold 5 --interval 0.5
+
+# How the device is held: pitch, roll, yaw and a quaternion
+pymobiledevice3 developer core-device monitor-spatial-orientation
+
+# CoreMotion's device motion state
+pymobiledevice3 developer core-device monitor-motion-state
+
+# Hardware identifiers: ECID, chip and board IDs, serial number, Secure Element and eUICC IDs
+pymobiledevice3 developer core-device get-auth-listing-identifiers
+```
+
 ### HID input
 
 ```shell
