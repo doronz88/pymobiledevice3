@@ -188,11 +188,15 @@ class InspectorSession:
         awaited = False
         if repl:
 
-            async def evaluate(source: str) -> Optional[str]:
-                response = await self.send_and_receive({"method": "Runtime.evaluate", "params": {"expression": source}})
+            async def evaluate(source: str) -> tuple[Optional[str], Any]:
+                response = await self.send_and_receive({
+                    "method": "Runtime.evaluate",
+                    "params": {"expression": source, "returnByValue": True},
+                })
                 message = response if self.target_id is None else json.loads(response["params"]["message"])
                 reply = message.get("result", {})
-                return reply.get("result", {}).get("description", "") if reply.get("wasThrown") else None
+                result = reply.get("result", {})
+                return (result.get("description", "") if reply.get("wasThrown") else None), result.get("value")
 
             exp, awaited = await rewrite_console_input(exp, self._parses, evaluate)
 

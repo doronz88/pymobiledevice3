@@ -19,7 +19,7 @@ Nothing here talks to a device: the caller passes in how to ask it whether a sou
 
 import re
 from collections.abc import Awaitable
-from typing import Callable, Optional
+from typing import Any, Callable, Optional, cast
 
 # How many places the last statement of console input may start at are tried, from the end.
 LAST_STATEMENT_CANDIDATES = 4
@@ -39,6 +39,22 @@ _LINE_READS_ON_BEFORE = ".+-*/%&|^<>?:,=([`"
 ALREADY_DECLARED = "Can't create duplicate variable: "
 # A `/` after one of these (or at the very start) opens a regular expression, not a division.
 _BEFORE_A_REGEX = "(,=:[!&|?{};+-*%<>~^"
+_KEYWORDS_BEFORE_A_REGEX = frozenset([
+    "return",
+    "typeof",
+    "case",
+    "do",
+    "else",
+    "in",
+    "of",
+    "instanceof",
+    "new",
+    "delete",
+    "void",
+    "throw",
+    "yield",
+    "await",
+])
 
 
 def _skip_quoted(source: str, start: int) -> int:
@@ -55,20 +71,47 @@ def _skip_template(source: str, start: int) -> int:
         if source[end] == "\\":
             end += 2
         elif source.startswith("${", end):
-            depth = 1
-            end += 2
-            while end < len(source) and depth:
-                char = source[end]
-                if char in "'\"":
-                    end = _skip_quoted(source, end)
-                elif char == "`":
-                    end = _skip_template(source, end)
-                else:
-                    depth += (char == "{") - (char == "}")
-                    end += 1
+            end = _skip_substitution(source, end + 2)
         else:
             end += 1
     return min(end + 1, len(source))
+
+
+def _skip_substitution(source: str, start: int) -> int:
+    """Skip the code of a template's `${...}`, from after its `{` to after its `}`."""
+    end = start
+    depth = 1
+    previous = "{"
+    word_before = ""
+    while end < len(source) and depth:
+        char = source[end]
+        token = end
+        if char in "'\"":
+            end = _skip_quoted(source, end)
+        elif char == "`":
+            end = _skip_template(source, end)
+        elif source.startswith("//", end):
+            end = source.find("\n", end)
+            end = len(source) if end < 0 else end
+            continue
+        elif source.startswith("/*", end):
+            end = source.find("*/", end + 2)
+            end = len(source) if end < 0 else end + 2
+            continue
+        elif char == "/" and (previous in _BEFORE_A_REGEX or word_before in _KEYWORDS_BEFORE_A_REGEX):
+            end = _skip_regex(source, end)
+            previous, word_before = "r", ""
+            continue
+        elif word := _WORD.match(source, end):
+            end = word.end()
+        else:
+            depth += (char in "{") - (char in "}")
+            end += 1
+            if char.isspace():
+                continue
+        previous = source[end - 1]
+        word_before = source[token:end] if _WORD.fullmatch(source, token, end) else ""
+    return end
 
 
 def _skip_regex(source: str, start: int) -> int:
@@ -92,8 +135,8 @@ def rewrite_declarations(source: str, in_async: bool) -> tuple[str, list[int], s
 
     Inside the async function that top-level `await` is wrapped in (`in_async`) every declaration
     would be local to that function, so there a `var`, a function and a destructuring declaration
-    are assignments too - the latter two to names nothing declared, which makes them properties
-    of the global object.
+    are assignments too - the last to names nothing declared, which makes them properties of the
+    global object.
 
     Returns the rewritten source, the offsets in it where a top-level statement may start, those
     of them where a rewritten variable declaration starts, and the names to declare beforehand
@@ -108,6 +151,8 @@ def rewrite_declarations(source: str, in_async: bool) -> tuple[str, list[int], s
     depth = 0
     statement_start = True
     previous = ""
+    word_before = ""
+    postfix = False
     closing = False  # a rewritten class or function still needs `);` after its closing brace
     declaring: Optional[list[str]] = None  # the names list of the variable declaration being rewritten
     expect_name = False
@@ -123,9 +168,14 @@ def rewrite_declarations(source: str, in_async: bool) -> tuple[str, list[int], s
         char = source[position]
         if char in " \t\r\n":
             if char == "\n" and depth == 0:
-                if declaring is not None and line_ended_at is None and previous not in _LINE_READS_ON_AFTER:
+                reads_on = (
+                    (previous in _LINE_READS_ON_AFTER and not postfix)
+                    or word_before in _KEYWORDS_BEFORE_A_REGEX
+                    or expect_name
+                )
+                if declaring is not None and line_ended_at is None and not reads_on:
                     line_ended_at = length
-                statement_start = True
+                statement_start = statement_start or not reads_on
                 boundaries.append(length + 1)
             emit(char)
             position += 1
@@ -143,7 +193,7 @@ def rewrite_declarations(source: str, in_async: bool) -> tuple[str, list[int], s
             position = end
             continue
         if line_ended_at is not None:
-            if char in _LINE_READS_ON_BEFORE:
+            if char in _LINE_READS_ON_BEFORE and source[position : position + 2] not in ("++", "--"):
                 statement_start = False
             else:
                 emit(");")  # the line break that ended the statement is inside the parentheses now
@@ -151,12 +201,14 @@ def rewrite_declarations(source: str, in_async: bool) -> tuple[str, list[int], s
                 boundaries = [boundary for boundary in boundaries if boundary <= line_ended_at] + [length]
             line_ended_at = None
         suffix = ""
+        regex = False
         if char in "'\"":
             end = _skip_quoted(source, position)
         elif char == "`":
             end = _skip_template(source, position)
-        elif char == "/" and (not previous or previous in _BEFORE_A_REGEX):
+        elif char == "/" and (not previous or previous in _BEFORE_A_REGEX or word_before in _KEYWORDS_BEFORE_A_REGEX):
             end = _skip_regex(source, position)
+            regex = True
         elif word := _WORD.match(source, position):
             end = word.end()
             if declaring is not None and expect_name:
@@ -177,8 +229,8 @@ def rewrite_declarations(source: str, in_async: bool) -> tuple[str, list[int], s
                         continue
                 elif declaration is not None and (declaration["class"] or in_async):
                     name = declaration["class"] or declaration["function"]
-                    if declaration["class"]:
-                        lexical.append(name)
+                    # A function is a `var` in all but name: declared so, a strict script can assign it.
+                    (lexical if declaration["class"] else variables).append(name)
                     emit(f"void ({name} = ")
                     closing = True
         else:
@@ -198,11 +250,20 @@ def rewrite_declarations(source: str, in_async: bool) -> tuple[str, list[int], s
                     emit(")")
                     declaring = None
         emit(source[position:end] + suffix)
-        previous = source[end - 1]
+        # A regular expression is an operand, whatever it ends in: `/` after it divides, and a
+        # line ending in it does not read on.
+        postfix = char in "+-" and previous == char  # `a++` at the end of a line ends it
+        previous = "r" if regex else source[end - 1]
+        word_before = source[position:end] if previous not in "r" and _WORD.fullmatch(source, position, end) else ""
+        if depth < 0:
+            break
         statement_start = depth == 0 and char in ";}"
         if char == ";" and depth == 0:
             boundaries.append(length)
         position = end
+    if depth != 0:
+        # The scanner lost count of the brackets, so what it took for the top level may not be.
+        return source, [0], set(), [], []
     if declaring is not None:
         emit(")")
     return "".join(out), boundaries, declarations, lexical, variables
@@ -211,7 +272,7 @@ def rewrite_declarations(source: str, in_async: bool) -> tuple[str, list[int], s
 async def rewrite_console_input(
     source: str,
     parses: Callable[[str], Awaitable[bool]],
-    evaluate: Callable[[str], Awaitable[Optional[str]]],
+    evaluate: Callable[[str], Awaitable[tuple[Optional[str], Any]]],
 ) -> tuple[str, bool]:
     """Give console input the two things V8's REPL mode adds.
 
@@ -219,7 +280,7 @@ async def rewrite_console_input(
     JavaScriptCore refuses both. `parses` asks the device whether a source parses
     (`Runtime.parse`), and every rewritten source is put to it first: one that does not parse is
     not used. `evaluate` runs a source on the device and returns the description of what it threw,
-    if it threw; it is used for the declarations alone.
+    if it threw, and its value; it is used for the declarations alone.
 
     Returns the source to evaluate, and whether it evaluates to a promise to await for the result.
     """
@@ -258,11 +319,46 @@ async def rewrite_console_input(
         # first is reported as an unhandled rejection on top of the error the console shows.
         rewritten = f"(promise => (promise.catch(() => {{}}), promise))({wrapped})"
         awaited = True
-    for declaration in [f"let {name};" for name in lexical] + [f"var {name};" for name in variables]:
-        error = await evaluate(declaration)
-        if error is not None and ALREADY_DECLARED not in error:
-            # A name that cannot be declared (`let top`, or one that is a `var` or a function
-            # already). Assigning to it instead would write to what is there: let the device say
-            # so, in its own words.
-            return declaration, False
+    refused = await _declare(lexical, variables, evaluate)
+    if refused is not None:
+        # A name that cannot be declared (`let top`, or one that is a `var` or a function
+        # already). Assigning to it instead would write to what is there: let the device say so,
+        # in its own words.
+        return refused, False
     return rewritten, awaited
+
+
+async def _declare(
+    lexical: list[str], variables: list[str], evaluate: Callable[[str], Awaitable[tuple[Optional[str], Any]]]
+) -> Optional[str]:
+    """Declare the names console input assigns to. Returns a declaration the device refuses.
+
+    A declaration of several names is refused as a whole if one of them is declared already, so
+    the device is first asked which are: a name that resolves is a `let` if the global object
+    has no such property, and may be one if it does.
+    """
+    names = list(dict.fromkeys(lexical + variables))
+    if not names:
+        return None
+    probes = ", ".join(f'["{name}", () => {name}]' for name in names)
+    _, states = await evaluate(
+        f"[{probes}].map(([name, read]) => {{ try {{ read(); }} catch (error) {{ return 0; }}"
+        " return name in globalThis ? 2 : 1; })"
+    )
+    answered = cast(list[Any], states) if isinstance(states, list) else []
+    state: dict[str, Any] = dict(zip(names, answered)) if len(answered) == len(names) else {}
+    new_lexical = [name for name in dict.fromkeys(lexical) if state.get(name) == 0]
+    if new_lexical and (await evaluate(f"let {', '.join(new_lexical)};"))[0] is not None:
+        new_lexical = []  # declared nothing; one at a time, then
+    new_variables = [name for name in dict.fromkeys(variables) if state.get(name) in (0, 2)]
+    if new_variables and (await evaluate(f"var {', '.join(new_variables)};"))[0] is not None:
+        new_variables = []
+    singly = [f"let {name};" for name in dict.fromkeys(lexical) if state.get(name) != 1 and name not in new_lexical]
+    singly += [
+        f"var {name};" for name in dict.fromkeys(variables) if state.get(name) != 1 and name not in new_variables
+    ]
+    for declaration in singly:
+        error, _ = await evaluate(declaration)
+        if error is not None and ALREADY_DECLARED not in error:
+            return declaration
+    return None

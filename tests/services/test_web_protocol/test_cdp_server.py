@@ -3017,6 +3017,8 @@ async def test_console_input_awaits_at_the_top_level_and_declares_again(monkeypa
         return source not in unparsable and "(0 " not in source and ("await" not in source or "async" in source)
 
     async def declares(method: str, params: dict[str, Any]) -> dict[str, Any]:
+        if params["expression"].startswith("[["):
+            return {"result": {"result": {"type": "object", "value": [0]}}}
         declared.append(params["expression"])
         return {"result": {"result": {"type": "undefined"}}}
 

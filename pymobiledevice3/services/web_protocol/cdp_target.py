@@ -3534,12 +3534,13 @@ class CdpTarget:
     async def _rewrite_repl_evaluation(self, params: dict[str, Any]) -> None:
         """Give console input (Chrome's `replMode`) what V8's REPL mode adds; see cdp_repl."""
 
-        async def evaluate(source: str) -> Optional[str]:
-            request: dict[str, Any] = {"expression": source}
+        async def evaluate(source: str) -> tuple[Optional[str], Any]:
+            request: dict[str, Any] = {"expression": source, "returnByValue": True}
             if "contextId" in params:
                 request["contextId"] = params["contextId"]
             reply = (await self.send_message_with_result("Runtime.evaluate", request)).get("result", {})
-            return reply.get("result", {}).get("description", "") if reply.get("wasThrown") else None
+            result = reply.get("result", {})
+            return (result.get("description", "") if reply.get("wasThrown") else None), result.get("value")
 
         params["expression"], awaited = await rewrite_console_input(params["expression"], self._parses, evaluate)
         if awaited:
