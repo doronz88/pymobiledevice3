@@ -29,6 +29,12 @@ on:
     types: [created]
   workflow_dispatch:
 
+# A pull request's build is superseded by the one of its next commit. Anything else (a publish) runs to the
+# end: it gets a group of its own.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('{0}-{1}', github.workflow, github.ref) || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
