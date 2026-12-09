@@ -96,12 +96,14 @@ class CoreDeviceService(RemoteService):
         self,
         feature_identifier: str,
         input_: Optional[dict[str, Any]] = None,
+        action_identifier: Optional[str] = None,
     ) -> AsyncIterator[Any]:
         """Invoke a streaming feature (e.g. streamapplist/streamprocesslist).
 
         Unlike ``invoke``, a streaming feature returns many responses over time: the daemon
         pushes ``SideChannelStatus.pushing`` batches over the side channel and ends with
-        ``finishStreaming``. Each element is yielded individually.
+        ``finishStreaming``. Each element is yielded individually. ``action_identifier`` picks
+        one of the streams of a feature that offers several (e.g. monitormotion).
         """
         self.rsd.require_feature(self.service_name, feature_identifier)
         if input_ is None:
@@ -118,6 +120,8 @@ class CoreDeviceService(RemoteService):
             },
             "CoreDevice.invocationIdentifier": str(uuid.uuid4()),
         }
+        if action_identifier is not None:
+            request["CoreDevice.actionIdentifier"] = action_identifier
         async with self.service._request_lock:
             await self.service.send_request(request, wanting_reply=True)
             while True:

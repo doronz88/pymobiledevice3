@@ -405,6 +405,74 @@ async def core_device_monitor_display_info(service_provider: RSDServiceProviderD
             print_json_line(update)
 
 
+@cli.command("monitor-standby-state")
+@async_command
+async def core_device_monitor_standby_state(service_provider: RSDServiceProviderDep) -> None:
+    """Print whether StandBy and the lock screen are showing, as one NDJSON line now and on every change."""
+    async with DeviceInfoService(service_provider) as service:
+        async for update in service.standby_state_updates():
+            print_json_line(update)
+
+
+@cli.command("get-auth-listing-identifiers")
+@async_command
+async def core_device_get_auth_listing_identifiers(service_provider: RSDServiceProviderDep) -> None:
+    """Print the device's hardware identifiers (ECID, chip and board IDs, serial number, ...) as JSON."""
+    async with DeviceInfoService(service_provider) as service:
+        print_json(await service.get_auth_listing_identifiers())
+
+
+@cli.command("get-motion-capabilities")
+@async_command
+async def core_device_get_motion_capabilities(service_provider: RSDServiceProviderDep) -> None:
+    """Print which motion streams (hinge angle, spatial orientation, motion state) the device offers."""
+    async with DeviceInfoService(service_provider) as service:
+        print_json(await service.get_motion_capabilities())
+
+
+@cli.command("monitor-motion-state")
+@async_command
+async def core_device_monitor_motion_state(service_provider: RSDServiceProviderDep) -> None:
+    """Print the device's motion state as one NDJSON line now and on every change."""
+    async with DeviceInfoService(service_provider) as service:
+        async for update in service.device_motion_state_updates():
+            print_json_line(update)
+
+
+MotionThresholdOption = Annotated[
+    float, typer.Option("--threshold", min=0, help="Report only a change of at least this many degrees.")
+]
+MotionIntervalOption = Annotated[
+    float, typer.Option("--interval", min=0, help="Seconds between the samples the device takes.")
+]
+
+
+@cli.command("monitor-hinge-angle")
+@async_command
+async def core_device_monitor_hinge_angle(
+    service_provider: RSDServiceProviderDep,
+    threshold: MotionThresholdOption = 1.0,
+    interval: MotionIntervalOption = 0.1,
+) -> None:
+    """Print a foldable's hinge angle as one NDJSON line every time it changes."""
+    async with DeviceInfoService(service_provider) as service:
+        async for update in service.hinge_angle_updates(threshold, interval):
+            print_json_line(update)
+
+
+@cli.command("monitor-spatial-orientation")
+@async_command
+async def core_device_monitor_spatial_orientation(
+    service_provider: RSDServiceProviderDep,
+    threshold: MotionThresholdOption = 1.0,
+    interval: MotionIntervalOption = 0.1,
+) -> None:
+    """Print how the device is held (pitch, roll, yaw, quaternion) as one NDJSON line every time it changes."""
+    async with DeviceInfoService(service_provider) as service:
+        async for update in service.spatial_orientation_updates(threshold, interval):
+            print_json_line(update)
+
+
 @cli.command("query-mobilegestalt")
 @async_command
 async def core_device_query_mobilegestalt(

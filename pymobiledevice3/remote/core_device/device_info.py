@@ -1,11 +1,30 @@
 import logging
+import math
 from collections.abc import AsyncIterator
 from typing import Any, Optional
 
 from pymobiledevice3.remote.core_device.core_device_service import CoreDeviceService
 from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService
+from pymobiledevice3.remote.xpc_message import XpcInt64Type, XpcUInt64Type
 
 logger = logging.getLogger(__name__)
+
+MONITOR_MOTION_FEATURE = "com.apple.coredevice.feature.monitormotion"
+
+
+def angle_measurement(degrees: float) -> dict[str, Any]:
+    """An angle the way the device decodes one: a Swift ``Measurement<UnitAngle>`` in degrees."""
+    return {
+        "value": float(degrees),
+        "unit": {"symbol": "°", "converter": {"coefficient": math.pi / 180, "constant": 0.0}},
+    }
+
+
+def duration(seconds: float) -> list[Any]:
+    """A time span the way the device decodes one: a Swift ``Duration``, which is a 128-bit count
+    of attoseconds sent as its high (signed) and low (unsigned) 64-bit halves."""
+    attoseconds = round(seconds * 10**18)
+    return [XpcInt64Type(attoseconds >> 64), XpcUInt64Type(attoseconds & (2**64 - 1))]
 
 
 def select_display(display_info: dict[str, Any], display_id: Optional[int] = None) -> dict[str, Any]:
@@ -105,6 +124,73 @@ class DeviceInfoService(CoreDeviceService):
         every time a display changes (e.g. a foldable switching between its panels)
         """
         async for element in self.stream_invoke("com.apple.coredevice.feature.displayinfoupdates", {}):
+            yield element
+
+    async def standby_state_updates(self) -> AsyncIterator[dict[str, Any]]:
+        """
+        Stream whether StandBy and the lock screen are showing: the current
+        ``{"standByVisible", "lockScreenVisible"}`` first, then one more every time either changes
+        """
+        async for element in self.stream_invoke("com.apple.coredevice.feature.streamstandbystate", {}):
+            yield element
+
+    async def get_auth_listing_identifiers(self) -> dict[str, Any]:
+        """
+        Get the hardware identifiers a device is listed by for signing (ECID, chip and board IDs,
+        serial number, Secure Element and eUICC identifiers)
+        """
+        return await self.invoke("com.apple.coredevice.feature.getauthlistingidentifiers", {})
+
+    async def get_motion_capabilities(self) -> dict[str, bool]:
+        """
+        Get which motion streams the device offers: ``hingeAngle`` (:meth:`hinge_angle_updates`),
+        ``spatialOrientation`` (:meth:`spatial_orientation_updates`) and ``deviceMotionState``
+        (:meth:`device_motion_state_updates`)
+        """
+        return await self.invoke(MONITOR_MOTION_FEATURE, {})
+
+    async def device_motion_state_updates(self) -> AsyncIterator[dict[str, Any]]:
+        """
+        Stream CoreMotion's device motion state: ``{"timestamp", "properties"}`` snapshots, the
+        properties being unnamed by the device (``propertyA``, ``propertyB``, ...)
+        """
+        async for element in self.stream_invoke(
+            MONITOR_MOTION_FEATURE, {}, action_identifier="com.apple.coredevice.action.streamdevicemotionstate"
+        ):
+            yield element
+
+    async def hinge_angle_updates(
+        self, change_threshold: float = 1.0, update_interval: float = 0.1
+    ) -> AsyncIterator[dict[str, Any]]:
+        """
+        Stream a foldable's hinge angle: ``angle``, ``mechanicalAngle``, ``minAngle``, ``maxAngle``
+        and ``velocity`` as ``{"value", "unit"}`` measurements, with their validity flags
+
+        :param change_threshold: Report only a change of at least this many degrees.
+        :param update_interval: Seconds between the samples the device takes.
+        """
+        async for element in self.stream_invoke(
+            MONITOR_MOTION_FEATURE,
+            {"changeThreshold": angle_measurement(change_threshold), "updateInterval": duration(update_interval)},
+            action_identifier="com.apple.coredevice.action.streamhingeangle",
+        ):
+            yield element
+
+    async def spatial_orientation_updates(
+        self, change_threshold: float = 1.0, update_interval: float = 0.1
+    ) -> AsyncIterator[dict[str, Any]]:
+        """
+        Stream how the device is held in space: ``pitch``, ``roll`` and ``yaw`` as
+        ``{"value", "unit"}`` measurements, and the same attitude as a ``quaternion``
+
+        :param change_threshold: Report only a change of at least this many degrees.
+        :param update_interval: Seconds between the samples the device takes.
+        """
+        async for element in self.stream_invoke(
+            MONITOR_MOTION_FEATURE,
+            {"changeThreshold": angle_measurement(change_threshold), "updateInterval": duration(update_interval)},
+            action_identifier="com.apple.coredevice.action.streamspatialorientation",
+        ):
             yield element
 
     async def query_mobilegestalt(self, keys: list[str]) -> dict[str, Any]:
