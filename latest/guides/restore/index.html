@@ -2973,8 +2973,9 @@ is renamed into place only once it matches its SHA-256 (the one Apple's CDN
 publishes for the file, else ipsw.me's); a mismatching download is discarded.
 A single Ctrl-C stops the download and keeps the <code>.part</code>. If ipsw.me can't be
 reached, the picker reports it and exits.</p>
-<p><code>--beta</code> lists the newest beta builds instead, from
-<a href="https://appledb.dev">AppleDB</a> (ipsw.me has no betas), restricted to those with
+<p><code>--beta</code> lists the newest beta builds (and the RC of the newest beta train)
+instead, from <a href="https://appledb.dev">AppleDB</a> (ipsw.me has no betas), restricted
+to those with
 an IPSW for the device: e.g. <code>27.2 beta 4: 24B5110a</code>. AppleDB's signing status
 is shown as <code>(unsigned)</code> but is only a hint; TSS decides at restore time.
 <code>--ipsw-dir</code>, resuming and SHA-256 verification work the same way.</p>
