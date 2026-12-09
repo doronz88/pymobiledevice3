@@ -10,6 +10,7 @@ import pytest
 from pymobiledevice3.exceptions import (
     AutomationSessionUnavailableError,
     ConnectionTerminatedError,
+    InspectorEvaluateError,
     LaunchingApplicationError,
     WebInspectorNotEnabledError,
 )
@@ -230,6 +231,34 @@ async def testp_an_evaluate_larger_than_one_webinspectord_read_is_answered(lockd
         for padding in (8192, 100_000):
             script = f"1 + 1 /*{'A' * padding}*/"
             assert await asyncio.wait_for(session.runtime_evaluate(script, return_by_value=True), 10) == 2
+
+
+async def testp_a_shell_line_awaits_at_the_top_level_and_declares_again(lockdown: LockdownClient) -> None:
+    """js-shell reads a line the way a browser console does; JavaScriptCore on its own refuses a
+    top-level `await` and a second `let` of the same name."""
+    async with webinspector_service(lockdown) as inspector:
+        await inspector.open_app(SAFARI)
+        pages = await inspector.get_open_application_pages(timeout=4)
+        safari_page = next(page for page in pages if page.application.bundle == SAFARI)
+        session = await inspector.inspector_session(safari_page.application, safari_page.page)
+
+        async def line(expression: str) -> Any:
+            return await asyncio.wait_for(session.runtime_evaluate(expression, repl=True), 10)
+
+        name = f"pmd3Shell{int(datetime.datetime.now().timestamp())}"
+        assert await line("await Promise.resolve(41 + 1)") == 42
+        assert await line(f"let {name} = 1") is None
+        assert await line(f"let {name} = 2") is None
+        assert await line(name) == 2
+        assert await line(f"const {name}r = await new Promise(r => setTimeout(() => r({{n: 7}}), 200)); {name}r.n") == 7
+        assert await line(f"{name}r.n + 1") == 8, "the declaration must outlive the await"
+        with pytest.raises(InspectorEvaluateError, match="boom"):
+            await line("await Promise.reject(new Error('boom'))")
+        with pytest.raises(InspectorEvaluateError):
+            await line("foo(")
+        # Without `repl` a line is evaluated as it is.
+        with pytest.raises(InspectorEvaluateError):
+            await asyncio.wait_for(session.runtime_evaluate("await 1"), 10)
 
 
 class _ProbeableLockdown:

@@ -391,6 +391,14 @@ async def js_shell(
             help="Don't print the console history the page replays on attach (webinspector.console.replay).",
         ),
     ] = False,
+    no_rewrite: Annotated[
+        bool,
+        typer.Option(
+            "--no-rewrite",
+            help="Evaluate each line exactly as typed: no top-level await, and a let, const or class "
+            "cannot be declared again. --automation never rewrites.",
+        ),
+    ] = False,
 ) -> None:
     """
     Open a JavaScript shell that evaluates each expression in a page on the device.
@@ -418,7 +426,16 @@ async def js_shell(
     create_kwargs = {}
     if console_enable is not None:
         create_kwargs["console_enable"] = console_enable
-    await run_js_shell(js_shell_class, service_provider, timeout, url, open_safari, bundle_identifier, **create_kwargs)
+    await run_js_shell(
+        js_shell_class,
+        service_provider,
+        timeout,
+        url,
+        open_safari,
+        bundle_identifier,
+        rewrite=not no_rewrite,
+        **create_kwargs,
+    )
 
 
 @cli.command()
@@ -439,6 +456,15 @@ async def cdp(
             'statement (Safari\'s "Automatically Pause Connecting to JSContexts"); open it from the '
             "landing page to land on the pause. Sets the initial state of the landing page's "
             '"Pause new JSContexts on launch" switch.',
+        ),
+    ] = False,
+    no_console_rewrite: Annotated[
+        bool,
+        typer.Option(
+            "--no-console-rewrite",
+            help="Evaluate DevTools console input exactly as typed: no top-level await, and a let, "
+            "const or class cannot be declared again. Sets the initial state of the landing page's "
+            '"Console: top-level await and re-declaration" switch.',
         ),
     ] = False,
     trace: Annotated[
@@ -493,6 +519,7 @@ async def cdp(
     app.state.inspector.on_connection_lost = device_disconnected.set
     app.state.chrome_path = find_chrome(chrome)
     app.state.pause_new_targets = pause_new_targets
+    app.state.console_rewrite = not no_console_rewrite
     recorder = ProtocolTrace(trace) if trace is not None else None
     if recorder is not None:
         app.state.trace = recorder
@@ -598,6 +625,9 @@ class JsShellCompleter(Completer):
 
 
 class JsShell(ABC):
+    # Read a line the way a browser console does (see cdp_repl); `js-shell --no-rewrite` clears it.
+    rewrite = True
+
     def __init__(self) -> None:
         super().__init__()
         self.prompt_session: PromptSession[str] = PromptSession(
@@ -620,7 +650,7 @@ class JsShell(ABC):
     ) -> "AbstractAsyncContextManager[JsShell]": ...
 
     @abstractmethod
-    async def evaluate_expression(self, exp: str, return_by_value: bool = False) -> Any: ...
+    async def evaluate_expression(self, exp: str, return_by_value: bool = False, repl: bool = False) -> Any: ...
 
     @abstractmethod
     async def navigate(self, url: str) -> None: ...
@@ -633,7 +663,7 @@ class JsShell(ABC):
             return
 
         # Ctrl-C abandons this evaluation, not the shell.
-        evaluation = asyncio.create_task(self.evaluate_expression(exp), name="js-shell-evaluate")
+        evaluation = asyncio.create_task(self.evaluate_expression(exp, repl=self.rewrite), name="js-shell-evaluate")
         with cancel_on_sigint(evaluation) as interrupted:
             try:
                 result = await evaluation
@@ -696,7 +726,7 @@ class AutomationJsShell(JsShell):
             finally:
                 await automation_session.stop_session()
 
-    async def evaluate_expression(self, exp: str, return_by_value: bool = False) -> Any:
+    async def evaluate_expression(self, exp: str, return_by_value: bool = False, repl: bool = False) -> Any:
         return await self.driver.execute_script(f"return {exp}")
 
     async def navigate(self, url: str) -> None:
@@ -736,8 +766,8 @@ class InspectorJsShell(JsShell):
 
             yield cls(inspector_session)
 
-    async def evaluate_expression(self, exp: str, return_by_value: bool = False) -> Any:
-        return await self.inspector_session.runtime_evaluate(exp, return_by_value=return_by_value)
+    async def evaluate_expression(self, exp: str, return_by_value: bool = False, repl: bool = False) -> Any:
+        return await self.inspector_session.runtime_evaluate(exp, return_by_value=return_by_value, repl=repl)
 
     async def navigate(self, url: str):
         await self.inspector_session.navigate_to_url(url)
@@ -774,9 +804,11 @@ async def run_js_shell(
     url: str,
     open_safari: bool,
     bundle_identifier: Optional[str] = None,
+    rewrite: bool = True,
     **create_kwargs: Any,
 ) -> None:
     async with js_shell_class.create(
         lockdown, timeout, open_safari, bundle_identifier, **create_kwargs
     ) as js_shell_instance:
+        js_shell_instance.rewrite = rewrite
         await js_shell_instance.start(url)

@@ -109,6 +109,8 @@ LOGO_PNG = (importlib.resources.files(pymobiledevice3.resources) / "webinspector
 
 # Label of the landing page's pause-on-launch switch (see pause_new_targets endpoints).
 PAUSE_NEW_TARGETS_LABEL = "Pause new JSContexts on launch"
+# Label of the landing page's console switch (see console_rewrite endpoints).
+CONSOLE_REWRITE_LABEL = "Console: top-level await and re-declaration"
 
 # Badge shown next to a debuggable's title: (text, tooltip). "paused" is a JSContext the bridge is
 # holding on its first statement; the other two say who is debugging it right now - the device
@@ -290,7 +292,29 @@ INDEX_SCRIPT = Template("""
   const AUTOMATION_TITLE = $automation_title;
   const INDICATE_TITLE = $indicate_title;
   const container = document.getElementById('targets');
-  const toggle = document.getElementById('pause-new-targets');
+  // A switch of the bridge's: posts its state, and shows what the bridge answers it is.
+  const toggles = {};
+  function bindToggle(id, path, key) {
+    const toggle = document.getElementById(id);
+    toggles[key] = toggle;
+    toggle.addEventListener('change', async () => {
+      toggle.pending = true;
+      try {
+        const response = await fetch(path, {
+          method: 'POST',
+          headers: {'content-type': 'application/json'},
+          body: JSON.stringify({enabled: toggle.checked}),
+        });
+        toggle.checked = (await response.json()).enabled;
+      } catch (error) {
+        toggle.checked = !toggle.checked;
+      } finally {
+        toggle.pending = false;
+      }
+    });
+  }
+  bindToggle('pause-new-targets', '/pause-new-targets', 'pause_new_targets');
+  bindToggle('console-rewrite', '/console-rewrite', 'console_rewrite');
   const filter = document.getElementById('filter');
   // Narrow the list to targets mentioning every word typed; a process whose targets are all
   // hidden goes with them. Re-applied after every rebuild of the list, so it sticks.
@@ -477,22 +501,6 @@ INDEX_SCRIPT = Template("""
       button.classList.remove('done');
     }, 1500);
   });
-  let pending = false;
-  toggle.addEventListener('change', async () => {
-    pending = true;
-    try {
-      const response = await fetch('/pause-new-targets', {
-        method: 'POST',
-        headers: {'content-type': 'application/json'},
-        body: JSON.stringify({enabled: toggle.checked}),
-      });
-      toggle.checked = (await response.json()).enabled;
-    } catch (error) {
-      toggle.checked = !toggle.checked;
-    } finally {
-      pending = false;
-    }
-  });
   async function poll() {
     if (!document.hidden) {
       try {
@@ -502,8 +510,10 @@ INDEX_SCRIPT = Template("""
           rendered = serialized;
           render(listing.targets);
         }
-        if (!pending) {
-          toggle.checked = listing.pause_new_targets;
+        for (const [key, toggle] of Object.entries(toggles)) {
+          if (!toggle.pending) {
+            toggle.checked = listing[key];
+          }
         }
       } catch (error) {
         // The bridge is momentarily busy or gone; leave the list as it is and try again.
@@ -567,6 +577,7 @@ async def lifespan(app: FastAPI):
     app.state.holder = HeldTargets(app.state.inspector)
     if getattr(app.state, "pause_new_targets", False):
         await app.state.holder.start()
+    CdpTarget.console_rewrite = getattr(app.state, "console_rewrite", True)
     try:
         yield
     finally:
@@ -763,7 +774,11 @@ async def landing_targets(request: Request) -> dict[str, Any]:
             "devtoolsFrontendUrl": f"{_frontend_url(page)}?ws={host}/devtools/page/{target_id}",
             "attach": attach_config(application, page, host, target_id),
         })
-    return {"targets": targets, "pause_new_targets": app.state.holder.running}
+    return {
+        "targets": targets,
+        "pause_new_targets": app.state.holder.running,
+        "console_rewrite": CdpTarget.console_rewrite,
+    }
 
 
 @app.post("/api/indicate")
@@ -800,6 +815,21 @@ async def set_pause_new_targets(request: Request) -> dict[str, bool]:
     return {"enabled": app.state.holder.running}
 
 
+@app.get("/console-rewrite")
+async def get_console_rewrite() -> dict[str, bool]:
+    """Whether DevTools console input is rewritten to await at the top level and declare a name
+    again (see cdp_repl)."""
+    return {"enabled": CdpTarget.console_rewrite}
+
+
+@app.post("/console-rewrite")
+async def set_console_rewrite(request: Request) -> dict[str, bool]:
+    """Switch the console rewrite on or off at runtime - the landing page's toggle. Off evaluates
+    console input exactly as typed, in the consoles already open as well."""
+    CdpTarget.console_rewrite = bool((await request.json()).get("enabled"))
+    return {"enabled": CdpTarget.console_rewrite}
+
+
 def _frontend_url(page: Page) -> str:
     """DevTools frontend entry point for a debuggable. A JSContext gets Chrome's JavaScript-only
     entry point (the one it uses for Node.js); inspector.html would come up expecting the Page/DOM
@@ -818,6 +848,7 @@ async def index(request: Request) -> HTMLResponse:
     await refresh_listings()
     host = request.headers.get("host", "127.0.0.1:9222")
     checked = " checked" if app.state.holder.running else ""
+    rewriting = " checked" if CdpTarget.console_rewrite else ""
     version = bridge_version()
     product = f"pymobiledevice3 {escape(version)}" if version else "pymobiledevice3"
     return HTMLResponse(
@@ -834,6 +865,11 @@ async def index(request: Request) -> HTMLResponse:
         '<p class="hint">Attaches to every JSContext an app creates before it runs and stops it on its '
         "first statement; open it from the list to land on the pause. "
         "Pages cannot be held before they run.</p>"
+        f'<label class="toggle"><input type="checkbox" id="console-rewrite"{rewriting}>'
+        f'<span class="switch"></span>{CONSOLE_REWRITE_LABEL}</label>'
+        '<p class="hint">Rewrites what is typed into the DevTools console so that <code>await</code> works '
+        "at the top level and a <code>let</code>, <code>const</code> or <code>class</code> can be declared "
+        "again. Off evaluates console input exactly as typed.</p>"
         '<details class="editors"><summary>Attach from an editor</summary>'
         "<p><b>VS Code</b>: expand a target below and put its configuration into "
         "<code>.vscode/launch.json</code> (js-debug is built in). A page configuration attaches "

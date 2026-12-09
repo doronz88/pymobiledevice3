@@ -5,6 +5,7 @@ from collections import UserDict
 from typing import Any, Callable, Optional, cast
 
 from pymobiledevice3.exceptions import InspectorEvaluateError
+from pymobiledevice3.services.web_protocol.cdp_repl import rewrite_console_input
 from pymobiledevice3.services.web_protocol.session_protocol import SessionProtocol
 
 # Poll interval for waiting on the per-session event queue; see cdp_target.IDLE_POLL_INTERVAL.
@@ -171,11 +172,33 @@ class InspectorSession:
         else:
             return await self.send_and_receive({"method": method, "params": kwargs})
 
-    async def runtime_evaluate(self, exp: str, return_by_value: bool = False):
+    async def _parses(self, source: str) -> bool:
+        response = await self.send_and_receive({"method": "Runtime.parse", "params": {"source": source}})
+        message = response if self.target_id is None else json.loads(response["params"]["message"])
+        return message.get("result", {}).get("result") == "none"
+
+    async def runtime_evaluate(self, exp: str, return_by_value: bool = False, repl: bool = False):
+        """Evaluate `exp`. With `repl` it is read the way a browser console reads what is typed
+        into it: `await` works at the top level, and a `let`, `const` or `class` can be declared
+        again (see cdp_repl)."""
         # if the expression is dict, it's needed to be in ()
         exp = exp.strip()
         if exp and exp[0] == "{" and exp[-1] == "}":
             exp = f"({exp})"
+        awaited = False
+        if repl:
+
+            async def evaluate(source: str) -> tuple[Optional[str], Any]:
+                response = await self.send_and_receive({
+                    "method": "Runtime.evaluate",
+                    "params": {"expression": source, "returnByValue": True},
+                })
+                message = response if self.target_id is None else json.loads(response["params"]["message"])
+                reply = message.get("result", {})
+                result = reply.get("result", {})
+                return (result.get("description", "") if reply.get("wasThrown") else None), result.get("value")
+
+            exp, awaited = await rewrite_console_input(exp, self._parses, evaluate)
 
         response = await self.send_and_receive({
             "method": "Runtime.evaluate",
@@ -185,7 +208,7 @@ class InspectorSession:
                 "includeCommandLineAPI": True,
                 "doNotPauseOnExceptionsAndMuteConsole": False,
                 "silent": False,
-                "returnByValue": return_by_value,
+                "returnByValue": return_by_value and not awaited,
                 "generatePreview": True,
                 "userGesture": True,
                 "awaitPromise": False,
@@ -195,6 +218,18 @@ class InspectorSession:
             },
         })
 
+        if awaited:
+            message = response if self.target_id is None else json.loads(response["params"]["message"])
+            promise = message.get("result", {})
+            if not promise.get("wasThrown") and "objectId" in promise.get("result", {}):
+                response = await self.send_and_receive({
+                    "method": "Runtime.awaitPromise",
+                    "params": {
+                        "promiseObjectId": promise["result"]["objectId"],
+                        "returnByValue": return_by_value,
+                        "generatePreview": True,
+                    },
+                })
         return await self._parse_runtime_evaluate(response)
 
     async def navigate_to_url(self, url: str):
