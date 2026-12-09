@@ -97,6 +97,9 @@ _CHROME_DEFAULT_PATHS: dict[str, tuple[str, ...]] = {
 
 NO_TARGETS_MESSAGE_HTML = '<p class="empty">No inspectable pages. Open a page in Safari.</p>'
 
+# Shown by the landing page while its polls go unanswered: the bridge exited or lost the device.
+OFFLINE_MESSAGE = "The bridge is not responding. This list may be out of date, and its links may not open."
+
 # How often the landing page re-reads the target list. Serving one is a read of already-pushed
 # state (see refresh_listings), so this can be short enough that a tab opened or closed on the
 # device shows up about as fast as it does in Safari's own Develop menu. The page still stops
@@ -283,6 +286,10 @@ details.editors { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 details.editors p { margin: 6px 0 0; }
 details.editors code { font: 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
 p.empty { color: var(--muted); text-align: center; padding: 28px 0; }
+p.offline {
+  margin: 0 0 12px; padding: 7px 12px; border-radius: 8px; background: var(--held); color: var(--held-text);
+}
+main.offline #targets { opacity: .5; }
 """
 
 INDEX_SCRIPT = Template("""
@@ -408,10 +415,17 @@ INDEX_SCRIPT = Template("""
       button.classList.remove('done');
     }, 1500);
   });
+  const offline = document.getElementById('offline');
+  // A list nobody refreshes looks exactly like a current one, so say when the bridge is gone.
+  function setOffline(gone) {
+    offline.hidden = !gone;
+    document.querySelector('main').classList.toggle('offline', gone);
+  }
   async function poll() {
     if (!document.hidden) {
       try {
         const listing = await (await fetch('/api/targets', {cache: 'no-store'})).json();
+        setOffline(false);
         if (listing.html !== rendered) {
           rendered = listing.html;
           render(listing.html);
@@ -422,7 +436,8 @@ INDEX_SCRIPT = Template("""
           }
         }
       } catch (error) {
-        // The bridge is momentarily busy or gone; leave the list as it is and try again.
+        // Leave the list as it is, marked out of date, and try again.
+        setOffline(true);
       }
     }
     setTimeout(poll, $interval);
@@ -792,6 +807,7 @@ async def index(request: Request) -> HTMLResponse:
         f'<input class="filter" id="filter" type="search" placeholder="{FILTER_PLACEHOLDER}" '
         'aria-label="Filter targets" autocomplete="off">'
         "</header>"
+        f'<p class="offline" id="offline" hidden>{OFFLINE_MESSAGE}</p>'
         # There before any script runs; INDEX_SCRIPT then swaps in /api/targets' rendering of it.
         f'<div id="targets">{targets_html(app.state.inspector, host)}</div>'
         "</main>"

@@ -30,6 +30,7 @@ from pymobiledevice3.services.web_protocol.cdp_browser import PAGE_LOCKS, PAGE_T
 from pymobiledevice3.services.web_protocol.cdp_server import (
     DEVTOOLS_FRONTEND_HOST,
     DEVTOOLS_FRONTEND_REV,
+    OFFLINE_MESSAGE,
     _fetch,
     _frontend_base,
     app,
@@ -2747,6 +2748,18 @@ async def test_landing_page_swaps_in_the_list_the_bridge_renders() -> None:
     assert '<details class="app" data-app="PID:1" open>' in listing["html"]
     assert "container.innerHTML = html" in html
     assert "createElement('li')" not in html
+
+
+@pytest.mark.asyncio
+async def test_landing_page_says_when_the_bridge_stops_answering() -> None:
+    """A list that is no longer refreshed looks like a current one, so the page carries a notice it
+    shows while its polls fail and hides again on the first one answered."""
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://t") as client:
+        html = (await client.get("/")).text
+
+    assert f'<p class="offline" id="offline" hidden>{OFFLINE_MESSAGE}</p>' in html
+    assert "setOffline(true)" in html
+    assert "setOffline(false)" in html
 
 
 @pytest.mark.asyncio
