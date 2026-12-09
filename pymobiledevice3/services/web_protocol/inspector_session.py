@@ -187,7 +187,14 @@ class InspectorSession:
             exp = f"({exp})"
         awaited = False
         if repl:
-            exp, awaited = await rewrite_console_input(exp, self._parses)
+
+            async def evaluate(source: str) -> Optional[str]:
+                response = await self.send_and_receive({"method": "Runtime.evaluate", "params": {"expression": source}})
+                message = response if self.target_id is None else json.loads(response["params"]["message"])
+                reply = message.get("result", {})
+                return reply.get("result", {}).get("description", "") if reply.get("wasThrown") else None
+
+            exp, awaited = await rewrite_console_input(exp, self._parses, evaluate)
 
         response = await self.send_and_receive({
             "method": "Runtime.evaluate",

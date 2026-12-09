@@ -834,6 +834,14 @@ async def testp_cdp_server_console_input_awaits_and_declares_again(lockdown: Loc
                 assert made["result"].get("value") == answer, made
             rejected = await console("await Promise.reject(new Error('boom'))")
             assert rejected.get("wasThrown") is True and "boom" in rejected["result"].get("description", ""), rejected
+            # A `let` is not a property of the window, where it would overwrite the page's own.
+            shadowed = await console("let length = 'mine', event = 5; typeof window.length + typeof window.event")
+            assert shadowed["result"].get("value") == "numberundefined", shadowed
+            assert (await console("length"))["result"].get("value") == "mine"
+            refused = await console("let top = 1")
+            assert "shadows a global property" in refused["result"].get("description", ""), refused
+            continued = await console(f"const {name}c = Promise.resolve(3)\n  .then(v => v + 1)\nawait {name}c")
+            assert continued["result"].get("value") == 4, continued
             promise = await console("Promise.resolve(1)")
             assert promise["result"].get("className") == "Promise", "only a top-level await is awaited"
             broken = await console("foo(")
@@ -3002,15 +3010,21 @@ async def test_console_input_awaits_at_the_top_level_and_declares_again(monkeypa
     (`replMode`) is rewritten - and only into something the device parsed."""
     handled = "(promise => (promise.catch(() => {}), promise))"
     unparsable: set[str] = set()
+    declared: list[str] = []
 
     async def parses(source: str) -> bool:
         # A stand-in parser: `await` needs an async function, and `(0 x)` is never an expression.
         return source not in unparsable and "(0 " not in source and ("await" not in source or "async" in source)
 
+    async def declares(method: str, params: dict[str, Any]) -> dict[str, Any]:
+        declared.append(params["expression"])
+        return {"result": {"result": {"type": "undefined"}}}
+
     async def forwarded(expression: str, **params: Any) -> dict[str, Any]:
         with offline_cdp_target(monkeypatch) as (target, sent):
             target._flat = True  # the flat path sends the raw message (no Target envelope)
             monkeypatch.setattr(target, "_parses", parses)
+            monkeypatch.setattr(target, "send_message_with_result", declares)
             await target._runtime_evaluate({
                 "id": 1,
                 "method": "Runtime.evaluate",
@@ -3018,18 +3032,19 @@ async def test_console_input_awaits_at_the_top_level_and_declares_again(monkeypa
             })
             return sent[-1]["params"]
 
-    assert (await forwarded("let a = 1"))["expression"] == "var a = 1"
+    assert (await forwarded("let a = 1"))["expression"] == "void ( a = 1)"
+    assert declared == ["let a;"], "the name is declared on its own, which may fail the next time"
     assert (await forwarded("let a = 1", replMode=False))["expression"] == "let a = 1"
-    unparsable.add("var a = 1")
+    unparsable.add("void ( a = 1)")
     assert (await forwarded("let a = 1"))["expression"] == "let a = 1", "a rewrite that does not parse is not run"
 
     # The value of the last statement is what the console shows; a declaration has none.
     assert (await forwarded("await f();"))["expression"] == f"{handled}((async () => {{\nreturn (\nawait f()\n)}})())"
     assert (await forwarded("const r = await f(); r.x"))["expression"] == (
-        f"{handled}((async () => {{0, r = await f();\nreturn (\n r.x\n)}})())"
+        f"{handled}((async () => {{void ( r = await f());\nreturn (\n r.x\n)}})())"
     )
     assert (await forwarded("const r = await f()"))["expression"] == (
-        f"{handled}((async () => {{0, r = await f()\n}})())"
+        f"{handled}((async () => {{void ( r = await f())\n}})())"
     )
     # A line that reads on from the one before it is not a statement of its own.
     unparsable.clear()

@@ -123,11 +123,19 @@ reports `Debugger.breakpointResolved` once the script loads, as it would against
 
 The console, for a page as for a `JSContext`, takes what Chrome's does: `await` at the top
 level, and a `let`, `const` or `class` typed a second time. JavaScriptCore refuses both, so the
-bridge rewrites console input (and only that - what a client sends with `replMode`): a
-top-level `let`, `const` or `class` is declared as a `var`, and input with a top-level `await`
-runs inside an async function, its declarations assigned to globals. The visible differences: a
-`const` made in the console can be assigned to, and a top-level `await` is not available while
-paused at a breakpoint.
+bridge rewrites console input (and only that - what a client sends with `replMode`; a snippet,
+a page's own scripts and an automation client's `evaluate()` are untouched). A top-level
+declaration is split in two: the name is declared once, as the global `let` it was typed as,
+and the value is assigned to it, which can be repeated and can happen inside the async function
+that input with a top-level `await` runs in. Functions, `var`s and everything inside a block or
+a function are left as they are, so a script pasted into the console gets the scopes it would
+have in a browser's console. The visible differences:
+
+- a `const` made in the console can be assigned to, and a name can be read before the line
+  that declares it has run (it is `undefined`, not a `ReferenceError`);
+- a destructuring declaration (`const {a, b} = obj`) cannot be typed a second time, and with a
+  top-level `await` in the same input its names become properties of the global object;
+- a top-level `await` is not available while paused at a breakpoint.
 
 ## Memory and Performance panels
 
