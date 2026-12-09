@@ -44,7 +44,8 @@ suggestions as you type) persists across sessions. Ctrl+C abandons a slow evalua
 
 A line is read the way a browser console reads it: `await` works at the top level
 (`await fetch('/api').then(r => r.json())`), and a `let`, `const` or `class` can be typed again
-without "Can't create duplicate variable".
+without "Can't create duplicate variable". `js-shell --no-rewrite` evaluates each line exactly as
+typed instead.
 
 With `--automation` the shell instead drives a fresh, automation-controlled Safari (or the app given
 by `--bundle-id`), which also needs Remote Automation enabled next to Web Inspector. For
@@ -136,6 +137,10 @@ have in a browser's console. The visible differences:
 - a destructuring declaration (`const {a, b} = obj`) cannot be typed a second time, and with a
   top-level `await` in the same input its names become properties of the global object;
 - a top-level `await` is not available while paused at a breakpoint.
+
+To have console input evaluated exactly as typed, start the bridge with `--no-console-rewrite` or
+turn off **Console: top-level await and re-declaration** on the landing page; the switch applies
+at once, to the consoles already open as well.
 
 ## Memory and Performance panels
 

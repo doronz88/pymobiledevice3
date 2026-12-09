@@ -665,6 +665,11 @@ KEY_UP_JS = """(function (k) {
 
 
 class CdpTarget:
+    # Whether console input (Chrome's `replMode`) is rewritten (see cdp_repl). One switch for the
+    # whole bridge - `cdp --no-console-rewrite` and the landing page's toggle - so it also reaches
+    # the consoles that are already open.
+    console_rewrite = True
+
     def __init__(self, protocol: SessionProtocol, target_id: str):
         """
         :param pymobiledevice3.services.web_protocol.session_protocol.SessionProtocol protocol: Session protocol.
@@ -3520,7 +3525,7 @@ class CdpTarget:
                 },
             })
             return
-        if params.get("replMode") and isinstance(params.get("expression"), str):
+        if self.console_rewrite and params.get("replMode") and isinstance(params.get("expression"), str):
             await self._rewrite_repl_evaluation(params)
         if params.get("awaitPromise"):
             await self._runtime_evaluate_awaited(message)

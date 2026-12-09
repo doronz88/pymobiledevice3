@@ -794,6 +794,39 @@ async def test_the_flag_sets_the_toggles_initial_state(monkeypatch: pytest.Monke
         assert [c["WIRAutomaticInspectionEnabledKey"] for c in configurations] == [True]
 
 
+async def test_the_console_rewrite_can_be_switched_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`cdp --no-console-rewrite` and the landing page's switch: console input is then evaluated
+    exactly as typed, in the consoles already open as well (the switch is the bridge's)."""
+    monkeypatch.setattr(CdpTarget, "console_rewrite", True)  # restored when the test ends
+    monkeypatch.setattr(app.state, "console_rewrite", False, raising=False)
+    async with bridge_client(monkeypatch) as (client, _):
+        assert (await client.get("/console-rewrite")).json() == {"enabled": False}
+        assert 'id="console-rewrite">' in (await client.get("/")).text
+        assert (await client.get("/api/targets")).json()["console_rewrite"] is False
+
+        # A console that was open before the switch was thrown.
+        target = _offline_page_target(FakeWebinspectord())
+        rewritten: list[str] = []
+
+        async def rewrite(params: dict[str, Any]) -> None:
+            rewritten.append(params["expression"])
+
+        async def forward(message: dict[str, Any]) -> None:
+            pass
+
+        monkeypatch.setattr(target, "_rewrite_repl_evaluation", rewrite)
+        monkeypatch.setattr(target, "_send_message_to_target", forward)
+        typed = {"id": 1, "method": "Runtime.evaluate", "params": {"expression": "let a = 1", "replMode": True}}
+        await target._runtime_evaluate(typed)
+        assert rewritten == []
+
+        assert (await client.post("/console-rewrite", json={"enabled": True})).json() == {"enabled": True}
+        assert 'id="console-rewrite" checked' in (await client.get("/")).text
+        assert (await client.get("/api/targets")).json()["console_rewrite"] is True
+        await target._runtime_evaluate(typed)
+        assert rewritten == ["let a = 1"]
+
+
 async def test_a_jscontext_is_listed_with_a_url(monkeypatch: pytest.MonkeyPatch) -> None:
     """A JSContext has no document, and an empty url broke WebStorm: it builds its Node-style
     target from the url field and fails on "" with "Malformed URL". Name the context instead."""
