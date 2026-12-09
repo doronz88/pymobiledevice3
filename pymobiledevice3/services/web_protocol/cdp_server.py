@@ -171,6 +171,16 @@ def bridge_version() -> str:
     return __version__
 
 
+def device_description(inspector: WebinspectorService) -> str:
+    """Which device the bridge serves, for telling several bridges' pages apart: its name, model and
+    OS version as far as lockdown reported them, or "" when it reported none."""
+    # all_values is what each provider read at connect; the provider base class does not declare it.
+    values: dict[str, Any] = getattr(inspector.lockdown, "all_values", None) or {}
+    name = str(values.get("DeviceName", ""))
+    details = ", ".join(str(values[key]) for key in ("ProductType", "ProductVersion") if values.get(key))
+    return f"{name} ({details})" if name and details else name or details
+
+
 AUTOMATION_TITLE = "Accepts Remote Automation sessions (Settings > Safari > Advanced > Remote Automation)."
 INDICATE_TITLE = "Hover to highlight this page on the device."
 FILTER_PLACEHOLDER = "Filter by title, URL, process, bundle or pid"
@@ -217,7 +227,8 @@ body {
 main { max-width: 760px; margin: 0 auto; padding: 18px 16px 32px; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin-bottom: 12px; }
 .logo { height: 40px; width: auto; }
-h1 { font-size: 17px; font-weight: 600; margin: 0; flex: 1 1 auto; }
+/* Based on the row's width less the logo, so a long subtitle wraps in place instead of under it. */
+h1 { font-size: 17px; font-weight: 600; margin: 0; flex: 1 1 calc(100% - 70px); min-width: 0; }
 h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 .toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 13px; }
 .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
@@ -774,6 +785,7 @@ async def index(request: Request) -> HTMLResponse:
     rewriting = " checked" if CdpTarget.console_rewrite else ""
     version = bridge_version()
     product = f"pymobiledevice3 {escape(version)}" if version else "pymobiledevice3"
+    device = escape(device_description(app.state.inspector)) or "the device"
     return HTMLResponse(
         "<!doctype html><meta charset=utf-8>"
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -782,7 +794,7 @@ async def index(request: Request) -> HTMLResponse:
         f"<style>{INDEX_STYLE}</style>"
         "<main><header>"
         '<img class="logo" src="/logo.png" alt="">'
-        f"<h1>Web Inspector<small>{product} &middot; inspectable pages and JSContexts on the device</small></h1>"
+        f"<h1>Web Inspector<small>{product} &middot; inspectable pages and JSContexts on {device}</small></h1>"
         f'<label class="toggle" title="{escape(PAUSE_NEW_TARGETS_HINT)}">'
         f'<input type="checkbox" id="pause-new-targets"{checked}>'
         f'<span class="switch"></span>{PAUSE_NEW_TARGETS_LABEL}</label>'

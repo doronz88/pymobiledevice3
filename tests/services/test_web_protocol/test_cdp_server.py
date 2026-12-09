@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager, contextmanager, suppress
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Optional, cast
 from urllib.parse import urlsplit
 
@@ -4628,6 +4629,7 @@ def _landing_page_app() -> Any:
     class _Inspector:
         def __init__(self) -> None:
             self.connection_id = "BRIDGE-CONNECTION"
+            self.lockdown: Any = SimpleNamespace(all_values={})
             self.application_pages: dict[str, dict[str, Page]] = {}
             self.connected_application: dict[str, Application] = {}
             self.indicated: list[tuple[str, int, bool]] = []
@@ -4675,6 +4677,24 @@ async def test_landing_page_explains_its_switches_in_tooltips() -> None:
     assert f'<label class="toggle" title="{escape(PAUSE_NEW_TARGETS_HINT)}">' in html
     assert f'<label class="toggle" title="{escape(CONSOLE_REWRITE_HINT)}">' in html
     assert 'class="hint"' not in html
+
+
+@pytest.mark.asyncio
+async def test_landing_page_names_the_device_it_serves() -> None:
+    """With a bridge per device, the header says which one this is - name, model and OS version, the
+    name escaped as it is the user's own text. A provider that reported nothing leaves "the device"."""
+    app = _landing_page_app()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+        anonymous = (await client.get("/")).text
+        app.state.inspector.lockdown.all_values = {
+            "DeviceName": "Dana's <iPhone>",
+            "ProductType": "iPhone17,3",
+            "ProductVersion": "27.3",
+        }
+        named = (await client.get("/")).text
+
+    assert "inspectable pages and JSContexts on the device</small>" in anonymous
+    assert "JSContexts on Dana&#x27;s &lt;iPhone&gt; (iPhone17,3, 27.3)</small>" in named
 
 
 @pytest.mark.asyncio
