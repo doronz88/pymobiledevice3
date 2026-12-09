@@ -2928,6 +2928,10 @@ for automation also enable:
 <td><code>--no-replayed-log</code></td>
 <td>Don't print the console history the page replays on attach (webinspector.console.replay).</td>
 </tr>
+<tr>
+<td><code>--no-rewrite</code></td>
+<td>Evaluate each line exactly as typed: no top-level await, and a let, const or class cannot be declared again. --automation never rewrites.</td>
+</tr>
 </tbody>
 </table>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
@@ -3003,6 +3007,10 @@ default install location.</p>
 <tr>
 <td><code>--pause-new-targets</code></td>
 <td>Attach to every JSContext an app creates before it runs and stop it on its first statement (Safari's "Automatically Pause Connecting to JSContexts"); open it from the landing page to land on the pause. Sets the initial state of the landing page's "Pause new JSContexts on launch" switch.</td>
+</tr>
+<tr>
+<td><code>--no-console-rewrite</code></td>
+<td>Evaluate DevTools console input exactly as typed: no top-level await, and a let, const or class cannot be declared again. Sets the initial state of the landing page's "Console: top-level await and re-declaration" switch.</td>
 </tr>
 <tr>
 <td><code>--trace &lt;path&gt;</code></td>
