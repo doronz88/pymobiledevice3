@@ -3019,6 +3019,10 @@ tab or an inspectable WebView and gives you a JavaScript prompt in your terminal
 own <code>console.log</code> output streams into the same terminal as it happens. Tab completion lists the
 real properties of live objects on the page (<code>document.</code>, <code>window.loc</code>...), and history (with
 suggestions as you type) persists across sessions. Ctrl+C abandons a slow evaluation, Ctrl+D exits.</p>
+<p>A line is read the way a browser console reads it: <code>await</code> works at the top level
+(<code>await fetch('/api').then(r =&gt; r.json())</code>), and a <code>let</code>, <code>const</code> or <code>class</code> can be typed again
+without "Can't create duplicate variable". <code>js-shell --no-rewrite</code> evaluates each line exactly as
+typed instead.</p>
 <p>With <code>--automation</code> the shell instead drives a fresh, automation-controlled Safari (or the app given
 by <code>--bundle-id</code>), which also needs Remote Automation enabled next to Web Inspector. For
 an IPython prompt with the Python automation objects, use <code>webinspector shell</code>.</p>
@@ -3078,6 +3082,25 @@ as <code>Runtime.bindingCalled</code>; the console's <code>inspect()</code> beco
 the <code>NodeRuntime</code>, <code>NodeWorker</code> and <code>NodeTracing</code> domains an editor enables on attach are
 acknowledged (WebKit has none of them). A URL breakpoint set before its script exists binds and
 reports <code>Debugger.breakpointResolved</code> once the script loads, as it would against Node.js.</p>
+<p>The console, for a page as for a <code>JSContext</code>, takes what Chrome's does: <code>await</code> at the top
+level, and a <code>let</code>, <code>const</code> or <code>class</code> typed a second time. JavaScriptCore refuses both, so the
+bridge rewrites console input (and only that - what a client sends with <code>replMode</code>; a snippet,
+a page's own scripts and an automation client's <code>evaluate()</code> are untouched). A top-level
+declaration is split in two: the name is declared once, as the global <code>let</code> it was typed as,
+and the value is assigned to it, which can be repeated and can happen inside the async function
+that input with a top-level <code>await</code> runs in. Functions, <code>var</code>s and everything inside a block or
+a function are left as they are, so a script pasted into the console gets the scopes it would
+have in a browser's console. The visible differences:</p>
+<ul>
+<li>a <code>const</code> made in the console can be assigned to, and a name can be read before the line
+  that declares it has run (it is <code>undefined</code>, not a <code>ReferenceError</code>);</li>
+<li>a destructuring declaration (<code>const {a, b} = obj</code>) cannot be typed a second time, and with a
+  top-level <code>await</code> in the same input its names become properties of the global object;</li>
+<li>a top-level <code>await</code> is not available while paused at a breakpoint.</li>
+</ul>
+<p>To have console input evaluated exactly as typed, start the bridge with <code>--no-console-rewrite</code> or
+turn off <strong>Console: top-level await and re-declaration</strong> on the landing page; the switch applies
+at once, to the consoles already open as well.</p>
 <h2 id="memory-and-performance-panels">Memory and Performance panels<a class="headerlink" href="#memory-and-performance-panels" title="Permanent link">&para;</a></h2>
 <p>WebKit records the same three things Chrome's profiling panels read - a heap snapshot,
 sampled call stacks and a log of main-thread work - in formats of its own, so the bridge
