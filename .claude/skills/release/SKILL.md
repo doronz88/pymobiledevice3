@@ -40,6 +40,10 @@ description: Cut a new pymobiledevice3 release — create the GitHub release (wh
      `✨` new feature · `🐛` bug fix · `📚`/`📝` docs · other emoji as fitting.
    - A short prose paragraph explaining the user-visible impact, plus a fenced ```shell``` example
      for new commands/features.
+   - Describe what changed, never how it was produced. No process narration ("I built a test app
+     and ran...", "I drove both clients through 75 scenarios and fixed what broke"); state the
+     change and, where it matters, what it was verified on: "Fixes for X, verified on iOS
+     18.6/26.4/27.2:".
 
 5. **Rewrite `## What's Changed` as a commit history**, not the PR-link list `--generate-notes`
    produces. One line per commit since the previous tag, formatted
