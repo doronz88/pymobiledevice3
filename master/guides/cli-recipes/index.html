@@ -3605,85 +3605,105 @@ per boot with:</p>
 <a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a><span class="c1"># Fail instead of returning a generic placeholder when the app has no icon</span>
 <a id="__codelineno-21-9" name="__codelineno-21-9" href="#__codelineno-21-9"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>fetch-app-icon<span class="w"> </span>com.example.app<span class="w"> </span>/path/to/icon.png<span class="w"> </span>--no-placeholder
 </code></pre></div>
-<h3 id="hid-input">HID input<a class="headerlink" href="#hid-input" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="c1"># Press a named hardware button (home, lock, volume-up, volume-down, mute, siri)</span>
-<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>button<span class="w"> </span>home<span class="w"> </span>press
+<p>StandBy and motion, each stream printing one JSON line per update until interrupted (checked on
+iOS 27.3 with Xcode 27.2's DDI; a device or DDI without them reports the feature as unsupported):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="c1"># Whether StandBy and the lock screen are showing, now and on every change</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>monitor-standby-state
 <a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>
-<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="c1"># Hold/release a named button (states: down, up, canceled)</span>
-<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>button<span class="w"> </span>volume-up<span class="w"> </span>down
-<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>button<span class="w"> </span>volume-up<span class="w"> </span>up
-<a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a>
-<a id="__codelineno-22-8" name="__codelineno-22-8" href="#__codelineno-22-8"></a><span class="c1"># Press by raw HID (usage_page, usage_code) — decimal or 0xHEX</span>
-<a id="__codelineno-22-9" name="__codelineno-22-9" href="#__codelineno-22-9"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>raw-button<span class="w"> </span>0x0C<span class="w"> </span>0x40<span class="w"> </span>press
-<a id="__codelineno-22-10" name="__codelineno-22-10" href="#__codelineno-22-10"></a>
-<a id="__codelineno-22-11" name="__codelineno-22-11" href="#__codelineno-22-11"></a><span class="c1"># Touch, with X/Y as fractions of the screen (0..1); no media stream needed</span>
-<a id="__codelineno-22-12" name="__codelineno-22-12" href="#__codelineno-22-12"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>tap<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.5
-<a id="__codelineno-22-13" name="__codelineno-22-13" href="#__codelineno-22-13"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>drag<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.8<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.2
-<a id="__codelineno-22-14" name="__codelineno-22-14" href="#__codelineno-22-14"></a>
-<a id="__codelineno-22-15" name="__codelineno-22-15" href="#__codelineno-22-15"></a><span class="c1"># Swipe up from the bottom edge (home)</span>
-<a id="__codelineno-22-16" name="__codelineno-22-16" href="#__codelineno-22-16"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>drag<span class="w"> </span>--edge<span class="w"> </span>bottom<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.995<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.6
-<a id="__codelineno-22-17" name="__codelineno-22-17" href="#__codelineno-22-17"></a>
-<a id="__codelineno-22-18" name="__codelineno-22-18" href="#__codelineno-22-18"></a><span class="c1"># Pinch out with a second finger</span>
-<a id="__codelineno-22-19" name="__codelineno-22-19" href="#__codelineno-22-19"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>drag<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.45<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.25<span class="w"> </span>--second<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.55<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.75
-<a id="__codelineno-22-20" name="__codelineno-22-20" href="#__codelineno-22-20"></a>
-<a id="__codelineno-22-21" name="__codelineno-22-21" href="#__codelineno-22-21"></a><span class="c1"># List the device's registered HID surfaces (each has a _ServiceID).</span>
-<a id="__codelineno-22-22" name="__codelineno-22-22" href="#__codelineno-22-22"></a><span class="c1"># Touch goes via 257 (mainTouchscreen) or 1281 (touchscreenGesture).</span>
-<a id="__codelineno-22-23" name="__codelineno-22-23" href="#__codelineno-22-23"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>list-connected
-<a id="__codelineno-22-24" name="__codelineno-22-24" href="#__codelineno-22-24"></a>
-<a id="__codelineno-22-25" name="__codelineno-22-25" href="#__codelineno-22-25"></a><span class="c1"># Deliver a raw HID report to a connected surface. The layout is</span>
-<a id="__codelineno-22-26" name="__codelineno-22-26" href="#__codelineno-22-26"></a><span class="c1"># surface-specific; capture devicectl traffic with misc/remotexpc_sniffer.py</span>
-<a id="__codelineno-22-27" name="__codelineno-22-27" href="#__codelineno-22-27"></a><span class="c1"># (in a source checkout) to learn it for a new surface.</span>
-<a id="__codelineno-22-28" name="__codelineno-22-28" href="#__codelineno-22-28"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>send-report<span class="w"> </span><span class="m">1281</span><span class="w"> </span>HEX_REPORT
-<a id="__codelineno-22-29" name="__codelineno-22-29" href="#__codelineno-22-29"></a>
-<a id="__codelineno-22-30" name="__codelineno-22-30" href="#__codelineno-22-30"></a><span class="c1"># --- touch gestures (the media stream they need is managed automatically) ---</span>
-<a id="__codelineno-22-31" name="__codelineno-22-31" href="#__codelineno-22-31"></a><span class="c1">#</span>
-<a id="__codelineno-22-32" name="__codelineno-22-32" href="#__codelineno-22-32"></a><span class="c1"># Each command runs a mirroring session, which takes the device's one media</span>
-<a id="__codelineno-22-33" name="__codelineno-22-33" href="#__codelineno-22-33"></a><span class="c1"># stream and interrupts the camera. For taps and drags with one or two</span>
-<a id="__codelineno-22-34" name="__codelineno-22-34" href="#__codelineno-22-34"></a><span class="c1"># fingers, prefer `hid tap` / `hid drag` above; these are for more fingers,</span>
-<a id="__codelineno-22-35" name="__codelineno-22-35" href="#__codelineno-22-35"></a><span class="c1"># pointer swipes, batched sessions and the keyboard.</span>
-<a id="__codelineno-22-36" name="__codelineno-22-36" href="#__codelineno-22-36"></a><span class="c1">#</span>
-<a id="__codelineno-22-37" name="__codelineno-22-37" href="#__codelineno-22-37"></a><span class="c1"># X/Y are UInt16 (0..65535) normalised across the device's screen, so</span>
-<a id="__codelineno-22-38" name="__codelineno-22-38" href="#__codelineno-22-38"></a><span class="c1"># (0, 0) is top-left and (65535, 65535) is bottom-right regardless of the</span>
-<a id="__codelineno-22-39" name="__codelineno-22-39" href="#__codelineno-22-39"></a><span class="c1"># device's pixel resolution. Useful anchors regardless of model:</span>
-<a id="__codelineno-22-40" name="__codelineno-22-40" href="#__codelineno-22-40"></a><span class="c1">#   center                (32768, 32768)</span>
-<a id="__codelineno-22-41" name="__codelineno-22-41" href="#__codelineno-22-41"></a><span class="c1">#   top-center            (32768,  5000)</span>
-<a id="__codelineno-22-42" name="__codelineno-22-42" href="#__codelineno-22-42"></a><span class="c1">#   bottom-center         (32768, 60000)</span>
-<a id="__codelineno-22-43" name="__codelineno-22-43" href="#__codelineno-22-43"></a><span class="c1">#   home-indicator area   (32768, 62000+)</span>
-<a id="__codelineno-22-44" name="__codelineno-22-44" href="#__codelineno-22-44"></a><span class="c1">#</span>
-<a id="__codelineno-22-45" name="__codelineno-22-45" href="#__codelineno-22-45"></a><span class="c1"># On a device with several displays, the gestures go to the display in use;</span>
-<a id="__codelineno-22-46" name="__codelineno-22-46" href="#__codelineno-22-46"></a><span class="c1"># --touch-service-id picks another display's touchscreen (see list-connected).</span>
-<a id="__codelineno-22-47" name="__codelineno-22-47" href="#__codelineno-22-47"></a><span class="c1">#</span>
-<a id="__codelineno-22-48" name="__codelineno-22-48" href="#__codelineno-22-48"></a><span class="c1"># To convert from pixel coordinates, query the device's pixel size first:</span>
-<a id="__codelineno-22-49" name="__codelineno-22-49" href="#__codelineno-22-49"></a><span class="c1">#   pymobiledevice3 developer core-device get-display-info</span>
-<a id="__codelineno-22-50" name="__codelineno-22-50" href="#__codelineno-22-50"></a><span class="c1">#       # → displays[0].currentMode.size = [828, 1792] for an iPhone 11, etc.</span>
-<a id="__codelineno-22-51" name="__codelineno-22-51" href="#__codelineno-22-51"></a><span class="c1"># then scale linearly: hid_x = round(px_x * 65535 / px_w).</span>
-<a id="__codelineno-22-52" name="__codelineno-22-52" href="#__codelineno-22-52"></a>
-<a id="__codelineno-22-53" name="__codelineno-22-53" href="#__codelineno-22-53"></a><span class="c1"># Tap at the screen center</span>
-<a id="__codelineno-22-54" name="__codelineno-22-54" href="#__codelineno-22-54"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>tap<span class="w"> </span>--<span class="w"> </span><span class="m">32768</span><span class="w"> </span><span class="m">32768</span>
-<a id="__codelineno-22-55" name="__codelineno-22-55" href="#__codelineno-22-55"></a>
-<a id="__codelineno-22-56" name="__codelineno-22-56" href="#__codelineno-22-56"></a><span class="c1"># Drag from near the top to near the bottom (e.g. pull-down)</span>
-<a id="__codelineno-22-57" name="__codelineno-22-57" href="#__codelineno-22-57"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>drag<span class="w"> </span>--<span class="w"> </span><span class="m">32768</span><span class="w"> </span><span class="m">5000</span><span class="w"> </span><span class="m">32768</span><span class="w"> </span><span class="m">60000</span>
-<a id="__codelineno-22-58" name="__codelineno-22-58" href="#__codelineno-22-58"></a>
-<a id="__codelineno-22-59" name="__codelineno-22-59" href="#__codelineno-22-59"></a><span class="c1"># Multi-finger (up to 5): two-finger tap at X Y pairs</span>
-<a id="__codelineno-22-60" name="__codelineno-22-60" href="#__codelineno-22-60"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>multi-tap<span class="w"> </span>--<span class="w"> </span><span class="m">26000</span><span class="w"> </span><span class="m">30000</span><span class="w"> </span><span class="m">40000</span><span class="w"> </span><span class="m">30000</span>
-<a id="__codelineno-22-61" name="__codelineno-22-61" href="#__codelineno-22-61"></a>
-<a id="__codelineno-22-62" name="__codelineno-22-62" href="#__codelineno-22-62"></a><span class="c1"># Multi-finger drag, X1 Y1 X2 Y2 (start, end) per finger: apart = zoom in,</span>
-<a id="__codelineno-22-63" name="__codelineno-22-63" href="#__codelineno-22-63"></a><span class="c1"># together = pinch, parallel = multi-finger swipe</span>
-<a id="__codelineno-22-64" name="__codelineno-22-64" href="#__codelineno-22-64"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>multi-drag<span class="w"> </span>--<span class="w"> </span><span class="m">28000</span><span class="w"> </span><span class="m">28000</span><span class="w"> </span><span class="m">12000</span><span class="w"> </span><span class="m">20000</span><span class="w"> </span><span class="m">37536</span><span class="w"> </span><span class="m">32000</span><span class="w"> </span><span class="m">53536</span><span class="w"> </span><span class="m">40000</span>
-<a id="__codelineno-22-65" name="__codelineno-22-65" href="#__codelineno-22-65"></a>
-<a id="__codelineno-22-66" name="__codelineno-22-66" href="#__codelineno-22-66"></a><span class="c1"># Pure pointer-motion gesture (moves cursor without registering a contact)</span>
-<a id="__codelineno-22-67" name="__codelineno-22-67" href="#__codelineno-22-67"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>swipe<span class="w"> </span>--<span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="m">400</span><span class="w"> </span><span class="m">700</span><span class="w"> </span><span class="m">400</span>
-<a id="__codelineno-22-68" name="__codelineno-22-68" href="#__codelineno-22-68"></a>
-<a id="__codelineno-22-69" name="__codelineno-22-69" href="#__codelineno-22-69"></a><span class="c1"># Batched gestures inside ONE media stream — reads stdin / a script file.</span>
-<a id="__codelineno-22-70" name="__codelineno-22-70" href="#__codelineno-22-70"></a><span class="c1"># Recognised lines: tap, drag, swipe, move, sleep (and # comments).</span>
-<a id="__codelineno-22-71" name="__codelineno-22-71" href="#__codelineno-22-71"></a><span class="nb">printf</span><span class="w"> </span><span class="s1">'tap 32768 32768\nsleep 0.3\ndrag 32768 5000 32768 60000\n'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-22-72" name="__codelineno-22-72" href="#__codelineno-22-72"></a><span class="w">    </span>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>session
-<a id="__codelineno-22-73" name="__codelineno-22-73" href="#__codelineno-22-73"></a>
-<a id="__codelineno-22-74" name="__codelineno-22-74" href="#__codelineno-22-74"></a><span class="c1"># --- keyboard (a virtual keyboard registered for the command) ---</span>
-<a id="__codelineno-22-75" name="__codelineno-22-75" href="#__codelineno-22-75"></a>
-<a id="__codelineno-22-76" name="__codelineno-22-76" href="#__codelineno-22-76"></a><span class="c1"># Type text (a newline presses Return), then remove the last two characters</span>
-<a id="__codelineno-22-77" name="__codelineno-22-77" href="#__codelineno-22-77"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span><span class="nb">type</span><span class="w"> </span><span class="s1">'Hello'</span>
-<a id="__codelineno-22-78" name="__codelineno-22-78" href="#__codelineno-22-78"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>key<span class="w"> </span>backspace<span class="w"> </span>--count<span class="w"> </span><span class="m">2</span>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="c1"># Which of the motion streams below the device offers</span>
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>get-motion-capabilities
+<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a>
+<a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a><span class="c1"># A foldable's hinge angle; report changes of 5 degrees or more, sampled twice a second</span>
+<a id="__codelineno-22-8" name="__codelineno-22-8" href="#__codelineno-22-8"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>monitor-hinge-angle<span class="w"> </span>--threshold<span class="w"> </span><span class="m">5</span><span class="w"> </span>--interval<span class="w"> </span><span class="m">0</span>.5
+<a id="__codelineno-22-9" name="__codelineno-22-9" href="#__codelineno-22-9"></a>
+<a id="__codelineno-22-10" name="__codelineno-22-10" href="#__codelineno-22-10"></a><span class="c1"># How the device is held: pitch, roll, yaw and a quaternion</span>
+<a id="__codelineno-22-11" name="__codelineno-22-11" href="#__codelineno-22-11"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>monitor-spatial-orientation
+<a id="__codelineno-22-12" name="__codelineno-22-12" href="#__codelineno-22-12"></a>
+<a id="__codelineno-22-13" name="__codelineno-22-13" href="#__codelineno-22-13"></a><span class="c1"># CoreMotion's device motion state</span>
+<a id="__codelineno-22-14" name="__codelineno-22-14" href="#__codelineno-22-14"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>monitor-motion-state
+<a id="__codelineno-22-15" name="__codelineno-22-15" href="#__codelineno-22-15"></a>
+<a id="__codelineno-22-16" name="__codelineno-22-16" href="#__codelineno-22-16"></a><span class="c1"># Hardware identifiers: ECID, chip and board IDs, serial number, Secure Element and eUICC IDs</span>
+<a id="__codelineno-22-17" name="__codelineno-22-17" href="#__codelineno-22-17"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>get-auth-listing-identifiers
+</code></pre></div>
+<h3 id="hid-input">HID input<a class="headerlink" href="#hid-input" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="c1"># Press a named hardware button (home, lock, volume-up, volume-down, mute, siri)</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>button<span class="w"> </span>home<span class="w"> </span>press
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="c1"># Hold/release a named button (states: down, up, canceled)</span>
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>button<span class="w"> </span>volume-up<span class="w"> </span>down
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>button<span class="w"> </span>volume-up<span class="w"> </span>up
+<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a>
+<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="c1"># Press by raw HID (usage_page, usage_code) — decimal or 0xHEX</span>
+<a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>raw-button<span class="w"> </span>0x0C<span class="w"> </span>0x40<span class="w"> </span>press
+<a id="__codelineno-23-10" name="__codelineno-23-10" href="#__codelineno-23-10"></a>
+<a id="__codelineno-23-11" name="__codelineno-23-11" href="#__codelineno-23-11"></a><span class="c1"># Touch, with X/Y as fractions of the screen (0..1); no media stream needed</span>
+<a id="__codelineno-23-12" name="__codelineno-23-12" href="#__codelineno-23-12"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>tap<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.5
+<a id="__codelineno-23-13" name="__codelineno-23-13" href="#__codelineno-23-13"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>drag<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.8<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.2
+<a id="__codelineno-23-14" name="__codelineno-23-14" href="#__codelineno-23-14"></a>
+<a id="__codelineno-23-15" name="__codelineno-23-15" href="#__codelineno-23-15"></a><span class="c1"># Swipe up from the bottom edge (home)</span>
+<a id="__codelineno-23-16" name="__codelineno-23-16" href="#__codelineno-23-16"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>drag<span class="w"> </span>--edge<span class="w"> </span>bottom<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.995<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.6
+<a id="__codelineno-23-17" name="__codelineno-23-17" href="#__codelineno-23-17"></a>
+<a id="__codelineno-23-18" name="__codelineno-23-18" href="#__codelineno-23-18"></a><span class="c1"># Pinch out with a second finger</span>
+<a id="__codelineno-23-19" name="__codelineno-23-19" href="#__codelineno-23-19"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>hid<span class="w"> </span>drag<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.45<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.25<span class="w"> </span>--second<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.55<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="m">0</span>.75
+<a id="__codelineno-23-20" name="__codelineno-23-20" href="#__codelineno-23-20"></a>
+<a id="__codelineno-23-21" name="__codelineno-23-21" href="#__codelineno-23-21"></a><span class="c1"># List the device's registered HID surfaces (each has a _ServiceID).</span>
+<a id="__codelineno-23-22" name="__codelineno-23-22" href="#__codelineno-23-22"></a><span class="c1"># Touch goes via 257 (mainTouchscreen) or 1281 (touchscreenGesture).</span>
+<a id="__codelineno-23-23" name="__codelineno-23-23" href="#__codelineno-23-23"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>list-connected
+<a id="__codelineno-23-24" name="__codelineno-23-24" href="#__codelineno-23-24"></a>
+<a id="__codelineno-23-25" name="__codelineno-23-25" href="#__codelineno-23-25"></a><span class="c1"># Deliver a raw HID report to a connected surface. The layout is</span>
+<a id="__codelineno-23-26" name="__codelineno-23-26" href="#__codelineno-23-26"></a><span class="c1"># surface-specific; capture devicectl traffic with misc/remotexpc_sniffer.py</span>
+<a id="__codelineno-23-27" name="__codelineno-23-27" href="#__codelineno-23-27"></a><span class="c1"># (in a source checkout) to learn it for a new surface.</span>
+<a id="__codelineno-23-28" name="__codelineno-23-28" href="#__codelineno-23-28"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>send-report<span class="w"> </span><span class="m">1281</span><span class="w"> </span>HEX_REPORT
+<a id="__codelineno-23-29" name="__codelineno-23-29" href="#__codelineno-23-29"></a>
+<a id="__codelineno-23-30" name="__codelineno-23-30" href="#__codelineno-23-30"></a><span class="c1"># --- touch gestures (the media stream they need is managed automatically) ---</span>
+<a id="__codelineno-23-31" name="__codelineno-23-31" href="#__codelineno-23-31"></a><span class="c1">#</span>
+<a id="__codelineno-23-32" name="__codelineno-23-32" href="#__codelineno-23-32"></a><span class="c1"># Each command runs a mirroring session, which takes the device's one media</span>
+<a id="__codelineno-23-33" name="__codelineno-23-33" href="#__codelineno-23-33"></a><span class="c1"># stream and interrupts the camera. For taps and drags with one or two</span>
+<a id="__codelineno-23-34" name="__codelineno-23-34" href="#__codelineno-23-34"></a><span class="c1"># fingers, prefer `hid tap` / `hid drag` above; these are for more fingers,</span>
+<a id="__codelineno-23-35" name="__codelineno-23-35" href="#__codelineno-23-35"></a><span class="c1"># pointer swipes, batched sessions and the keyboard.</span>
+<a id="__codelineno-23-36" name="__codelineno-23-36" href="#__codelineno-23-36"></a><span class="c1">#</span>
+<a id="__codelineno-23-37" name="__codelineno-23-37" href="#__codelineno-23-37"></a><span class="c1"># X/Y are UInt16 (0..65535) normalised across the device's screen, so</span>
+<a id="__codelineno-23-38" name="__codelineno-23-38" href="#__codelineno-23-38"></a><span class="c1"># (0, 0) is top-left and (65535, 65535) is bottom-right regardless of the</span>
+<a id="__codelineno-23-39" name="__codelineno-23-39" href="#__codelineno-23-39"></a><span class="c1"># device's pixel resolution. Useful anchors regardless of model:</span>
+<a id="__codelineno-23-40" name="__codelineno-23-40" href="#__codelineno-23-40"></a><span class="c1">#   center                (32768, 32768)</span>
+<a id="__codelineno-23-41" name="__codelineno-23-41" href="#__codelineno-23-41"></a><span class="c1">#   top-center            (32768,  5000)</span>
+<a id="__codelineno-23-42" name="__codelineno-23-42" href="#__codelineno-23-42"></a><span class="c1">#   bottom-center         (32768, 60000)</span>
+<a id="__codelineno-23-43" name="__codelineno-23-43" href="#__codelineno-23-43"></a><span class="c1">#   home-indicator area   (32768, 62000+)</span>
+<a id="__codelineno-23-44" name="__codelineno-23-44" href="#__codelineno-23-44"></a><span class="c1">#</span>
+<a id="__codelineno-23-45" name="__codelineno-23-45" href="#__codelineno-23-45"></a><span class="c1"># On a device with several displays, the gestures go to the display in use;</span>
+<a id="__codelineno-23-46" name="__codelineno-23-46" href="#__codelineno-23-46"></a><span class="c1"># --touch-service-id picks another display's touchscreen (see list-connected).</span>
+<a id="__codelineno-23-47" name="__codelineno-23-47" href="#__codelineno-23-47"></a><span class="c1">#</span>
+<a id="__codelineno-23-48" name="__codelineno-23-48" href="#__codelineno-23-48"></a><span class="c1"># To convert from pixel coordinates, query the device's pixel size first:</span>
+<a id="__codelineno-23-49" name="__codelineno-23-49" href="#__codelineno-23-49"></a><span class="c1">#   pymobiledevice3 developer core-device get-display-info</span>
+<a id="__codelineno-23-50" name="__codelineno-23-50" href="#__codelineno-23-50"></a><span class="c1">#       # → displays[0].currentMode.size = [828, 1792] for an iPhone 11, etc.</span>
+<a id="__codelineno-23-51" name="__codelineno-23-51" href="#__codelineno-23-51"></a><span class="c1"># then scale linearly: hid_x = round(px_x * 65535 / px_w).</span>
+<a id="__codelineno-23-52" name="__codelineno-23-52" href="#__codelineno-23-52"></a>
+<a id="__codelineno-23-53" name="__codelineno-23-53" href="#__codelineno-23-53"></a><span class="c1"># Tap at the screen center</span>
+<a id="__codelineno-23-54" name="__codelineno-23-54" href="#__codelineno-23-54"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>tap<span class="w"> </span>--<span class="w"> </span><span class="m">32768</span><span class="w"> </span><span class="m">32768</span>
+<a id="__codelineno-23-55" name="__codelineno-23-55" href="#__codelineno-23-55"></a>
+<a id="__codelineno-23-56" name="__codelineno-23-56" href="#__codelineno-23-56"></a><span class="c1"># Drag from near the top to near the bottom (e.g. pull-down)</span>
+<a id="__codelineno-23-57" name="__codelineno-23-57" href="#__codelineno-23-57"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>drag<span class="w"> </span>--<span class="w"> </span><span class="m">32768</span><span class="w"> </span><span class="m">5000</span><span class="w"> </span><span class="m">32768</span><span class="w"> </span><span class="m">60000</span>
+<a id="__codelineno-23-58" name="__codelineno-23-58" href="#__codelineno-23-58"></a>
+<a id="__codelineno-23-59" name="__codelineno-23-59" href="#__codelineno-23-59"></a><span class="c1"># Multi-finger (up to 5): two-finger tap at X Y pairs</span>
+<a id="__codelineno-23-60" name="__codelineno-23-60" href="#__codelineno-23-60"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>multi-tap<span class="w"> </span>--<span class="w"> </span><span class="m">26000</span><span class="w"> </span><span class="m">30000</span><span class="w"> </span><span class="m">40000</span><span class="w"> </span><span class="m">30000</span>
+<a id="__codelineno-23-61" name="__codelineno-23-61" href="#__codelineno-23-61"></a>
+<a id="__codelineno-23-62" name="__codelineno-23-62" href="#__codelineno-23-62"></a><span class="c1"># Multi-finger drag, X1 Y1 X2 Y2 (start, end) per finger: apart = zoom in,</span>
+<a id="__codelineno-23-63" name="__codelineno-23-63" href="#__codelineno-23-63"></a><span class="c1"># together = pinch, parallel = multi-finger swipe</span>
+<a id="__codelineno-23-64" name="__codelineno-23-64" href="#__codelineno-23-64"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>multi-drag<span class="w"> </span>--<span class="w"> </span><span class="m">28000</span><span class="w"> </span><span class="m">28000</span><span class="w"> </span><span class="m">12000</span><span class="w"> </span><span class="m">20000</span><span class="w"> </span><span class="m">37536</span><span class="w"> </span><span class="m">32000</span><span class="w"> </span><span class="m">53536</span><span class="w"> </span><span class="m">40000</span>
+<a id="__codelineno-23-65" name="__codelineno-23-65" href="#__codelineno-23-65"></a>
+<a id="__codelineno-23-66" name="__codelineno-23-66" href="#__codelineno-23-66"></a><span class="c1"># Pure pointer-motion gesture (moves cursor without registering a contact)</span>
+<a id="__codelineno-23-67" name="__codelineno-23-67" href="#__codelineno-23-67"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>swipe<span class="w"> </span>--<span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="m">400</span><span class="w"> </span><span class="m">700</span><span class="w"> </span><span class="m">400</span>
+<a id="__codelineno-23-68" name="__codelineno-23-68" href="#__codelineno-23-68"></a>
+<a id="__codelineno-23-69" name="__codelineno-23-69" href="#__codelineno-23-69"></a><span class="c1"># Batched gestures inside ONE media stream — reads stdin / a script file.</span>
+<a id="__codelineno-23-70" name="__codelineno-23-70" href="#__codelineno-23-70"></a><span class="c1"># Recognised lines: tap, drag, swipe, move, sleep (and # comments).</span>
+<a id="__codelineno-23-71" name="__codelineno-23-71" href="#__codelineno-23-71"></a><span class="nb">printf</span><span class="w"> </span><span class="s1">'tap 32768 32768\nsleep 0.3\ndrag 32768 5000 32768 60000\n'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-23-72" name="__codelineno-23-72" href="#__codelineno-23-72"></a><span class="w">    </span>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>session
+<a id="__codelineno-23-73" name="__codelineno-23-73" href="#__codelineno-23-73"></a>
+<a id="__codelineno-23-74" name="__codelineno-23-74" href="#__codelineno-23-74"></a><span class="c1"># --- keyboard (a virtual keyboard registered for the command) ---</span>
+<a id="__codelineno-23-75" name="__codelineno-23-75" href="#__codelineno-23-75"></a>
+<a id="__codelineno-23-76" name="__codelineno-23-76" href="#__codelineno-23-76"></a><span class="c1"># Type text (a newline presses Return), then remove the last two characters</span>
+<a id="__codelineno-23-77" name="__codelineno-23-77" href="#__codelineno-23-77"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span><span class="nb">type</span><span class="w"> </span><span class="s1">'Hello'</span>
+<a id="__codelineno-23-78" name="__codelineno-23-78" href="#__codelineno-23-78"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>universal-hid-service<span class="w"> </span>key<span class="w"> </span>backspace<span class="w"> </span>--count<span class="w"> </span><span class="m">2</span>
 </code></pre></div>
 <h3 id="screen-streaming-hevc-video">Screen streaming (HEVC video)<a class="headerlink" href="#screen-streaming-hevc-video" title="Permanent link">&para;</a></h3>
 <p>Two ways to view (and control) the device's screen live, both fed by the same
@@ -3702,34 +3722,34 @@ older devices never send the stream, so these commands refuse to start on them.<
   Mute / Siri. Add <code>--audio</code> to also play the device's system audio out of the
   host Mac's speakers.</li>
 </ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="c1"># Query what the device's media-stream server supports</span>
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>get-media-support-info
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>get-media-stream-server-status
-<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a>
-<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="c1"># Serve the device screen live to any modern browser (see notes above)</span>
-<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-web
-<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="c1"># then open http://127.0.0.1:8080/</span>
-<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a>
-<a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a><span class="c1"># On a device with several displays (a foldable) both show the display in use and follow a</span>
-<a id="__codelineno-23-10" name="__codelineno-23-10" href="#__codelineno-23-10"></a><span class="c1"># fold/unfold; pin one with --display-id (see get-display-info)</span>
-<a id="__codelineno-23-11" name="__codelineno-23-11" href="#__codelineno-23-11"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-web<span class="w"> </span>--display-id<span class="w"> </span><span class="m">2</span>
-<a id="__codelineno-23-12" name="__codelineno-23-12" href="#__codelineno-23-12"></a>
-<a id="__codelineno-23-13" name="__codelineno-23-13" href="#__codelineno-23-13"></a><span class="c1"># Serve the device screen as a VNC (RFB 3.8) server, macOS-only (see notes above)</span>
-<a id="__codelineno-23-14" name="__codelineno-23-14" href="#__codelineno-23-14"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-vnc
-<a id="__codelineno-23-15" name="__codelineno-23-15" href="#__codelineno-23-15"></a><span class="c1"># then Finder ⌘K -&gt; vnc://127.0.0.1:5901</span>
-<a id="__codelineno-23-16" name="__codelineno-23-16" href="#__codelineno-23-16"></a>
-<a id="__codelineno-23-17" name="__codelineno-23-17" href="#__codelineno-23-17"></a><span class="c1"># Either one, reachable from the rest of the LAN: bind every interface and set a password,</span>
-<a id="__codelineno-23-18" name="__codelineno-23-18" href="#__codelineno-23-18"></a><span class="c1"># since whoever reaches the port can both watch and control the device</span>
-<a id="__codelineno-23-19" name="__codelineno-23-19" href="#__codelineno-23-19"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-web<span class="w"> </span>--bind<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--password<span class="w"> </span>s3cret
-<a id="__codelineno-23-20" name="__codelineno-23-20" href="#__codelineno-23-20"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-vnc<span class="w"> </span>--bind<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--password<span class="w"> </span>s3cret
-<a id="__codelineno-23-21" name="__codelineno-23-21" href="#__codelineno-23-21"></a>
-<a id="__codelineno-23-22" name="__codelineno-23-22" href="#__codelineno-23-22"></a><span class="c1"># Capture raw RTP/HEVC packets to a file (length-prefixed)</span>
-<a id="__codelineno-23-23" name="__codelineno-23-23" href="#__codelineno-23-23"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>start-video-stream<span class="w"> </span>/tmp/cap.rtp<span class="w"> </span>--duration<span class="w"> </span><span class="m">10</span>
-<a id="__codelineno-23-24" name="__codelineno-23-24" href="#__codelineno-23-24"></a>
-<a id="__codelineno-23-25" name="__codelineno-23-25" href="#__codelineno-23-25"></a><span class="c1"># Convert that capture to an Annex-B .h265 bitstream playable by ffplay/VLC</span>
-<a id="__codelineno-23-26" name="__codelineno-23-26" href="#__codelineno-23-26"></a><span class="c1"># (misc/rtp_dump.py is in a source checkout, not in the installed package)</span>
-<a id="__codelineno-23-27" name="__codelineno-23-27" href="#__codelineno-23-27"></a>misc/rtp_dump.py<span class="w"> </span>/tmp/cap.rtp<span class="w"> </span>/tmp/cap.h265
-<a id="__codelineno-23-28" name="__codelineno-23-28" href="#__codelineno-23-28"></a>ffplay<span class="w"> </span>-framerate<span class="w"> </span><span class="m">60</span><span class="w"> </span>/tmp/cap.h265
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="c1"># Query what the device's media-stream server supports</span>
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>get-media-support-info
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>get-media-stream-server-status
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>
+<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="c1"># Serve the device screen live to any modern browser (see notes above)</span>
+<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-web
+<a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="c1"># then open http://127.0.0.1:8080/</span>
+<a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a>
+<a id="__codelineno-24-9" name="__codelineno-24-9" href="#__codelineno-24-9"></a><span class="c1"># On a device with several displays (a foldable) both show the display in use and follow a</span>
+<a id="__codelineno-24-10" name="__codelineno-24-10" href="#__codelineno-24-10"></a><span class="c1"># fold/unfold; pin one with --display-id (see get-display-info)</span>
+<a id="__codelineno-24-11" name="__codelineno-24-11" href="#__codelineno-24-11"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-web<span class="w"> </span>--display-id<span class="w"> </span><span class="m">2</span>
+<a id="__codelineno-24-12" name="__codelineno-24-12" href="#__codelineno-24-12"></a>
+<a id="__codelineno-24-13" name="__codelineno-24-13" href="#__codelineno-24-13"></a><span class="c1"># Serve the device screen as a VNC (RFB 3.8) server, macOS-only (see notes above)</span>
+<a id="__codelineno-24-14" name="__codelineno-24-14" href="#__codelineno-24-14"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-vnc
+<a id="__codelineno-24-15" name="__codelineno-24-15" href="#__codelineno-24-15"></a><span class="c1"># then Finder ⌘K -&gt; vnc://127.0.0.1:5901</span>
+<a id="__codelineno-24-16" name="__codelineno-24-16" href="#__codelineno-24-16"></a>
+<a id="__codelineno-24-17" name="__codelineno-24-17" href="#__codelineno-24-17"></a><span class="c1"># Either one, reachable from the rest of the LAN: bind every interface and set a password,</span>
+<a id="__codelineno-24-18" name="__codelineno-24-18" href="#__codelineno-24-18"></a><span class="c1"># since whoever reaches the port can both watch and control the device</span>
+<a id="__codelineno-24-19" name="__codelineno-24-19" href="#__codelineno-24-19"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-web<span class="w"> </span>--bind<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--password<span class="w"> </span>s3cret
+<a id="__codelineno-24-20" name="__codelineno-24-20" href="#__codelineno-24-20"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-vnc<span class="w"> </span>--bind<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--password<span class="w"> </span>s3cret
+<a id="__codelineno-24-21" name="__codelineno-24-21" href="#__codelineno-24-21"></a>
+<a id="__codelineno-24-22" name="__codelineno-24-22" href="#__codelineno-24-22"></a><span class="c1"># Capture raw RTP/HEVC packets to a file (length-prefixed)</span>
+<a id="__codelineno-24-23" name="__codelineno-24-23" href="#__codelineno-24-23"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>start-video-stream<span class="w"> </span>/tmp/cap.rtp<span class="w"> </span>--duration<span class="w"> </span><span class="m">10</span>
+<a id="__codelineno-24-24" name="__codelineno-24-24" href="#__codelineno-24-24"></a>
+<a id="__codelineno-24-25" name="__codelineno-24-25" href="#__codelineno-24-25"></a><span class="c1"># Convert that capture to an Annex-B .h265 bitstream playable by ffplay/VLC</span>
+<a id="__codelineno-24-26" name="__codelineno-24-26" href="#__codelineno-24-26"></a><span class="c1"># (misc/rtp_dump.py is in a source checkout, not in the installed package)</span>
+<a id="__codelineno-24-27" name="__codelineno-24-27" href="#__codelineno-24-27"></a>misc/rtp_dump.py<span class="w"> </span>/tmp/cap.rtp<span class="w"> </span>/tmp/cap.h265
+<a id="__codelineno-24-28" name="__codelineno-24-28" href="#__codelineno-24-28"></a>ffplay<span class="w"> </span>-framerate<span class="w"> </span><span class="m">60</span><span class="w"> </span>/tmp/cap.h265
 </code></pre></div>
 <p>Both can share the clipboard with the device, in both directions:</p>
 <ul>
@@ -3749,7 +3769,7 @@ older devices never send the stream, so these commands refuse to start on them.<
   Extended Clipboard pseudo-encoding (TigerVNC, noVNC, …); other clients get
   the classic Latin-1 message.</li>
 </ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-vnc<span class="w"> </span>--share-clipboard
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>display<span class="w"> </span>serve-vnc<span class="w"> </span>--share-clipboard
 </code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">Camera and microphone conflicts</p>
@@ -3764,40 +3784,40 @@ record silence or black video, so stop mirroring before capturing with
 them.</p>
 </div>
 <h3 id="location">Location<a class="headerlink" href="#location" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="c1"># List the location-simulation scenarios baked into the device</span>
-<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>location<span class="w"> </span>available-scenarios
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="c1"># List the location-simulation scenarios baked into the device</span>
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>core-device<span class="w"> </span>location<span class="w"> </span>available-scenarios
 </code></pre></div>
 <h2 id="webinspector-automation">WebInspector Automation<a class="headerlink" href="#webinspector-automation" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="c1"># JavaScript shell on open tab (requires Web Inspector enabled: Settings -&gt; Apps -&gt; Safari -&gt;</span>
-<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="c1"># Advanced, or Settings -&gt; Safari -&gt; Advanced before iOS 18)</span>
-<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell
-<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>
-<a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="c1"># JavaScript shell filtered to one app's WebViews</span>
-<a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell<span class="w"> </span>--bundle-id<span class="w"> </span>com.example.MyApp
-<a id="__codelineno-26-7" name="__codelineno-26-7" href="#__codelineno-26-7"></a>
-<a id="__codelineno-26-8" name="__codelineno-26-8" href="#__codelineno-26-8"></a><span class="c1"># JavaScript shell without inspector console events</span>
-<a id="__codelineno-26-9" name="__codelineno-26-9" href="#__codelineno-26-9"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell<span class="w"> </span>--no-console-enable
-<a id="__codelineno-26-10" name="__codelineno-26-10" href="#__codelineno-26-10"></a>
-<a id="__codelineno-26-11" name="__codelineno-26-11" href="#__codelineno-26-11"></a><span class="c1"># JavaScript shell without the console history the page replays on attach</span>
-<a id="__codelineno-26-12" name="__codelineno-26-12" href="#__codelineno-26-12"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell<span class="w"> </span>--no-replayed-log
-<a id="__codelineno-26-13" name="__codelineno-26-13" href="#__codelineno-26-13"></a>
-<a id="__codelineno-26-14" name="__codelineno-26-14" href="#__codelineno-26-14"></a><span class="c1"># List opened tabs</span>
-<a id="__codelineno-26-15" name="__codelineno-26-15" href="#__codelineno-26-15"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>opened-tabs
-<a id="__codelineno-26-16" name="__codelineno-26-16" href="#__codelineno-26-16"></a>
-<a id="__codelineno-26-17" name="__codelineno-26-17" href="#__codelineno-26-17"></a><span class="c1"># JavaScript shell on automation tab (requires Remote Automation enabled, next to Web Inspector)</span>
-<a id="__codelineno-26-18" name="__codelineno-26-18" href="#__codelineno-26-18"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell<span class="w"> </span>--automation
-<a id="__codelineno-26-19" name="__codelineno-26-19" href="#__codelineno-26-19"></a>
-<a id="__codelineno-26-20" name="__codelineno-26-20" href="#__codelineno-26-20"></a><span class="c1"># JavaScript automation shell for a specific app</span>
-<a id="__codelineno-26-21" name="__codelineno-26-21" href="#__codelineno-26-21"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell<span class="w"> </span>--automation<span class="w"> </span>--bundle-id<span class="w"> </span>com.example.MyApp
-<a id="__codelineno-26-22" name="__codelineno-26-22" href="#__codelineno-26-22"></a>
-<a id="__codelineno-26-23" name="__codelineno-26-23" href="#__codelineno-26-23"></a><span class="c1"># Launch automation session to URL</span>
-<a id="__codelineno-26-24" name="__codelineno-26-24" href="#__codelineno-26-24"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>launch<span class="w"> </span>URL
-<a id="__codelineno-26-25" name="__codelineno-26-25" href="#__codelineno-26-25"></a>
-<a id="__codelineno-26-26" name="__codelineno-26-26" href="#__codelineno-26-26"></a><span class="c1"># Selenium-like interactive shell</span>
-<a id="__codelineno-26-27" name="__codelineno-26-27" href="#__codelineno-26-27"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>shell
-<a id="__codelineno-26-28" name="__codelineno-26-28" href="#__codelineno-26-28"></a>
-<a id="__codelineno-26-29" name="__codelineno-26-29" href="#__codelineno-26-29"></a><span class="c1"># CDP bridge: debug pages with Chrome DevTools or VS Code</span>
-<a id="__codelineno-26-30" name="__codelineno-26-30" href="#__codelineno-26-30"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>cdp
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="c1"># JavaScript shell on open tab (requires Web Inspector enabled: Settings -&gt; Apps -&gt; Safari -&gt;</span>
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="c1"># Advanced, or Settings -&gt; Safari -&gt; Advanced before iOS 18)</span>
+<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell
+<a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a>
+<a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a><span class="c1"># JavaScript shell filtered to one app's WebViews</span>
+<a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell<span class="w"> </span>--bundle-id<span class="w"> </span>com.example.MyApp
+<a id="__codelineno-27-7" name="__codelineno-27-7" href="#__codelineno-27-7"></a>
+<a id="__codelineno-27-8" name="__codelineno-27-8" href="#__codelineno-27-8"></a><span class="c1"># JavaScript shell without inspector console events</span>
+<a id="__codelineno-27-9" name="__codelineno-27-9" href="#__codelineno-27-9"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell<span class="w"> </span>--no-console-enable
+<a id="__codelineno-27-10" name="__codelineno-27-10" href="#__codelineno-27-10"></a>
+<a id="__codelineno-27-11" name="__codelineno-27-11" href="#__codelineno-27-11"></a><span class="c1"># JavaScript shell without the console history the page replays on attach</span>
+<a id="__codelineno-27-12" name="__codelineno-27-12" href="#__codelineno-27-12"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell<span class="w"> </span>--no-replayed-log
+<a id="__codelineno-27-13" name="__codelineno-27-13" href="#__codelineno-27-13"></a>
+<a id="__codelineno-27-14" name="__codelineno-27-14" href="#__codelineno-27-14"></a><span class="c1"># List opened tabs</span>
+<a id="__codelineno-27-15" name="__codelineno-27-15" href="#__codelineno-27-15"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>opened-tabs
+<a id="__codelineno-27-16" name="__codelineno-27-16" href="#__codelineno-27-16"></a>
+<a id="__codelineno-27-17" name="__codelineno-27-17" href="#__codelineno-27-17"></a><span class="c1"># JavaScript shell on automation tab (requires Remote Automation enabled, next to Web Inspector)</span>
+<a id="__codelineno-27-18" name="__codelineno-27-18" href="#__codelineno-27-18"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell<span class="w"> </span>--automation
+<a id="__codelineno-27-19" name="__codelineno-27-19" href="#__codelineno-27-19"></a>
+<a id="__codelineno-27-20" name="__codelineno-27-20" href="#__codelineno-27-20"></a><span class="c1"># JavaScript automation shell for a specific app</span>
+<a id="__codelineno-27-21" name="__codelineno-27-21" href="#__codelineno-27-21"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>js-shell<span class="w"> </span>--automation<span class="w"> </span>--bundle-id<span class="w"> </span>com.example.MyApp
+<a id="__codelineno-27-22" name="__codelineno-27-22" href="#__codelineno-27-22"></a>
+<a id="__codelineno-27-23" name="__codelineno-27-23" href="#__codelineno-27-23"></a><span class="c1"># Launch automation session to URL</span>
+<a id="__codelineno-27-24" name="__codelineno-27-24" href="#__codelineno-27-24"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>launch<span class="w"> </span>URL
+<a id="__codelineno-27-25" name="__codelineno-27-25" href="#__codelineno-27-25"></a>
+<a id="__codelineno-27-26" name="__codelineno-27-26" href="#__codelineno-27-26"></a><span class="c1"># Selenium-like interactive shell</span>
+<a id="__codelineno-27-27" name="__codelineno-27-27" href="#__codelineno-27-27"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>shell
+<a id="__codelineno-27-28" name="__codelineno-27-28" href="#__codelineno-27-28"></a>
+<a id="__codelineno-27-29" name="__codelineno-27-29" href="#__codelineno-27-29"></a><span class="c1"># CDP bridge: debug pages with Chrome DevTools or VS Code</span>
+<a id="__codelineno-27-30" name="__codelineno-27-30" href="#__codelineno-27-30"></a>pymobiledevice3<span class="w"> </span>webinspector<span class="w"> </span>cdp
 </code></pre></div>
 <p>See <a href="../webview-debugging/">WebView debugging</a> for the CDP bridge and the device setup in detail.</p>
 
