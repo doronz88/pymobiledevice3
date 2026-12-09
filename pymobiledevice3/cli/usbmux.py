@@ -7,7 +7,15 @@ import typer
 from typer_injector import InjectingTyper
 
 from pymobiledevice3 import usbmux
-from pymobiledevice3.cli.cli_common import USBMUX_ENV_VARS, USBMUX_OPTION_HELP, async_command, print_json
+from pymobiledevice3.cli.cli_common import (
+    UDID_ENV_VAR,
+    USBMUX_ENV_VARS,
+    USBMUX_OPTION_HELP,
+    async_command,
+    print_json,
+    prompt_device_list,
+)
+from pymobiledevice3.exceptions import NoDeviceConnectedError
 from pymobiledevice3.lockdown import create_using_usbmux
 from pymobiledevice3.tcp_forwarder import UsbmuxTcpForwarder
 
@@ -19,6 +27,17 @@ cli = InjectingTyper(
     help="Inspect usbmuxd-connected devices and forward TCP ports to them.",
     no_args_is_help=True,
 )
+
+
+async def _resolve_forward_serial(serial: Optional[str], usbmux_address: Optional[str]) -> str:
+    """Pick the one device a forwarder serves, asking when several are attached."""
+    if serial is not None:
+        return serial
+    # a device attached over both USB and Wi-Fi is listed twice
+    serials = list(dict.fromkeys(device.serial for device in await usbmux.list_devices(usbmux_address=usbmux_address)))
+    if not serials:
+        raise NoDeviceConnectedError()
+    return serials[0] if len(serials) == 1 else prompt_device_list(serials)
 
 
 @cli.command("forward")
@@ -43,7 +62,12 @@ async def usbmux_forward(
     ] = None,
     serial: Annotated[
         Optional[str],
-        typer.Option("--serial", "--udid", help="Device serial/UDID to forward traffic to."),
+        typer.Option(
+            "--serial",
+            "--udid",
+            envvar=UDID_ENV_VAR,
+            help="Device serial/UDID to forward traffic to. Asks when omitted and several devices are attached.",
+        ),
     ] = None,
     host: Annotated[
         str,
@@ -55,7 +79,9 @@ async def usbmux_forward(
     ] = False,
 ) -> None:
     """Forward a local TCP port to a port on the device via usbmuxd (like `iproxy`); runs until Ctrl+C."""
-    # UsbmuxTcpForwarder's serial is annotated str, but None is supported (selects the only device)
+    # Resolved once: left unset, the forwarder would pick a device again for every connection
+    serial = await _resolve_forward_serial(serial, usbmux_address)
+    logger.info("Forwarding %s:%d -> %s port %d", host, src_port, serial, dst_port)
     forwarder = UsbmuxTcpForwarder(serial, dst_port, src_port, usbmux_address=usbmux_address)
 
     if daemonize:
