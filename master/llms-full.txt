@@ -200,7 +200,8 @@ pymobiledevice3 usbmux list
 # On macOS this needs sudo: it pauses the host's remoted while it connects to each device
 sudo pymobiledevice3 bonjour rsd
 
-# Forward a host TCP port to a port on the device, over USB
+# Forward a host TCP port to a port on the device, over USB. With several devices attached it asks
+# which one; pass --udid to choose it up front
 pymobiledevice3 usbmux forward HOST_PORT DEVICE_PORT
 
 # Pair with an Apple TV over the network, typing in the PIN it displays. Open Settings > Remotes and
