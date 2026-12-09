@@ -79,8 +79,9 @@ publishes for the file, else ipsw.me's); a mismatching download is discarded.
 A single Ctrl-C stops the download and keeps the `.part`. If ipsw.me can't be
 reached, the picker reports it and exits.
 
-`--beta` lists the newest beta builds instead, from
-[AppleDB](https://appledb.dev) (ipsw.me has no betas), restricted to those with
+`--beta` lists the newest beta builds (and the RC of the newest beta train)
+instead, from [AppleDB](https://appledb.dev) (ipsw.me has no betas), restricted
+to those with
 an IPSW for the device: e.g. `27.2 beta 4: 24B5110a`. AppleDB's signing status
 is shown as `(unsigned)` but is only a hint; TSS decides at restore time.
 `--ipsw-dir`, resuming and SHA-256 verification work the same way.

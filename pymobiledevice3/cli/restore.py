@@ -294,7 +294,7 @@ def ipsw_ctx_dependency(
         bool,
         typer.Option(
             "--beta",
-            help="Choose among the newest beta builds (listed by AppleDB) instead of signed releases (ipsw.me).",
+            help="Choose among the newest beta and RC builds (listed by AppleDB) instead of signed releases (ipsw.me).",
         ),
     ] = False,
 ) -> contextlib.AbstractAsyncContextManager[IPSW]:
@@ -366,19 +366,24 @@ def query_ipswme(identifier: str, ipsw_dir: Optional[Path] = None) -> dict[str, 
 
 def query_appledb_betas(product_type: str, ipsw_dir: Optional[Path] = None) -> dict[str, Any]:
     """
-    Let the user pick one of the newest beta builds AppleDB lists an IPSW of for ``product_type``.
+    Let the user pick one of the newest beta (and RC) builds AppleDB lists an IPSW of for ``product_type``.
 
     Costs one ~44 KB index plus one ~100 KB entry per candidate build, fetched in parallel. AppleDB's
     signing status is only a hint (shown as "unsigned"); TSS decides during the restore.
     """
     os_str = "iPadOS" if product_type.startswith("iPad") else "iOS"
-    # Betas are <major><train><4 digits><letter>, e.g. 24B5110a; longer numbers are not betas
-    beta_key = re.compile(rf"{os_str};(\d+)([A-Z])(\d{{4}})([a-z])")
+    build_key = re.compile(rf"{os_str};(\d+)([A-Z])(\d+)([a-z]?)")
     try:
         index: list[str] = _appledb_get("index.json")
-        matches = [m for m in map(beta_key.fullmatch, index) if m is not None]
-        matches.sort(key=lambda m: (int(m[1]), m[2], int(m[3]), m[4]), reverse=True)
-        keys = [m[0] for m in matches[:APPLEDB_BETAS_TO_LIST]]
+        matches = [m for m in map(build_key.fullmatch, index) if m is not None]
+        # Newest first, a train's RCs (no letter suffix) ahead of its betas
+        matches.sort(key=lambda m: (int(m[1]), m[2], not m[4], int(m[3]), m[4]), reverse=True)
+        # Betas are <major><train><4 digits><letter>, e.g. 24B5110a; longer numbers are not betas
+        betas = [m for m in matches if m[4] and len(m[3]) == 4][:APPLEDB_BETAS_TO_LIST]
+        # An RC is keyed like a release (e.g. 24C65), so only its entry's "rc" flag tells them apart
+        rc_candidates = [m for m in matches if betas and not m[4] and m.group(1, 2) == betas[0].group(1, 2)]
+        candidates = rc_candidates[:APPLEDB_BETAS_TO_LIST] + betas
+        keys = [m[0] for m in candidates]
         with ThreadPoolExecutor(max_workers=len(keys) or 1) as pool:
             builds: list[dict[str, Any]] = list(pool.map(_appledb_get, [f"{key}.json" for key in keys]))
     except requests.RequestException as e:
@@ -386,7 +391,9 @@ def query_appledb_betas(product_type: str, ipsw_dir: Optional[Path] = None) -> d
         raise typer.Exit(code=1) from e
 
     firmwares: list[dict[str, Any]] = []
-    for build in builds:
+    for candidate, build in zip(candidates, builds):
+        if not candidate[4] and not build.get("rc"):
+            continue
         sources: list[dict[str, Any]] = build.get("sources", [])
         source = next((s for s in sources if s["type"] == "ipsw" and product_type in s["deviceMap"]), None)
         if source is None:
