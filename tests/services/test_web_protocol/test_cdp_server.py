@@ -28,9 +28,11 @@ from pymobiledevice3.exceptions import WebInspectorNotEnabledError
 from pymobiledevice3.lockdown import LockdownClient
 from pymobiledevice3.services.web_protocol.cdp_browser import PAGE_LOCKS, PAGE_TAKEOVERS
 from pymobiledevice3.services.web_protocol.cdp_server import (
+    CONSOLE_REWRITE_HINT,
     DEVTOOLS_FRONTEND_HOST,
     DEVTOOLS_FRONTEND_REV,
     OFFLINE_MESSAGE,
+    PAUSE_NEW_TARGETS_HINT,
     _fetch,
     _frontend_base,
     app,
@@ -4662,6 +4664,17 @@ async def test_landing_page_names_its_version_and_explains_chrome_inspect() -> N
     assert "<code>chrome://inspect/#devices</code>" in html
     # The bridge's own address, for Chrome's discovery list when it is not the default one.
     assert "add <code>t</code> under <b>Configure...</b>" in html
+
+
+@pytest.mark.asyncio
+async def test_landing_page_explains_its_switches_in_tooltips() -> None:
+    """What a switch does is its tooltip, not a paragraph pushing the target list down the page."""
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://t") as client:
+        html = (await client.get("/")).text
+
+    assert f'<label class="toggle" title="{escape(PAUSE_NEW_TARGETS_HINT)}">' in html
+    assert f'<label class="toggle" title="{escape(CONSOLE_REWRITE_HINT)}">' in html
+    assert 'class="hint"' not in html
 
 
 @pytest.mark.asyncio

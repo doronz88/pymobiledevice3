@@ -109,10 +109,18 @@ INDEX_POLL_INTERVAL_MS = 750
 # The project logo, served as the landing page's favicon and header image (see serve_logo).
 LOGO_PNG = (importlib.resources.files(pymobiledevice3.resources) / "webinspector" / "logo.png").read_bytes()
 
-# Label of the landing page's pause-on-launch switch (see pause_new_targets endpoints).
+# Label and tooltip of the landing page's pause-on-launch switch (see pause_new_targets endpoints).
 PAUSE_NEW_TARGETS_LABEL = "Pause new JSContexts on launch"
-# Label of the landing page's console switch (see console_rewrite endpoints).
+PAUSE_NEW_TARGETS_HINT = (
+    "Attaches to every JSContext an app creates before it runs and stops it on its first statement; "
+    "open it from the list to land on the pause. Pages cannot be held before they run."
+)
+# Label and tooltip of the landing page's console switch (see console_rewrite endpoints).
 CONSOLE_REWRITE_LABEL = "Console: top-level await and re-declaration"
+CONSOLE_REWRITE_HINT = (
+    "Rewrites what is typed into the DevTools console so that await works at the top level and a "
+    "let, const or class can be declared again. Off evaluates console input exactly as typed."
+)
 
 # Badge shown next to a debuggable's title: (text, tooltip). "paused" is a JSContext the bridge is
 # holding on its first statement; the other two say who is debugging it right now - the device
@@ -224,7 +232,6 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--muted
 .toggle input:checked + .switch { background: var(--accent); }
 .toggle input:checked + .switch::after { transform: translateX(14px); }
 .toggle input:focus-visible + .switch { outline: 2px solid var(--accent); outline-offset: 2px; }
-.hint { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--muted); }
 details.app + details.app { margin-top: 16px; }
 .app-header { display: flex; align-items: center; gap: 8px; margin: 0 0 6px 2px; cursor: pointer; list-style: none; }
 .app-header::-webkit-details-marker { display: none; }
@@ -776,16 +783,12 @@ async def index(request: Request) -> HTMLResponse:
         "<main><header>"
         '<img class="logo" src="/logo.png" alt="">'
         f"<h1>Web Inspector<small>{product} &middot; inspectable pages and JSContexts on the device</small></h1>"
-        f'<label class="toggle"><input type="checkbox" id="pause-new-targets"{checked}>'
+        f'<label class="toggle" title="{escape(PAUSE_NEW_TARGETS_HINT)}">'
+        f'<input type="checkbox" id="pause-new-targets"{checked}>'
         f'<span class="switch"></span>{PAUSE_NEW_TARGETS_LABEL}</label>'
-        '<p class="hint">Attaches to every JSContext an app creates before it runs and stops it on its '
-        "first statement; open it from the list to land on the pause. "
-        "Pages cannot be held before they run.</p>"
-        f'<label class="toggle"><input type="checkbox" id="console-rewrite"{rewriting}>'
+        f'<label class="toggle" title="{escape(CONSOLE_REWRITE_HINT)}">'
+        f'<input type="checkbox" id="console-rewrite"{rewriting}>'
         f'<span class="switch"></span>{CONSOLE_REWRITE_LABEL}</label>'
-        '<p class="hint">Rewrites what is typed into the DevTools console so that <code>await</code> works '
-        "at the top level and a <code>let</code>, <code>const</code> or <code>class</code> can be declared "
-        "again. Off evaluates console input exactly as typed.</p>"
         '<details class="editors"><summary>Attach from an editor</summary>'
         "<p><b>VS Code</b>: expand a target below and put its configuration into "
         "<code>.vscode/launch.json</code> (js-debug is built in). A page configuration attaches "
