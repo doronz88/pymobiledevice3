@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager, contextmanager, suppress
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Optional, cast
 from urllib.parse import urlsplit
 
@@ -28,8 +29,11 @@ from pymobiledevice3.exceptions import WebInspectorNotEnabledError
 from pymobiledevice3.lockdown import LockdownClient
 from pymobiledevice3.services.web_protocol.cdp_browser import PAGE_LOCKS, PAGE_TAKEOVERS
 from pymobiledevice3.services.web_protocol.cdp_server import (
+    CONSOLE_REWRITE_HINT,
     DEVTOOLS_FRONTEND_HOST,
     DEVTOOLS_FRONTEND_REV,
+    OFFLINE_MESSAGE,
+    PAUSE_NEW_TARGETS_HINT,
     _fetch,
     _frontend_base,
     app,
@@ -2562,10 +2566,16 @@ def test_landing_page_links_each_kind_to_its_own_frontend() -> None:
 
     html = targets_html(inspector, "127.0.0.1:9222")
 
-    assert '<a href="/devtools/inspector.html?ws=127.0.0.1:9222/devtools/page/PID:1:1">Example</a>' in html
+    assert (
+        '<a href="/devtools/inspector.html?ws=127.0.0.1:9222/devtools/page/PID:1:1" target="_blank" rel="noopener">Example</a>'
+        in html
+    )
     # Every JSContext of a process is titled "JSContext"; the context number tells them apart, and
     # the process is named by the header the context is listed under.
-    assert '<a href="/devtools/js_app.html?ws=127.0.0.1:9222/devtools/page/PID:2:1">JSContext #1</a>' in html
+    assert (
+        '<a href="/devtools/js_app.html?ws=127.0.0.1:9222/devtools/page/PID:2:1" target="_blank" rel="noopener">JSContext #1</a>'
+        in html
+    )
 
 
 def test_landing_page_groups_targets_by_process() -> None:
@@ -2597,7 +2607,7 @@ def test_landing_page_groups_targets_by_process() -> None:
 
     html = targets_html(inspector, "127.0.0.1:9222")
 
-    sections = html.split('<details class="app" open>')[1:]
+    sections = html.split('<details class="app" ')[1:]
     assert len(sections) == 2
     assert (
         '<summary class="app-header"><img class="icon" src="/icon/PID:1" alt=""><span class="name">MobileSafari</span>'
@@ -2680,7 +2690,7 @@ def test_landing_page_names_the_host_of_a_proxy_and_flags_automation() -> None:
 
     html = targets_html(inspector, "127.0.0.1:9222")
 
-    safari, webcontent = html.split('<details class="app" open>')[1:]
+    safari, webcontent = html.split('<details class="app" ')[1:]
     assert "<small>com.example.app &middot; pid 1</small>" in safari
     assert 'class="badge auto"' in safari and ">automation</span>" in safari
     assert "<small>com.example.app &middot; pid 2 &middot; in Safari</small>" in webcontent
@@ -2723,6 +2733,42 @@ async def test_landing_page_has_a_filter_and_targets_carry_what_it_matches() -> 
         "host": "",
         "automation": False,
     }
+
+
+@pytest.mark.asyncio
+async def test_landing_page_swaps_in_the_list_the_bridge_renders() -> None:
+    """The list has one renderer: the page comes with it, and what the page polls for is the same
+    markup, which it swaps in instead of building the list a second time in script. Each process
+    group names its process, so the page can keep it folded across swaps."""
+    app = _listed_app(
+        {"PID:1": {"1": _WEB_PAGE}},
+        **{
+            "PID:1": Application(
+                "PID:1", "com.apple.mobilesafari", 1, "Safari", AutomationAvailability.UNKNOWN, 0, False, True
+            ),
+        },
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+        html = (await client.get("/")).text
+        listing = (await client.get("/api/targets")).json()
+
+    assert listing["html"] == targets_html(app.state.inspector, "t")
+    assert f'<div id="targets">{listing["html"]}</div>' in html
+    assert '<details class="app" data-app="PID:1" open>' in listing["html"]
+    assert "container.innerHTML = html" in html
+    assert "createElement('li')" not in html
+
+
+@pytest.mark.asyncio
+async def test_landing_page_says_when_the_bridge_stops_answering() -> None:
+    """A list that is no longer refreshed looks like a current one, so the page carries a notice it
+    shows while its polls fail and hides again on the first one answered."""
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://t") as client:
+        html = (await client.get("/")).text
+
+    assert f'<p class="offline" id="offline" hidden>{OFFLINE_MESSAGE}</p>' in html
+    assert "setOffline(true)" in html
+    assert "setOffline(false)" in html
 
 
 @pytest.mark.asyncio
@@ -4583,6 +4629,7 @@ def _landing_page_app() -> Any:
     class _Inspector:
         def __init__(self) -> None:
             self.connection_id = "BRIDGE-CONNECTION"
+            self.lockdown: Any = SimpleNamespace(all_values={})
             self.application_pages: dict[str, dict[str, Page]] = {}
             self.connected_application: dict[str, Application] = {}
             self.indicated: list[tuple[str, int, bool]] = []
@@ -4619,6 +4666,35 @@ async def test_landing_page_names_its_version_and_explains_chrome_inspect() -> N
     assert "<code>chrome://inspect/#devices</code>" in html
     # The bridge's own address, for Chrome's discovery list when it is not the default one.
     assert "add <code>t</code> under <b>Configure...</b>" in html
+
+
+@pytest.mark.asyncio
+async def test_landing_page_explains_its_switches_in_tooltips() -> None:
+    """What a switch does is its tooltip, not a paragraph pushing the target list down the page."""
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://t") as client:
+        html = (await client.get("/")).text
+
+    assert f'<label class="toggle" title="{escape(PAUSE_NEW_TARGETS_HINT)}">' in html
+    assert f'<label class="toggle" title="{escape(CONSOLE_REWRITE_HINT)}">' in html
+    assert 'class="hint"' not in html
+
+
+@pytest.mark.asyncio
+async def test_landing_page_names_the_device_it_serves() -> None:
+    """With a bridge per device, the header says which one this is - name, model and OS version, the
+    name escaped as it is the user's own text. A provider that reported nothing leaves "the device"."""
+    app = _landing_page_app()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+        anonymous = (await client.get("/")).text
+        app.state.inspector.lockdown.all_values = {
+            "DeviceName": "Dana's <iPhone>",
+            "ProductType": "iPhone17,3",
+            "ProductVersion": "27.3",
+        }
+        named = (await client.get("/")).text
+
+    assert "inspectable pages and JSContexts on the device</small>" in anonymous
+    assert "JSContexts on Dana&#x27;s &lt;iPhone&gt; (iPhone17,3, 27.3)</small>" in named
 
 
 @pytest.mark.asyncio

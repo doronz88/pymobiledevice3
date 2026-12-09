@@ -95,8 +95,10 @@ _CHROME_DEFAULT_PATHS: dict[str, tuple[str, ...]] = {
 }
 
 
-NO_TARGETS_MESSAGE = "No inspectable pages. Open a page in Safari."
-NO_TARGETS_MESSAGE_HTML = f'<p class="empty">{NO_TARGETS_MESSAGE}</p>'
+NO_TARGETS_MESSAGE_HTML = '<p class="empty">No inspectable pages. Open a page in Safari.</p>'
+
+# Shown by the landing page while its polls go unanswered: the bridge exited or lost the device.
+OFFLINE_MESSAGE = "The bridge is not responding. This list may be out of date, and its links may not open."
 
 # How often the landing page re-reads the target list. Serving one is a read of already-pushed
 # state (see refresh_listings), so this can be short enough that a tab opened or closed on the
@@ -107,10 +109,18 @@ INDEX_POLL_INTERVAL_MS = 750
 # The project logo, served as the landing page's favicon and header image (see serve_logo).
 LOGO_PNG = (importlib.resources.files(pymobiledevice3.resources) / "webinspector" / "logo.png").read_bytes()
 
-# Label of the landing page's pause-on-launch switch (see pause_new_targets endpoints).
+# Label and tooltip of the landing page's pause-on-launch switch (see pause_new_targets endpoints).
 PAUSE_NEW_TARGETS_LABEL = "Pause new JSContexts on launch"
-# Label of the landing page's console switch (see console_rewrite endpoints).
+PAUSE_NEW_TARGETS_HINT = (
+    "Attaches to every JSContext an app creates before it runs and stops it on its first statement; "
+    "open it from the list to land on the pause. Pages cannot be held before they run."
+)
+# Label and tooltip of the landing page's console switch (see console_rewrite endpoints).
 CONSOLE_REWRITE_LABEL = "Console: top-level await and re-declaration"
+CONSOLE_REWRITE_HINT = (
+    "Rewrites what is typed into the DevTools console so that await works at the top level and a "
+    "let, const or class can be declared again. Off evaluates console input exactly as typed."
+)
 
 # Badge shown next to a debuggable's title: (text, tooltip). "paused" is a JSContext the bridge is
 # holding on its first statement; the other two say who is debugging it right now - the device
@@ -161,6 +171,16 @@ def bridge_version() -> str:
     return __version__
 
 
+def device_description(inspector: WebinspectorService) -> str:
+    """Which device the bridge serves, for telling several bridges' pages apart: its name, model and
+    OS version as far as lockdown reported them, or "" when it reported none."""
+    # all_values is what each provider read at connect; the provider base class does not declare it.
+    values: dict[str, Any] = getattr(inspector.lockdown, "all_values", None) or {}
+    name = str(values.get("DeviceName", ""))
+    details = ", ".join(str(values[key]) for key in ("ProductType", "ProductVersion") if values.get(key))
+    return f"{name} ({details})" if name and details else name or details
+
+
 AUTOMATION_TITLE = "Accepts Remote Automation sessions (Settings > Safari > Advanced > Remote Automation)."
 INDICATE_TITLE = "Hover to highlight this page on the device."
 FILTER_PLACEHOLDER = "Filter by title, URL, process, bundle or pid"
@@ -207,7 +227,8 @@ body {
 main { max-width: 760px; margin: 0 auto; padding: 18px 16px 32px; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin-bottom: 12px; }
 .logo { height: 40px; width: auto; }
-h1 { font-size: 17px; font-weight: 600; margin: 0; flex: 1 1 auto; }
+/* Based on the row's width less the logo, so a long subtitle wraps in place instead of under it. */
+h1 { font-size: 17px; font-weight: 600; margin: 0; flex: 1 1 calc(100% - 70px); min-width: 0; }
 h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 .toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 13px; }
 .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
@@ -222,7 +243,6 @@ h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--muted
 .toggle input:checked + .switch { background: var(--accent); }
 .toggle input:checked + .switch::after { transform: translateX(14px); }
 .toggle input:focus-visible + .switch { outline: 2px solid var(--accent); outline-offset: 2px; }
-.hint { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--muted); }
 details.app + details.app { margin-top: 16px; }
 .app-header { display: flex; align-items: center; gap: 8px; margin: 0 0 6px 2px; cursor: pointer; list-style: none; }
 .app-header::-webkit-details-marker { display: none; }
@@ -284,13 +304,14 @@ details.editors { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 details.editors p { margin: 6px 0 0; }
 details.editors code { font: 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); }
 p.empty { color: var(--muted); text-align: center; padding: 28px 0; }
+p.offline {
+  margin: 0 0 12px; padding: 7px 12px; border-radius: 8px; background: var(--held); color: var(--held-text);
+}
+main.offline #targets { opacity: .5; }
 """
 
 INDEX_SCRIPT = Template("""
 (function () {
-  const BADGES = $badges;
-  const AUTOMATION_TITLE = $automation_title;
-  const INDICATE_TITLE = $indicate_title;
   const container = document.getElementById('targets');
   // A switch of the bridge's: posts its state, and shows what the bridge answers it is.
   const toggles = {};
@@ -379,100 +400,11 @@ INDEX_SCRIPT = Template("""
     }
   }, true);
   let rendered = null;
-  function render(targets) {
-    container.textContent = '';
-    if (!targets.length) {
-      const empty = document.createElement('p');
-      empty.className = 'empty';
-      empty.textContent = $empty;
-      container.appendChild(empty);
-      return;
-    }
-    let section = null;
-    let list = null;
-    for (const target of targets) {
-      if (section === null || section.dataset.app !== target.application.id) {
-        section = document.createElement('details');
-        section.className = 'app';
-        section.dataset.app = target.application.id;
-        section.open = !folded.has(target.application.id);
-        const header = document.createElement('summary');
-        header.className = 'app-header';
-        if (target.application.icon) {
-          const icon = document.createElement('img');
-          icon.className = 'icon';
-          icon.src = target.application.icon;
-          icon.alt = '';
-          header.appendChild(icon);
-        }
-        const name = document.createElement('span');
-        name.className = 'name';
-        name.textContent = target.application.name;
-        const details = document.createElement('small');
-        details.textContent = target.application.bundle + ' \u00b7 pid ' + target.application.pid
-          + (target.application.host ? ' \u00b7 in ' + target.application.host : '');
-        header.append(name, details);
-        if (target.application.automation) {
-          const automation = document.createElement('span');
-          automation.className = 'badge auto';
-          automation.textContent = 'automation';
-          automation.title = AUTOMATION_TITLE;
-          header.appendChild(automation);
-        }
-        const count = document.createElement('small');
-        count.className = 'count';
-        const total = targets.filter((t) => t.application.id === target.application.id).length;
-        count.textContent = total + (total === 1 ? ' target' : ' targets');
-        header.appendChild(count);
-        list = document.createElement('ul');
-        list.className = 'targets';
-        section.append(header, list);
-        container.appendChild(section);
-      }
-      const kind = document.createElement('span');
-      kind.className = 'kind ' + (target.type === 'node' ? 'jscontext' : 'page');
-      kind.textContent = target.type === 'node' ? 'JSContext' : 'Page';
-      if (target.type !== 'node') {
-        kind.title = INDICATE_TITLE;
-      }
-      const title = document.createElement('span');
-      const link = document.createElement('a');
-      link.href = target.devtoolsFrontendUrl;
-      link.textContent = target.label;
-      title.appendChild(link);
-      const state = target.paused ? 'paused' : target.debugged_by;
-      if (state) {
-        const badge = document.createElement('span');
-        badge.className = 'badge' + (state === 'other' ? ' held' : '');
-        badge.textContent = BADGES[state].text;
-        badge.title = BADGES[state].title;
-        title.appendChild(badge);
-      }
-      const url = document.createElement('small');
-      url.textContent = target.url;
-      const attach = document.createElement('details');
-      attach.className = 'attach';
-      const summary = document.createElement('summary');
-      summary.textContent = 'Attach from VS Code';
-      const config = document.createElement('pre');
-      config.textContent = JSON.stringify(target.attach, null, 4);
-      const copy = document.createElement('button');
-      copy.type = 'button';
-      copy.className = 'copy';
-      copy.title = 'Copy to clipboard';
-      copy.textContent = 'Copy';
-      const snippet = document.createElement('div');
-      snippet.className = 'snippet';
-      snippet.append(copy, config);
-      attach.append(summary, snippet);
-      const item = document.createElement('li');
-      item.className = 'target';
-      item.dataset.search = target.search;
-      if (target.type !== 'node') {
-        item.dataset.indicate = target.id;
-      }
-      item.append(kind, title, url, attach);
-      list.appendChild(item);
+  // The list is the bridge's own markup (targets_html), swapped in whole whenever it changes.
+  function render(html) {
+    container.innerHTML = html;
+    for (const group of container.querySelectorAll('details.app')) {
+      group.open = !folded.has(group.dataset.app);
     }
     applyFilter();
   }
@@ -501,14 +433,20 @@ INDEX_SCRIPT = Template("""
       button.classList.remove('done');
     }, 1500);
   });
+  const offline = document.getElementById('offline');
+  // A list nobody refreshes looks exactly like a current one, so say when the bridge is gone.
+  function setOffline(gone) {
+    offline.hidden = !gone;
+    document.querySelector('main').classList.toggle('offline', gone);
+  }
   async function poll() {
     if (!document.hidden) {
       try {
         const listing = await (await fetch('/api/targets', {cache: 'no-store'})).json();
-        const serialized = JSON.stringify(listing.targets);
-        if (serialized !== rendered) {
-          rendered = serialized;
-          render(listing.targets);
+        setOffline(false);
+        if (listing.html !== rendered) {
+          rendered = listing.html;
+          render(listing.html);
         }
         for (const [key, toggle] of Object.entries(toggles)) {
           if (!toggle.pending) {
@@ -516,20 +454,15 @@ INDEX_SCRIPT = Template("""
           }
         }
       } catch (error) {
-        // The bridge is momentarily busy or gone; leave the list as it is and try again.
+        // Leave the list as it is, marked out of date, and try again.
+        setOffline(true);
       }
     }
     setTimeout(poll, $interval);
   }
   setTimeout(poll, $interval);
 })();
-""").substitute(
-    empty=json.dumps(NO_TARGETS_MESSAGE),
-    interval=INDEX_POLL_INTERVAL_MS,
-    badges=json.dumps({name: {"text": text, "title": title} for name, (text, title) in BADGES.items()}),
-    automation_title=json.dumps(AUTOMATION_TITLE),
-    indicate_title=json.dumps(INDICATE_TITLE),
-)
+""").substitute(interval=INDEX_POLL_INTERVAL_MS)
 
 
 def find_chrome(explicit: Optional[str] = None) -> Optional[str]:
@@ -753,9 +686,9 @@ def attach_config(application: Application, page: Page, host: str, target_id: st
 
 @app.get("/api/targets")
 async def landing_targets(request: Request) -> dict[str, Any]:
-    """What the landing page renders: the /json/list targets plus what the listing knows on top -
-    which of them the bridge is holding paused, who is debugging each one, and whether the bridge
-    is taking new ones (the page's switch)."""
+    """What the landing page shows: its target list as markup (the page swaps it in as is), the
+    state of its switches, and the same targets as data - the /json/list ones plus which of them
+    the bridge is holding paused and who is debugging each one."""
     await refresh_listings()
     host = request.headers.get("host", "127.0.0.1:9222")
     targets: list[dict[str, Any]] = []
@@ -776,6 +709,7 @@ async def landing_targets(request: Request) -> dict[str, Any]:
         })
     return {
         "targets": targets,
+        "html": targets_html(app.state.inspector, host),
         "pause_new_targets": app.state.holder.running,
         "console_rewrite": CdpTarget.console_rewrite,
     }
@@ -851,6 +785,7 @@ async def index(request: Request) -> HTMLResponse:
     rewriting = " checked" if CdpTarget.console_rewrite else ""
     version = bridge_version()
     product = f"pymobiledevice3 {escape(version)}" if version else "pymobiledevice3"
+    device = escape(device_description(app.state.inspector)) or "the device"
     return HTMLResponse(
         "<!doctype html><meta charset=utf-8>"
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -859,17 +794,13 @@ async def index(request: Request) -> HTMLResponse:
         f"<style>{INDEX_STYLE}</style>"
         "<main><header>"
         '<img class="logo" src="/logo.png" alt="">'
-        f"<h1>Web Inspector<small>{product} &middot; inspectable pages and JSContexts on the device</small></h1>"
-        f'<label class="toggle"><input type="checkbox" id="pause-new-targets"{checked}>'
+        f"<h1>Web Inspector<small>{product} &middot; inspectable pages and JSContexts on {device}</small></h1>"
+        f'<label class="toggle" title="{escape(PAUSE_NEW_TARGETS_HINT)}">'
+        f'<input type="checkbox" id="pause-new-targets"{checked}>'
         f'<span class="switch"></span>{PAUSE_NEW_TARGETS_LABEL}</label>'
-        '<p class="hint">Attaches to every JSContext an app creates before it runs and stops it on its '
-        "first statement; open it from the list to land on the pause. "
-        "Pages cannot be held before they run.</p>"
-        f'<label class="toggle"><input type="checkbox" id="console-rewrite"{rewriting}>'
+        f'<label class="toggle" title="{escape(CONSOLE_REWRITE_HINT)}">'
+        f'<input type="checkbox" id="console-rewrite"{rewriting}>'
         f'<span class="switch"></span>{CONSOLE_REWRITE_LABEL}</label>'
-        '<p class="hint">Rewrites what is typed into the DevTools console so that <code>await</code> works '
-        "at the top level and a <code>let</code>, <code>const</code> or <code>class</code> can be declared "
-        "again. Off evaluates console input exactly as typed.</p>"
         '<details class="editors"><summary>Attach from an editor</summary>'
         "<p><b>VS Code</b>: expand a target below and put its configuration into "
         "<code>.vscode/launch.json</code> (js-debug is built in). A page configuration attaches "
@@ -891,8 +822,8 @@ async def index(request: Request) -> HTMLResponse:
         f'<input class="filter" id="filter" type="search" placeholder="{FILTER_PLACEHOLDER}" '
         'aria-label="Filter targets" autocomplete="off">'
         "</header>"
-        # Rendered server-side once so the list is there before any script runs, then kept up to
-        # date in place by INDEX_SCRIPT.
+        f'<p class="offline" id="offline" hidden>{OFFLINE_MESSAGE}</p>'
+        # There before any script runs; INDEX_SCRIPT then swaps in /api/targets' rendering of it.
         f'<div id="targets">{targets_html(app.state.inspector, host)}</div>'
         "</main>"
         f"<script>{INDEX_SCRIPT}</script>"
@@ -923,7 +854,11 @@ def targets_html(inspector: WebinspectorService, host: str) -> str:
             f"<small>{escape(info['bundle'])} &middot; pid {info['pid']}{host}</small>{automation}"
             f'<small class="count">{count}</small></summary>'
         )
-        sections.append(f'<details class="app" open>{header}<ul class="targets">{"".join(items)}</ul></details>')
+        # data-app lets the page keep a group folded across the swaps of this markup.
+        sections.append(
+            f'<details class="app" data-app="{escape(info["id"])}" open>{header}'
+            f'<ul class="targets">{"".join(items)}</ul></details>'
+        )
         items.clear()
 
     for target_id, application, page in iter_inspectable(inspector):
@@ -954,8 +889,10 @@ def targets_html(inspector: WebinspectorService, host: str) -> str:
             '<div class="snippet"><button type="button" class="copy" title="Copy to clipboard">Copy</button>'
             f"<pre>{escape(config, quote=False)}</pre></div></details>"
         )
+        # A new tab, so the list stays open behind the DevTools it leads to.
+        link = f'<a href="{escape(frontend)}" target="_blank" rel="noopener">{escape(title)}</a>'
         items.append(
-            f'<li class="target"{attributes}>{kind}<span><a href="{escape(frontend)}">{escape(title)}</a>{badge}</span>'
+            f'<li class="target"{attributes}>{kind}<span>{link}{badge}</span>'
             f"<small>{escape(target_url(application, page))}</small>{attach}</li>"
         )
     flush()
