@@ -197,11 +197,14 @@ def test_query_ipswme_reports_an_unreachable_ipswme(monkeypatch: pytest.MonkeyPa
     assert exc_info.value.exit_code == 1
 
 
-def _appledb_build(version: str, build: str, product_types: list[str], signed: Any = True) -> dict[str, Any]:
+def _appledb_build(
+    version: str, build: str, product_types: list[str], signed: Any = True, rc: bool = False
+) -> dict[str, Any]:
     url = f"https://updates.cdn-apple.com/2026FallSeed/x/{product_types[0]}_{build}_Restore.ipsw"
     return {
         "version": version,
         "build": build,
+        "rc": rc,
         "signed": signed,
         "sources": [
             {"type": "ota", "deviceMap": product_types, "links": [{"url": "https://ota.invalid/x.zip"}]},
@@ -223,6 +226,8 @@ def appledb(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     entries: dict[str, Any] = {
         "index.json": [
             "iOS;24B119",  # release
+            "iOS;24B115",  # RC: keyed like a release
+            "iOS;24A435",  # RC of an older train: not listed
             "iOS;23D770890b",  # not a beta: number too long
             "iPadOS;24B5110a",  # other OS
             "iOS;24B5089g",
@@ -230,6 +235,8 @@ def appledb(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             "iOS;24B5110a",
             "iOS;24B5110a-RC",
         ],
+        "iOS;24B119.json": _appledb_build("27.2", "24B119", ["iPhone12,1"]),
+        "iOS;24B115.json": _appledb_build("27.2 RC", "24B115", ["iPhone12,1"], rc=True),
         "iOS;24B5110a.json": _appledb_build("27.2 beta 4", "24B5110a", ["iPhone12,1", "iPhone12,3"]),
         "iOS;24B5089g.json": _appledb_build("27.2 beta 2", "24B5089g", ["iPhone12,3"]),
         "iOS;24A5430a.json": _appledb_build("27.0 beta 8", "24A5430a", ["iPhone12,1"], signed=["iPhone12,3"]),
@@ -261,13 +268,15 @@ def test_query_appledb_betas_lists_the_newest_betas_with_an_ipsw_for_the_device(
 
     assert sorted(appledb["requested"]) == sorted([
         "index.json",
+        "iOS;24B119.json",
+        "iOS;24B115.json",
         "iOS;24B5110a.json",
         "iOS;24B5089g.json",
         "iOS;24A5430a.json",
     ])
-    assert shown == [["27.2 beta 4: 24B5110a (local)", "27.0 beta 8: 24A5430a (unsigned)"]]
-    assert firmware["url"] == "https://updates.cdn-apple.com/2026FallSeed/x/iPhone12,1_24B5110a_Restore.ipsw"
-    assert firmware["sha256sum"] == "sha-24B5110a"
+    assert shown == [["27.2 RC: 24B115", "27.2 beta 4: 24B5110a (local)", "27.0 beta 8: 24A5430a (unsigned)"]]
+    assert firmware["url"] == "https://updates.cdn-apple.com/2026FallSeed/x/iPhone12,1_24B115_Restore.ipsw"
+    assert firmware["sha256sum"] == "sha-24B115"
 
 
 def test_query_appledb_betas_fetches_only_the_newest_candidates(
@@ -277,7 +286,7 @@ def test_query_appledb_betas_fetches_only_the_newest_candidates(
     monkeypatch.setattr(restore_cli, "prompt_selection", lambda choices, message, idx=False: 0)
 
     assert restore_cli.query_appledb_betas("iPhone12,1")["buildid"] == "24B5110a"
-    assert sorted(appledb["requested"]) == ["iOS;24B5110a.json", "index.json"]
+    assert sorted(appledb["requested"]) == ["iOS;24B119.json", "iOS;24B5110a.json", "index.json"]
 
 
 def test_query_appledb_betas_reports_a_device_without_recent_betas(appledb: dict[str, Any]) -> None:
