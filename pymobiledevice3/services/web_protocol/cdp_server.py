@@ -95,8 +95,7 @@ _CHROME_DEFAULT_PATHS: dict[str, tuple[str, ...]] = {
 }
 
 
-NO_TARGETS_MESSAGE = "No inspectable pages. Open a page in Safari."
-NO_TARGETS_MESSAGE_HTML = f'<p class="empty">{NO_TARGETS_MESSAGE}</p>'
+NO_TARGETS_MESSAGE_HTML = '<p class="empty">No inspectable pages. Open a page in Safari.</p>'
 
 # How often the landing page re-reads the target list. Serving one is a read of already-pushed
 # state (see refresh_listings), so this can be short enough that a tab opened or closed on the
@@ -288,9 +287,6 @@ p.empty { color: var(--muted); text-align: center; padding: 28px 0; }
 
 INDEX_SCRIPT = Template("""
 (function () {
-  const BADGES = $badges;
-  const AUTOMATION_TITLE = $automation_title;
-  const INDICATE_TITLE = $indicate_title;
   const container = document.getElementById('targets');
   // A switch of the bridge's: posts its state, and shows what the bridge answers it is.
   const toggles = {};
@@ -379,100 +375,11 @@ INDEX_SCRIPT = Template("""
     }
   }, true);
   let rendered = null;
-  function render(targets) {
-    container.textContent = '';
-    if (!targets.length) {
-      const empty = document.createElement('p');
-      empty.className = 'empty';
-      empty.textContent = $empty;
-      container.appendChild(empty);
-      return;
-    }
-    let section = null;
-    let list = null;
-    for (const target of targets) {
-      if (section === null || section.dataset.app !== target.application.id) {
-        section = document.createElement('details');
-        section.className = 'app';
-        section.dataset.app = target.application.id;
-        section.open = !folded.has(target.application.id);
-        const header = document.createElement('summary');
-        header.className = 'app-header';
-        if (target.application.icon) {
-          const icon = document.createElement('img');
-          icon.className = 'icon';
-          icon.src = target.application.icon;
-          icon.alt = '';
-          header.appendChild(icon);
-        }
-        const name = document.createElement('span');
-        name.className = 'name';
-        name.textContent = target.application.name;
-        const details = document.createElement('small');
-        details.textContent = target.application.bundle + ' \u00b7 pid ' + target.application.pid
-          + (target.application.host ? ' \u00b7 in ' + target.application.host : '');
-        header.append(name, details);
-        if (target.application.automation) {
-          const automation = document.createElement('span');
-          automation.className = 'badge auto';
-          automation.textContent = 'automation';
-          automation.title = AUTOMATION_TITLE;
-          header.appendChild(automation);
-        }
-        const count = document.createElement('small');
-        count.className = 'count';
-        const total = targets.filter((t) => t.application.id === target.application.id).length;
-        count.textContent = total + (total === 1 ? ' target' : ' targets');
-        header.appendChild(count);
-        list = document.createElement('ul');
-        list.className = 'targets';
-        section.append(header, list);
-        container.appendChild(section);
-      }
-      const kind = document.createElement('span');
-      kind.className = 'kind ' + (target.type === 'node' ? 'jscontext' : 'page');
-      kind.textContent = target.type === 'node' ? 'JSContext' : 'Page';
-      if (target.type !== 'node') {
-        kind.title = INDICATE_TITLE;
-      }
-      const title = document.createElement('span');
-      const link = document.createElement('a');
-      link.href = target.devtoolsFrontendUrl;
-      link.textContent = target.label;
-      title.appendChild(link);
-      const state = target.paused ? 'paused' : target.debugged_by;
-      if (state) {
-        const badge = document.createElement('span');
-        badge.className = 'badge' + (state === 'other' ? ' held' : '');
-        badge.textContent = BADGES[state].text;
-        badge.title = BADGES[state].title;
-        title.appendChild(badge);
-      }
-      const url = document.createElement('small');
-      url.textContent = target.url;
-      const attach = document.createElement('details');
-      attach.className = 'attach';
-      const summary = document.createElement('summary');
-      summary.textContent = 'Attach from VS Code';
-      const config = document.createElement('pre');
-      config.textContent = JSON.stringify(target.attach, null, 4);
-      const copy = document.createElement('button');
-      copy.type = 'button';
-      copy.className = 'copy';
-      copy.title = 'Copy to clipboard';
-      copy.textContent = 'Copy';
-      const snippet = document.createElement('div');
-      snippet.className = 'snippet';
-      snippet.append(copy, config);
-      attach.append(summary, snippet);
-      const item = document.createElement('li');
-      item.className = 'target';
-      item.dataset.search = target.search;
-      if (target.type !== 'node') {
-        item.dataset.indicate = target.id;
-      }
-      item.append(kind, title, url, attach);
-      list.appendChild(item);
+  // The list is the bridge's own markup (targets_html), swapped in whole whenever it changes.
+  function render(html) {
+    container.innerHTML = html;
+    for (const group of container.querySelectorAll('details.app')) {
+      group.open = !folded.has(group.dataset.app);
     }
     applyFilter();
   }
@@ -505,10 +412,9 @@ INDEX_SCRIPT = Template("""
     if (!document.hidden) {
       try {
         const listing = await (await fetch('/api/targets', {cache: 'no-store'})).json();
-        const serialized = JSON.stringify(listing.targets);
-        if (serialized !== rendered) {
-          rendered = serialized;
-          render(listing.targets);
+        if (listing.html !== rendered) {
+          rendered = listing.html;
+          render(listing.html);
         }
         for (const [key, toggle] of Object.entries(toggles)) {
           if (!toggle.pending) {
@@ -523,13 +429,7 @@ INDEX_SCRIPT = Template("""
   }
   setTimeout(poll, $interval);
 })();
-""").substitute(
-    empty=json.dumps(NO_TARGETS_MESSAGE),
-    interval=INDEX_POLL_INTERVAL_MS,
-    badges=json.dumps({name: {"text": text, "title": title} for name, (text, title) in BADGES.items()}),
-    automation_title=json.dumps(AUTOMATION_TITLE),
-    indicate_title=json.dumps(INDICATE_TITLE),
-)
+""").substitute(interval=INDEX_POLL_INTERVAL_MS)
 
 
 def find_chrome(explicit: Optional[str] = None) -> Optional[str]:
@@ -753,9 +653,9 @@ def attach_config(application: Application, page: Page, host: str, target_id: st
 
 @app.get("/api/targets")
 async def landing_targets(request: Request) -> dict[str, Any]:
-    """What the landing page renders: the /json/list targets plus what the listing knows on top -
-    which of them the bridge is holding paused, who is debugging each one, and whether the bridge
-    is taking new ones (the page's switch)."""
+    """What the landing page shows: its target list as markup (the page swaps it in as is), the
+    state of its switches, and the same targets as data - the /json/list ones plus which of them
+    the bridge is holding paused and who is debugging each one."""
     await refresh_listings()
     host = request.headers.get("host", "127.0.0.1:9222")
     targets: list[dict[str, Any]] = []
@@ -776,6 +676,7 @@ async def landing_targets(request: Request) -> dict[str, Any]:
         })
     return {
         "targets": targets,
+        "html": targets_html(app.state.inspector, host),
         "pause_new_targets": app.state.holder.running,
         "console_rewrite": CdpTarget.console_rewrite,
     }
@@ -891,8 +792,7 @@ async def index(request: Request) -> HTMLResponse:
         f'<input class="filter" id="filter" type="search" placeholder="{FILTER_PLACEHOLDER}" '
         'aria-label="Filter targets" autocomplete="off">'
         "</header>"
-        # Rendered server-side once so the list is there before any script runs, then kept up to
-        # date in place by INDEX_SCRIPT.
+        # There before any script runs; INDEX_SCRIPT then swaps in /api/targets' rendering of it.
         f'<div id="targets">{targets_html(app.state.inspector, host)}</div>'
         "</main>"
         f"<script>{INDEX_SCRIPT}</script>"
@@ -923,7 +823,11 @@ def targets_html(inspector: WebinspectorService, host: str) -> str:
             f"<small>{escape(info['bundle'])} &middot; pid {info['pid']}{host}</small>{automation}"
             f'<small class="count">{count}</small></summary>'
         )
-        sections.append(f'<details class="app" open>{header}<ul class="targets">{"".join(items)}</ul></details>')
+        # data-app lets the page keep a group folded across the swaps of this markup.
+        sections.append(
+            f'<details class="app" data-app="{escape(info["id"])}" open>{header}'
+            f'<ul class="targets">{"".join(items)}</ul></details>'
+        )
         items.clear()
 
     for target_id, application, page in iter_inspectable(inspector):

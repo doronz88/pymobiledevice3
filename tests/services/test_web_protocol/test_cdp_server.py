@@ -2597,7 +2597,7 @@ def test_landing_page_groups_targets_by_process() -> None:
 
     html = targets_html(inspector, "127.0.0.1:9222")
 
-    sections = html.split('<details class="app" open>')[1:]
+    sections = html.split('<details class="app" ')[1:]
     assert len(sections) == 2
     assert (
         '<summary class="app-header"><img class="icon" src="/icon/PID:1" alt=""><span class="name">MobileSafari</span>'
@@ -2680,7 +2680,7 @@ def test_landing_page_names_the_host_of_a_proxy_and_flags_automation() -> None:
 
     html = targets_html(inspector, "127.0.0.1:9222")
 
-    safari, webcontent = html.split('<details class="app" open>')[1:]
+    safari, webcontent = html.split('<details class="app" ')[1:]
     assert "<small>com.example.app &middot; pid 1</small>" in safari
     assert 'class="badge auto"' in safari and ">automation</span>" in safari
     assert "<small>com.example.app &middot; pid 2 &middot; in Safari</small>" in webcontent
@@ -2723,6 +2723,30 @@ async def test_landing_page_has_a_filter_and_targets_carry_what_it_matches() -> 
         "host": "",
         "automation": False,
     }
+
+
+@pytest.mark.asyncio
+async def test_landing_page_swaps_in_the_list_the_bridge_renders() -> None:
+    """The list has one renderer: the page comes with it, and what the page polls for is the same
+    markup, which it swaps in instead of building the list a second time in script. Each process
+    group names its process, so the page can keep it folded across swaps."""
+    app = _listed_app(
+        {"PID:1": {"1": _WEB_PAGE}},
+        **{
+            "PID:1": Application(
+                "PID:1", "com.apple.mobilesafari", 1, "Safari", AutomationAvailability.UNKNOWN, 0, False, True
+            ),
+        },
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+        html = (await client.get("/")).text
+        listing = (await client.get("/api/targets")).json()
+
+    assert listing["html"] == targets_html(app.state.inspector, "t")
+    assert f'<div id="targets">{listing["html"]}</div>' in html
+    assert '<details class="app" data-app="PID:1" open>' in listing["html"]
+    assert "container.innerHTML = html" in html
+    assert "createElement('li')" not in html
 
 
 @pytest.mark.asyncio
