@@ -874,8 +874,10 @@ def targets_html(inspector: WebinspectorService, host: str) -> str:
             '<div class="snippet"><button type="button" class="copy" title="Copy to clipboard">Copy</button>'
             f"<pre>{escape(config, quote=False)}</pre></div></details>"
         )
+        # A new tab, so the list stays open behind the DevTools it leads to.
+        link = f'<a href="{escape(frontend)}" target="_blank" rel="noopener">{escape(title)}</a>'
         items.append(
-            f'<li class="target"{attributes}>{kind}<span><a href="{escape(frontend)}">{escape(title)}</a>{badge}</span>'
+            f'<li class="target"{attributes}>{kind}<span>{link}{badge}</span>'
             f"<small>{escape(target_url(application, page))}</small>{attach}</li>"
         )
     flush()
