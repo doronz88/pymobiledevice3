@@ -2,7 +2,7 @@ import json
 import re
 from datetime import datetime
 from io import StringIO
-from typing import cast
+from typing import Optional, cast
 from uuid import UUID
 
 import pytest
@@ -721,3 +721,93 @@ def test_cli_syslog_live_out_file_is_utf8_regardless_of_locale(monkeypatch, tmp_
     assert [encoding.lower().replace("-", "") for encoding in seen_encoding] == ["utf8"]
     # Windows text streams write \r\n; the line ending is not what this test is about.
     assert out_path.read_bytes().replace(b"\r\n", b"\n") == "syslog \U0001f600 line\n".encode()
+
+
+_VPHONE_KERNEL = "Darwin Kernel Version 25.4.0: Wed Feb  4 23:04:24 PST 2026; root:xnu-12377.100.591.502.1~2"
+
+
+def _create_kernel_entry(message: str, label: Optional[SyslogLabel]) -> SyslogEntry:
+    entry = _create_syslog_entry(message)
+    entry.label = label
+    return entry
+
+
+async def _run_syslog_sandbox(
+    monkeypatch,
+    output_format: "syslog_module.SyslogFormat",
+    pid: int = -1,
+    process_name: Optional[str] = None,
+    color: bool = False,
+) -> list[str]:
+    violation = SyslogLabel(subsystem=syslog_module.SANDBOX_SUBSYSTEM, category=syslog_module.SANDBOX_CATEGORY)
+    entries = [
+        _create_kernel_entry("Autobox: dasd(87) deny(1) syscall-mig 133", violation),
+        _create_kernel_entry("Autobox: dasd(87) deny(1) syscall-mig 133", None),
+        _create_kernel_entry(
+            "Autobox: dasd(87) deny(1) syscall-mig 133", SyslogLabel(category="violation", subsystem="com.apple.other")
+        ),
+        _create_kernel_entry("/usr/libexec/centaurid[972] ==> (apply-protobox)", violation),
+        _create_kernel_entry("Protobox: centaurid(972) deny(1) syscall-unix 494", violation),
+    ]
+
+    async def fake_kernel_version(_service_provider):
+        return _VPHONE_KERNEL
+
+    printed: list[str] = []
+    monkeypatch.setattr(syslog_module, "_kernel_version", fake_kernel_version)
+    monkeypatch.setattr(syslog_module, "OsTraceService", lambda lockdown: _FakeOsTraceService(entries))
+    monkeypatch.setattr(syslog_module, "_emit_line", lambda line, _out: printed.append(line))
+    monkeypatch.setattr(syslog_module, "user_requested_colored_output", lambda: color)
+    await syslog_module.syslog_sandbox(_FAKE_SERVICE_PROVIDER, output_format, pid, process_name)
+    return printed
+
+
+@pytest.mark.asyncio
+async def test_syslog_sandbox_names_the_numbers_of_the_violations(monkeypatch):
+    printed = await _run_syslog_sandbox(monkeypatch, syslog_module.SyslogFormat.TEXT)
+
+    assert printed == [
+        "2024-01-01 00:00:00 Autobox: dasd(87) deny(1) syscall-mig 133 (io_service_get_matching_services_bin)",
+        "2024-01-01 00:00:00 Protobox: centaurid(972) deny(1) syscall-unix 494 (SYS_persona)",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_syslog_sandbox_json(monkeypatch):
+    printed = await _run_syslog_sandbox(monkeypatch, syslog_module.SyslogFormat.JSON)
+
+    assert json.loads(printed[0]) == {
+        "timestamp": "2024-01-01T00:00:00",
+        "policy": "Autobox",
+        "process": "dasd",
+        "pid": 87,
+        "decision": "deny(1)",
+        "operation": "syscall-mig",
+        "argument": "133",
+        "duplicates": 0,
+        "argument_name": "io_service_get_matching_services_bin",
+    }
+    assert len(printed) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("pid", "process_name"), [(-1, "centaurid"), (972, None), (972, "centaurid")])
+async def test_syslog_sandbox_keeps_the_violations_of_a_process(monkeypatch, pid, process_name):
+    printed = await _run_syslog_sandbox(monkeypatch, syslog_module.SyslogFormat.TEXT, pid, process_name)
+
+    assert printed == ["2024-01-01 00:00:00 Protobox: centaurid(972) deny(1) syscall-unix 494 (SYS_persona)"]
+
+
+@pytest.mark.asyncio
+async def test_syslog_sandbox_process_filters_are_combined(monkeypatch):
+    assert await _run_syslog_sandbox(monkeypatch, syslog_module.SyslogFormat.TEXT, 87, "centaurid") == []
+
+
+@pytest.mark.asyncio
+async def test_syslog_sandbox_colors_the_fields(monkeypatch):
+    plain = await _run_syslog_sandbox(monkeypatch, syslog_module.SyslogFormat.TEXT)
+    colored = await _run_syslog_sandbox(monkeypatch, syslog_module.SyslogFormat.TEXT, color=True)
+
+    assert colored != plain
+    assert [re.sub(r"\x1b\[[0-9;]*m", "", line) for line in colored] == plain
+    assert "\x1b[31mdeny(1)" in colored[0]  # the decision, in red

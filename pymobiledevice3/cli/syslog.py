@@ -1,3 +1,4 @@
+import dataclasses
 import fnmatch
 import json
 import logging
@@ -10,6 +11,8 @@ from pathlib import Path
 from typing import Annotated, Optional, TextIO
 
 import typer
+from ipsw_parser.sandbox import Violation, find_release_of_kernel, parse_violation
+from packaging.version import Version
 from typer_injector import InjectingTyper
 from typing_extensions import assert_never
 
@@ -18,7 +21,12 @@ from pymobiledevice3.cli.cli_common import (
     async_command,
     user_requested_colored_output,
 )
+from pymobiledevice3.exceptions import RSDRequiredError
+from pymobiledevice3.lockdown import LockdownClient
 from pymobiledevice3.lockdown_service_provider import LockdownServiceProvider
+from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService
+from pymobiledevice3.services.dvt.instruments.core_profile_session_tap import CoreProfileSessionTap
+from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
 from pymobiledevice3.services.os_trace import (
     OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT,
     OsActivityStreamFlag,
@@ -468,6 +476,122 @@ async def cli_syslog_live(
             start_after,
             output_format,
         )
+
+
+# Where the kernel logs the operations a sandbox denies
+SANDBOX_SUBSYSTEM = "com.apple.sandbox.reporting"
+SANDBOX_CATEGORY = "violation"
+
+
+def _violation_fields(
+    syslog_entry: SyslogEntry, violation: Violation, name: Optional[str]
+) -> list[tuple[str, Optional[str]]]:
+    """Split a violation into ``(text, color)`` fields, as ``_format_line_fields`` does a line."""
+    fields: list[tuple[str, Optional[str]]] = [(str(syslog_entry.timestamp), "green"), (" ", None)]
+    if violation.duplicates:
+        plural = "s" if violation.duplicates > 1 else ""
+        fields.append((f"{violation.duplicates} duplicate report{plural} for ", None))
+    fields += [
+        (violation.policy, "yellow"),
+        (": ", None),
+        (violation.process, "magenta"),
+        ("(", None),
+        (str(violation.pid), "cyan"),
+        (") ", None),
+        (violation.decision, "red"),
+        (" ", None),
+        (violation.operation, "blue"),
+    ]
+    if violation.argument is not None:
+        fields.append((f" {violation.argument}", None))
+    if name is not None:
+        fields += [(" (", None), (name, "cyan"), (")", None)]
+    return fields
+
+
+async def _kernel_version(service_provider: LockdownServiceProvider) -> str:
+    """Return the version of the kernel the device runs, as a stackshot of it tells."""
+    async with DvtProvider(service_provider) as dvt, CoreProfileSessionTap(dvt, {}) as tap:
+        return (await tap.get_stackshot())["osversion"]
+
+
+async def syslog_sandbox(
+    service_provider: LockdownServiceProvider,
+    output_format: SyslogFormat,
+    pid: int = -1,
+    process_name: Optional[str] = None,
+) -> None:
+    color = output_format is SyslogFormat.TEXT and user_requested_colored_output()
+    kernel_version = await _kernel_version(service_provider)
+    tables = find_release_of_kernel(kernel_version)
+    if not tables.known:
+        logger.warning(
+            f"iOS {tables.ios} is newer than the sandbox tables of ipsw_parser (up to iOS "
+            f"{tables.release.last_ios}): a name may be wrong"
+        )
+
+    async for syslog_entry in OsTraceService(lockdown=service_provider).syslog():
+        label = syslog_entry.label
+        if label is None or (label.subsystem, label.category) != (SANDBOX_SUBSYSTEM, SANDBOX_CATEGORY):
+            continue
+        violation = parse_violation(syslog_entry.message)
+        if violation is None:
+            continue
+        # The entry is the kernel's: the process is the one the violation names
+        if (pid != -1 and violation.pid != pid) or (process_name and violation.process != process_name):
+            continue
+        if output_format is SyslogFormat.JSON:
+            record: dict[str, object] = {
+                "timestamp": syslog_entry.timestamp.isoformat(),
+                **dataclasses.asdict(violation),
+                "argument_name": violation.argument_name(tables.release),
+            }
+            _emit_line(json.dumps(record, ensure_ascii=False), None)
+        elif output_format is SyslogFormat.TEXT:
+            fields = _violation_fields(syslog_entry, violation, violation.argument_name(tables.release))
+            _emit_line(_style_fields(fields, []) if color else "".join(text for text, _ in fields), None)
+        else:
+            assert_never(output_format)
+
+
+@cli.command("sandbox")
+@async_command
+async def cli_syslog_sandbox(
+    service_provider: ServiceProviderDep,
+    pid: Annotated[
+        int,
+        typer.Option(help="Only the violations of the process with this PID. -1 for all."),
+    ] = -1,
+    process_name: Annotated[
+        Optional[str],
+        typer.Option(
+            "--process-name",
+            "-pn",
+            help="Only the violations of the process with this name, as the kernel logs it.",
+        ),
+    ] = None,
+    output_format: Annotated[
+        SyslogFormat,
+        typer.Option(
+            "--format",
+            help="Output format. 'json' emits one JSON object per line (NDJSON).",
+            case_sensitive=False,
+        ),
+    ] = SyslogFormat.TEXT,
+) -> None:
+    """
+    Stream the operations a sandbox denies, naming the system calls, Mach traps and MIG routines the kernel logs
+    as numbers; runs until Ctrl+C.
+
+    The names are those of the release of the kernel the device runs, which a stackshot tells: it needs
+    Developer Mode.
+    """
+    if Version(service_provider.product_version) >= Version("17.0") and not isinstance(
+        service_provider, RemoteServiceDiscoveryService
+    ):
+        assert isinstance(service_provider, LockdownClient)  # non-RSD providers are lockdown clients
+        raise RSDRequiredError(service_provider.identifier, service_provider.product_version)
+    await syslog_sandbox(service_provider, output_format, pid, process_name)
 
 
 @cli.command("collect")
