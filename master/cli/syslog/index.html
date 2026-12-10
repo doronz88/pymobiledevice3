@@ -1850,6 +1850,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sandbox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sandbox
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#collect" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2634,6 +2645,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sandbox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        sandbox
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#collect" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2795,11 +2817,58 @@
 </tbody>
 </table>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
+<h2 id="sandbox"><code>sandbox</code><a class="headerlink" href="#sandbox" title="Permanent link">&para;</a></h2>
+<p>Stream the operations a sandbox denies, naming the system calls, Mach traps and MIG routines the kernel logs
+as numbers; runs until Ctrl+C.</p>
+<p>The names are those of the release of the kernel the device runs, which a stackshot tells: it needs
+Developer Mode.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pymobiledevice3 syslog sandbox [OPTIONS]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--remotepairing</code></td>
+<td>Build the no-root userspace tunnel over RemotePairing instead of USB, for a device paired over the network with <code>remote pair</code> (e.g. an Apple TV, on Wi-Fi or Ethernet). Found over bonjour; --udid names the identifier the RemotePairing record is stored under (remote_<id>.plist), required when there are several. Implies --userspace; mutually exclusive with --rsd/--tunnel/--native. [env var: PYMOBILEDEVICE3_REMOTEPAIRING]</td>
+</tr>
+<tr>
+<td><code>--remotepairing-host HOST[:PORT]</code></td>
+<td>Like --remotepairing, but connect to the device at this address instead of browsing bonjour for it, e.g. over a VPN. PORT defaults to 49152. [env var: PYMOBILEDEVICE3_REMOTEPAIRING_HOST]</td>
+</tr>
+<tr>
+<td><code>--native</code></td>
+<td>macOS only: reach the iOS 17+ tunnel by piggybacking Apple's own <code>remoted</code> tunnel via the <code>remotepairingd</code> service. NO root, no entitlement, no Xcode. Rides Apple's kernel-routable tunnel, so throughput matches the kernel tunnel, but the device keeps a single RSD connection on it: <code>remoted</code> and this process evict each other's, which can reset connections and leave Xcode/devicectl without the device until <code>remoted</code> reconnects. Mutually exclusive with --rsd/--tunnel/--userspace. [env var: PYMOBILEDEVICE3_NATIVE]</td>
+</tr>
+<tr>
+<td><code>--mobdev2-host HOSTNAME</code></td>
+<td>Connect over mobdev2 to the device at this hostname or IP address, without browsing for it.</td>
+</tr>
+<tr>
+<td><code>--pid &lt;int&gt;</code></td>
+<td>Only the violations of the process with this PID. -1 for all. [default: -1]</td>
+</tr>
+<tr>
+<td><code>-pn, --process-name &lt;str&gt;</code></td>
+<td>Only the violations of the process with this name, as the kernel logs it.</td>
+</tr>
+<tr>
+<td><code>--format &lt;text\|json&gt;</code></td>
+<td>Output format. 'json' emits one JSON object per line (NDJSON). [default: text]</td>
+</tr>
+</tbody>
+</table>
+<p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="collect"><code>collect</code><a class="headerlink" href="#collect" title="Permanent link">&para;</a></h2>
 <p>Collect the system logs into a .logarchive for later viewing with <code>log show</code> or Console.</p>
 <p>OUT is the .logarchive directory itself; give it a .logarchive suffix so
 those tools recognize it.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pymobiledevice3 syslog collect [OPTIONS] {out}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pymobiledevice3 syslog collect [OPTIONS] {out}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
 <table>
