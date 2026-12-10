@@ -200,7 +200,8 @@ class Mobilebackup2Service(LockdownService):
 
         :param backup_directory: Path of the backup directory.
         :param system: Whether to restore system files.
-        :param reboot: Reboot the device when done.
+        :param reboot: Reboot the device when done. Until it reboots, running daemons may keep serving
+            the values they cached from the replaced files.
         :param copy: Create a copy of the backup folder before restoring.
         :param settings: Restore device settings.
         :param remove: Remove items on the device that aren't part of the restore.
@@ -1073,18 +1074,18 @@ Restore a previously created backup to the device.
 
 Parameters:
 
-| Name                | Type               | Description                                                                                 | Default          |
-| ------------------- | ------------------ | ------------------------------------------------------------------------------------------- | ---------------- |
-| `backup_directory`  | `Union[str, Path]` | Path of the backup directory.                                                               | `'.'`            |
-| `system`            | `bool`             | Whether to restore system files.                                                            | `False`          |
-| `reboot`            | `bool`             | Reboot the device when done.                                                                | `True`           |
-| `copy`              | `bool`             | Create a copy of the backup folder before restoring.                                        | `True`           |
-| `settings`          | `bool`             | Restore device settings.                                                                    | `True`           |
-| `remove`            | `bool`             | Remove items on the device that aren't part of the restore.                                 | `False`          |
-| `password`          | `str`              | Password of the backup; required if the backup is encrypted.                                | `''`             |
-| `source`            | `str`              | Identifier of the device whose backup is restored; defaults to the connected device's UDID. | `''`             |
-| `progress_callback` | `ProgressCallback` | Called as the restore progresses with the completion percentage as its sole argument.       | `lambda x: None` |
-| `skip_apps`         | `bool`             | Do not trigger re-installation of apps after the restore.                                   | `False`          |
+| Name                | Type               | Description                                                                                                                     | Default          |
+| ------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `backup_directory`  | `Union[str, Path]` | Path of the backup directory.                                                                                                   | `'.'`            |
+| `system`            | `bool`             | Whether to restore system files.                                                                                                | `False`          |
+| `reboot`            | `bool`             | Reboot the device when done. Until it reboots, running daemons may keep serving the values they cached from the replaced files. | `True`           |
+| `copy`              | `bool`             | Create a copy of the backup folder before restoring.                                                                            | `True`           |
+| `settings`          | `bool`             | Restore device settings.                                                                                                        | `True`           |
+| `remove`            | `bool`             | Remove items on the device that aren't part of the restore.                                                                     | `False`          |
+| `password`          | `str`              | Password of the backup; required if the backup is encrypted.                                                                    | `''`             |
+| `source`            | `str`              | Identifier of the device whose backup is restored; defaults to the connected device's UDID.                                     | `''`             |
+| `progress_callback` | `ProgressCallback` | Called as the restore progresses with the completion percentage as its sole argument.                                           | `lambda x: None` |
+| `skip_apps`         | `bool`             | Do not trigger re-installation of apps after the restore.                                                                       | `False`          |
 
 Source code in `pymobiledevice3/services/mobilebackup2.py`
 
@@ -1107,7 +1108,8 @@ async def restore(
 
     :param backup_directory: Path of the backup directory.
     :param system: Whether to restore system files.
-    :param reboot: Reboot the device when done.
+    :param reboot: Reboot the device when done. Until it reboots, running daemons may keep serving
+        the values they cached from the replaced files.
     :param copy: Create a copy of the backup folder before restoring.
     :param settings: Restore device settings.
     :param remove: Remove items on the device that aren't part of the restore.
