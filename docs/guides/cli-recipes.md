@@ -52,6 +52,11 @@ pymobiledevice3 syslog live -m SpringBoard
 # Exclude syslog lines
 pymobiledevice3 syslog live -v unwanted_log
 
+# Stream the operations a sandbox denies. The system calls, Mach traps and MIG routines the kernel
+# logs as numbers are named, from the version of the kernel a stackshot tells (needs Developer Mode):
+#   Autobox: dasd(87) deny(1) syscall-mig 133 (io_service_get_matching_services_bin)
+pymobiledevice3 syslog sandbox
+
 # Capture Bluetooth HCI traffic in PacketLogger format
 pymobiledevice3 btlogger trace.pklg
 
