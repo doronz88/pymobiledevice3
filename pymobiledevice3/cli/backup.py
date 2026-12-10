@@ -206,7 +206,9 @@ async def restore(
 
     The backup will be restored from a directory with the device udid (or
     --source) under BACKUP_DIRECTORY. The device reboots when done unless
-    --no-reboot is given.
+    --no-reboot is given; until it reboots, running daemons may keep serving
+    the values they cached from the replaced files (e.g. `profile
+    cloud-configuration` after a --system restore).
     """
     async with Mobilebackup2Service(service_provider) as backup_client:
         with ProgressBar(total=100, desc="restore") as pbar:

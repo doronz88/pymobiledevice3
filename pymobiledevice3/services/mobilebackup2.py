@@ -360,7 +360,8 @@ class Mobilebackup2Service(LockdownService):
 
         :param backup_directory: Path of the backup directory.
         :param system: Whether to restore system files.
-        :param reboot: Reboot the device when done.
+        :param reboot: Reboot the device when done. Until it reboots, running daemons may keep serving
+            the values they cached from the replaced files.
         :param copy: Create a copy of the backup folder before restoring.
         :param settings: Restore device settings.
         :param remove: Remove items on the device that aren't part of the restore.
