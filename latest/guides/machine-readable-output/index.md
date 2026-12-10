@@ -59,6 +59,7 @@ Streams whose records are structured data emit NDJSON always:
 Streams that also have a human-readable text rendering default to it and accept `--format json`:
 
 - `syslog live`
+- `syslog sandbox`
 - `developer dvt oslog`
 - `developer dvt netstat`
 - `developer accessibility notifications`
