@@ -245,6 +245,40 @@ class _DatagramProtocol(asyncio.DatagramProtocol):
         self.queue.put_nowait((data, addr))
 
 
+def _ipv4_interface_addresses(skip_interfaces: tuple[str, ...] = ()) -> list[str]:
+    """Every non-loopback local IPv4 address, leaving out interfaces named with a ``skip_interfaces`` prefix."""
+    return [
+        ip.ip
+        for adapter in ifaddr.get_adapters()
+        if not adapter.name.startswith(skip_interfaces)
+        for ip in adapter.ips
+        if isinstance(ip.ip, str) and not ip.ip.startswith("127.")
+    ]
+
+
+def _sendto_ipv4_each_iface(
+    transport: asyncio.DatagramTransport, sock: socket.socket, pkt: bytes, addresses: list[str]
+) -> int:
+    """Multicast ``pkt`` out the interface of each local IPv4 address; returns the sends attempted.
+
+    The kernel otherwise multicasts out the default interface only, so a device on another one (Wi-Fi
+    while the default is a VPN, a Windows hotspot) never hears it. The socket is written directly: a
+    proactor transport queues sends, and a queued one leaves by whatever interface IP_MULTICAST_IF
+    names by the time it is written.
+    """
+    if not addresses:
+        transport.sendto(pkt, (MDNS_MCAST_V4, MDNS_PORT))
+        return 1
+    errors = cast(_DatagramProtocol, transport.get_protocol()).send_errors
+    for address in addresses:
+        try:
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(address))
+            sock.sendto(pkt, (MDNS_MCAST_V4, MDNS_PORT))
+        except OSError as e:
+            errors.append(e)
+    return len(addresses)
+
+
 async def _bind_ipv4(queue: asyncio.Queue[tuple[bytes, Any]]):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -252,11 +286,11 @@ async def _bind_ipv4(queue: asyncio.Queue[tuple[bytes, Any]]):
         with contextlib.suppress(OSError):
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
     s.bind(("0.0.0.0", MDNS_PORT))
-    try:
-        mreq = struct.pack("=4s4s", socket.inet_aton(MDNS_MCAST_V4), socket.inet_aton("0.0.0.0"))
-        s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
-    except OSError:
-        pass
+    # INADDR_ANY joins the group on the default interface only; join it on every other one too.
+    for address in ["0.0.0.0", *_ipv4_interface_addresses()]:
+        mreq = struct.pack("=4s4s", socket.inet_aton(MDNS_MCAST_V4), socket.inet_aton(address))
+        with contextlib.suppress(OSError):  # e.g. already joined there through INADDR_ANY
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
     transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(lambda: _DatagramProtocol(queue), sock=s)
     return transport, s
 
@@ -303,8 +337,7 @@ async def _send_query_all(
     sent = 0
     for transport, sock in transports:
         if sock.family == socket.AF_INET:
-            transport.sendto(pkt, (MDNS_MCAST_V4, MDNS_PORT))
-            sent += 1
+            sent += _sendto_ipv4_each_iface(transport, sock, pkt, _ipv4_interface_addresses(skip_interfaces))
         else:
             # Send once per iface index for better reachability
             for ifindex, ifname in socket.if_nameindex():
@@ -719,24 +752,12 @@ class MDNSResponder:
         return header + b"".join(answers) + b"".join(additionals)
 
     def _send_to_all(self, packet: bytes) -> None:
-        # Send the response/announcement out every interface. For IPv6 we vary the
-        # destination scope id; for IPv4 we steer egress per interface via
-        # IP_MULTICAST_IF (the local interface address). Without this, the kernel
-        # only multicasts out the default interface, so a device on a different
-        # interface (e.g. Wi-Fi while the default is a VPN/utun) never sees us.
+        # Send the response/announcement out every interface: for IPv6 vary the destination
+        # scope id, for IPv4 steer egress per local address.
         for transport, sock in self._transports:
             try:
                 if sock.family == socket.AF_INET:
-                    sent = False
-                    for ipv4 in self._ipv4_send_addresses:
-                        try:
-                            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ipv4))
-                            transport.sendto(packet, (MDNS_MCAST_V4, MDNS_PORT))
-                            sent = True
-                        except OSError:
-                            continue
-                    if not sent:
-                        transport.sendto(packet, (MDNS_MCAST_V4, MDNS_PORT))
+                    _sendto_ipv4_each_iface(transport, sock, packet, self._ipv4_send_addresses)
                 else:
                     for ifindex, _ in socket.if_nameindex():
                         with contextlib.suppress(OSError):
