@@ -216,6 +216,38 @@ async def test_move_renames_file(tmp_path) -> None:
     assert (tmp_path / "after.txt").read_bytes() == b"content"
 
 
+@pytest.mark.asyncio
+async def test_proppatch_answers_207(tmp_path) -> None:
+    # Windows' WebDAV client sets its Win32* properties with PROPPATCH after every copy. AFC can't
+    # store them, but failing the request makes Explorer report an error for a copy that worked.
+    (tmp_path / "copied.txt").write_bytes(b"copied")
+    afc = LocalAfc(str(tmp_path))
+    body = (
+        '<?xml version="1.0" encoding="utf-8" ?>'
+        '<D:propertyupdate xmlns:D="DAV:" xmlns:Z="urn:schemas-microsoft-com:"><D:set><D:prop>'
+        "<Z:Win32LastModifiedTime>Sat, 12 Dec 2026 17:00:00 GMT</Z:Win32LastModifiedTime>"
+        "<Z:Win32FileAttributes>00000020</Z:Win32FileAttributes>"
+        "</D:prop></D:set></D:propertyupdate>"
+    )
+
+    server = await serve_afc_webdav(afc, port=0)
+    try:
+        async with httpx.AsyncClient() as http:
+            response = await http.request(
+                "PROPPATCH",
+                f"{server.url}copied.txt",
+                content=body.encode(),
+                headers={"Content-Type": 'text/xml; charset="utf-8"'},
+            )
+        assert response.status_code == 207
+        assert "Win32LastModifiedTime" in response.text
+        assert "Win32FileAttributes" in response.text
+    finally:
+        await server.stop()
+
+    assert (tmp_path / "copied.txt").read_bytes() == b"copied"
+
+
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="requires os.mkfifo (POSIX only)")
 @pytest.mark.asyncio
 async def test_get_special_file_returns_403(tmp_path) -> None:

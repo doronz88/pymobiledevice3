@@ -233,6 +233,13 @@ class AfcDavProvider(DAVProvider):
         finally:
             await self._afc.fclose(handle)
 
+    async def _do_proppatch(self, request: DAVRequest) -> int:
+        # AFC has nowhere to keep dead properties, so accept them without storing anything. Windows'
+        # WebDAV client sends PROPPATCH (Win32LastModifiedTime and friends) after every copy; failing
+        # it makes Explorer report an error for a copy that went through, and Explorer then never
+        # sends UNLOCK, so the file stays locked against a later DELETE.
+        return 207
+
     async def _do_put(self, request: DAVRequest) -> int:
         if _is_apple_metadata(request.dist_src_path.name):
             # swallow Finder metadata writes: report success without touching the device
