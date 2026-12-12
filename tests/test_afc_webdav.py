@@ -136,6 +136,38 @@ async def test_get_honors_range_request(tmp_path) -> None:
         await server.stop()
 
 
+class ShortReadAfc(LocalAfc):
+    """A ``LocalAfc`` whose reads return fewer bytes than asked for, as an AFC READ may."""
+
+    SHORT_READ_SIZE = 7_000
+
+    async def fread(self, handle: int, sz: int) -> bytes:
+        return await super().fread(handle, min(sz, self.SHORT_READ_SIZE))
+
+
+@pytest.mark.asyncio
+async def test_get_delivers_whole_file_despite_short_reads(tmp_path) -> None:
+    # A read that returns fewer bytes than asked for is not the end of the file: the body must keep
+    # going until the file's size is sent, for the whole file and for a byte range alike.
+    payload = bytes((i * 131 + 7) % 256 for i in range(4096)) * 64  # 256 KiB, many short reads
+    (tmp_path / "big.bin").write_bytes(payload)
+    afc = ShortReadAfc(str(tmp_path))
+
+    server = await serve_afc_webdav(afc, port=0)
+    try:
+        async with httpx.AsyncClient() as http:
+            response = await http.get(f"{server.url}big.bin")
+            assert response.status_code == 200
+            assert response.content == payload
+
+            start, end = 10_000, 200_000
+            response = await http.get(f"{server.url}big.bin", headers={"Range": f"bytes={start}-{end}"})
+            assert response.status_code == 206
+            assert response.content == payload[start : end + 1]
+    finally:
+        await server.stop()
+
+
 @pytest.mark.asyncio
 async def test_propfind_lists_directory(tmp_path) -> None:
     (tmp_path / "a.txt").write_bytes(b"a")
