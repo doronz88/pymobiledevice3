@@ -44,6 +44,9 @@ from pymobiledevice3.services.webdav_mount import (
 
 logger = logging.getLogger(__name__)
 
+# How many entries of a folder listing (PROPFIND) are stat-ed on the device at once.
+_PROPFIND_STAT_CONCURRENCY = 32
+
 _APPLE_METADATA_NAMES = frozenset({
     ".DS_Store",
     ".localized",
@@ -135,15 +138,26 @@ class AfcDavProvider(DAVProvider):
     async def _propfind_children(
         self, dav_properties: dict[DAVPath, DAVProperty], href_base: DAVPath, infinity: bool, depth_limit: int = 99
     ) -> None:
+        names = [name for name in await self._afc.listdir(self._afc_path(href_base)) if not _is_apple_metadata(name)]
+
+        # Each stat is a round trip to the device. The AFC client matches replies to requests, so
+        # keep several in flight rather than waiting for each entry before asking for the next.
+        semaphore = asyncio.Semaphore(_PROPFIND_STAT_CONCURRENCY)
+
+        async def stat_entry(name: str) -> Any:
+            async with semaphore:
+                try:
+                    return await self._afc.os_stat(self._afc_path(href_base.add_child(name)))
+                except AfcException:
+                    return None
+
+        stat_results = await asyncio.gather(*(stat_entry(name) for name in names))
+
         sub_dir_names: list[str] = []
-        for name in await self._afc.listdir(self._afc_path(href_base)):
-            if _is_apple_metadata(name):
+        for name, stat_result in zip(names, stat_results):
+            if stat_result is None:
                 continue
             href_path = href_base.add_child(name)
-            try:
-                stat_result = await self._afc.os_stat(self._afc_path(href_path))
-            except AfcException:
-                continue
             dav_properties[href_path] = await self._create_dav_property_obj(href_path, stat_result)
             if S_ISDIR(stat_result.st_mode) and infinity:
                 sub_dir_names.append(name)
