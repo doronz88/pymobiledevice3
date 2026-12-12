@@ -71,6 +71,8 @@ def mdns(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         return [(_FakeTransport(queue), SimpleNamespace(family=socket.AF_INET))], queue
 
     monkeypatch.setattr(bonjour, "_open_mdns_sockets", open_mdns_sockets)
+    # One default-route IPv4 send, independent of the host's interfaces.
+    monkeypatch.setattr(bonjour, "_ipv4_interface_addresses", lambda skip_interfaces=(): [])
     monkeypatch.setattr(bonjour, "_warned_multicast_blocked", False)
     monkeypatch.setattr(bonjour._Adapters, "pick_iface_for_ip", lambda self, ip, fam, sid: "eth0")
     return state
