@@ -105,6 +105,8 @@ symbolicator server given by `--symbol-server` when they are not. Frames outside
 the shared cache are named only for the processes that ran when the trace started.
 `--no-symbolicate` prints the raw addresses instead.
 
+`--unique` prints a call stack only the first time it is sampled, to follow what is new.
+
 `--folded` counts the samples of each call stack instead of printing them, and prints the counts when
 the trace ends (`--count`, or Ctrl+C) as folded stacks, the input of flame graph tools:
 

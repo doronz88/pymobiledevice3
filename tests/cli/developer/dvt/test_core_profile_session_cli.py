@@ -471,9 +471,11 @@ def test_callstacks_live_names_frames_by_the_stackshot(
 
         def __init__(self) -> None:
             self.threads_pids = {7: 42}
+            self.pids_names = {42: "App"}
 
         def callstacks(self, stream: object) -> list[Any]:
-            return [Callstack(1, 7, [Frame(0x180000010, None, None), Frame(0x100000020, None, None)])]
+            # Sampled twice
+            return [Callstack(1, 7, [Frame(0x180000010, None, None), Frame(0x100000020, None, None)])] * 2
 
         def _format_callstack(self, callstack: Any) -> str:
             assert not callstack.frames
@@ -488,7 +490,9 @@ def test_callstacks_live_names_frames_by_the_stackshot(
     monkeypatch.setattr(core_profile_session, "_load_live_callstack_symbols", lambda *_: None)
     monkeypatch.setattr(core_profile_session, "user_requested_colored_output", lambda: False)
 
-    core_profile_session.callstacks_live_profile_session(service_provider=LOCKDOWN, symbolicate=symbolicate)
+    core_profile_session.callstacks_live_profile_session(
+        service_provider=LOCKDOWN, symbolicate=symbolicate, unique=symbolicate
+    )
 
     expected = (
         "12:00 App(42)\n      0  dyld_shared_cache  0x10\n      1  App                0x20\n\n"

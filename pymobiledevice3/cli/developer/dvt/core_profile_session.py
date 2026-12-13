@@ -8,7 +8,7 @@ import re
 import sys
 import threading
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from enum import Enum
 from io import TextIOWrapper
 from itertools import islice
@@ -1124,6 +1124,14 @@ async def callstacks_live_profile_session(
             "folded stacks (`process;outermost;...;innermost count`): the input of flamegraph.pl and speedscope.",
         ),
     ] = False,
+    unique: Annotated[
+        bool,
+        typer.Option(
+            "--unique",
+            help="Print a call stack only the first time it is sampled (the same functions of the same process, "
+            "whatever the offsets in them), to follow what is new. --count then counts those.",
+        ),
+    ] = False,
 ) -> None:
     """
     Print sampled call stacks in real time, until --count or Ctrl+C.
@@ -1134,6 +1142,8 @@ async def callstacks_live_profile_session(
     """
     if folded and not symbolicate:
         raise typer.BadParameter("--folded cannot be used with --no-symbolicate")
+    if unique and (folded or not symbolicate):
+        raise typer.BadParameter("--unique cannot be used with --folded or --no-symbolicate")
     async with DvtProvider(service_provider) as dvt:
         logger.info("Receiving time information")
         time_config = cast(dict[str, object], await CoreProfileSessionTap.get_time_config(dvt))
@@ -1158,7 +1168,11 @@ async def callstacks_live_profile_session(
                 # The stackshot the device sends when the tap starts tells where every process loaded its images
                 try:
                     stackshot_data = await tap.get_stackshot()
-                except (DvtException, ExtractingStackshotError) as e:
+                except DvtException as e:
+                    # e.g. another trace still runs, or one which was killed has just ended
+                    logger.error(str(e))
+                    raise typer.Exit(1) from e
+                except ExtractingStackshotError as e:
                     logger.error(f"Extracting the stackshot to symbolicate with failed: {e}. Try --no-symbolicate.")
                     raise typer.Exit(1) from e
                 resolver = CallstackResolver(
@@ -1177,13 +1191,27 @@ async def callstacks_live_profile_session(
                             break
                         print(format_callstack(formatted, dsc_uuid_map, current_dsc_map))
                     return
-                for callstack in islice(parser.callstacks(stream), count):  # pyright: ignore[reportArgumentType]
+
+                def resolved(resolver: CallstackResolver) -> Iterator[tuple[Any, str, list[StackshotFrame]]]:
+                    """Each call stack to show, with its folded form (when it is needed) and its frames."""
+                    seen: set[str] = set()
+                    for callstack in parser.callstacks(stream):  # pyright: ignore[reportArgumentType]
+                        pid = parser.threads_pids.get(callstack.tid)
+                        frames = resolver.resolve(pid, [frame.address for frame in callstack.frames])
+                        stack = ""
+                        if folded or unique:
+                            stack = fold_callstack(parser.pids_names.get(pid) or f"pid {pid}", frames)
+                        if unique:
+                            if stack in seen:
+                                continue
+                            seen.add(stack)
+                        yield callstack, stack, frames
+
+                for callstack, stack, frames in islice(resolved(resolver), count):
                     if stopping.is_set():
                         break
-                    pid = parser.threads_pids.get(callstack.tid)
-                    frames = resolver.resolve(pid, [frame.address for frame in callstack.frames])
                     if folded:
-                        samples[fold_callstack(parser.pids_names.get(pid) or f"pid {pid}", frames)] += 1
+                        samples[stack] += 1
                         continue
                     print(
                         format_live_callstack(
