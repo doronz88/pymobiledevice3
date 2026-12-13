@@ -98,8 +98,12 @@ The XPC events carry a per-connection id and the message size (on the end of a s
 service name. The run loop events show when a main thread is busy and with what kind of callout,
 which helps find hangs.
 
-`callstacks-live` samples user space call stacks of the same processes. It prints them as raw
-addresses; the dyld image map above tells which image each one falls in.
+`callstacks-live` samples user space call stacks of the same processes. Each frame is named by its
+image, and by its function when the symbols of the device are on the host
+(`developer fetch-symbols download` gets them; `--symbols` takes another directory), or on a
+symbolicator server given by `--symbol-server` when they are not. Frames outside
+the shared cache are named only for the processes that ran when the trace started.
+`--no-symbolicate` prints the raw addresses instead.
 
 ## Events that need a setting
 

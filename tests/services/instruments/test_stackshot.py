@@ -7,7 +7,11 @@ from apple_symbols import DeviceSupportSymbols, KernelSymbols
 from apple_symbols.testing import build_fileset, build_macho
 
 from pymobiledevice3.services.dvt.instruments.core_profile_session_tap import CoreProfileSessionTap
-from pymobiledevice3.services.dvt.instruments.stackshot import SHARED_CACHE_IMAGE_NAME, resolve_stackshot
+from pymobiledevice3.services.dvt.instruments.stackshot import (
+    SHARED_CACHE_IMAGE_NAME,
+    CallstackResolver,
+    resolve_stackshot,
+)
 
 SHARED_CACHE_BASE = 0x180000000
 KERNEL_UUID = "12121212-3434-5656-7878-909090909090"
@@ -139,6 +143,27 @@ def test_resolve_stackshot(symbols: DeviceSupportSymbols, slide: int) -> None:
         (APP_UUID, 0x4A38, None, None),
         ("dyld", 0x48, "start", 8),
     ]
+
+
+def test_callstack_resolver(symbols: DeviceSupportSymbols) -> None:
+    slide = 0x4000000
+    resolver = CallstackResolver(_stackshot(slide), symbols)
+    addresses = [LIBFOO_VMADDR + slide + 0x208, LIBFOO_VMADDR + slide + 0x200, 0x100004000 + 0x4A38]
+
+    frames = resolver.resolve(42, addresses)
+    assert [(frame.image, frame.image_offset, frame.symbol, frame.symbol_offset) for frame in frames] == [
+        ("libfoo.dylib", 0x208, "bar", 8),
+        ("libfoo.dylib", 0x200, "foo", 0x100),
+        (APP_UUID, 0x4A38, None, None),
+    ]
+    # A process the stackshot does not list (or an unknown one) still gets its shared cache frames named
+    for pid in (4242, None):
+        frames = resolver.resolve(pid, addresses)
+        assert [(frame.image, frame.symbol) for frame in frames] == [
+            ("libfoo.dylib", "bar"),
+            ("libfoo.dylib", "foo"),
+            (None, None),
+        ]
 
 
 def test_resolve_stackshot_without_symbols() -> None:
