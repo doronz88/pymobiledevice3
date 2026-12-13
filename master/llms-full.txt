@@ -707,6 +707,11 @@ pymobiledevice3 developer dvt core-profile-session stackshot \
 # `export PYCRASHREPORT_SERVER=URL`)
 pymobiledevice3 developer dvt core-profile-session stackshot --symbol-server http://localhost:3993
 
+# Print user space call stacks as they are sampled, symbolicated like a stackshot. --unique prints
+# each one only once; --folded prints how many times each was sampled, for flame graph tools
+pymobiledevice3 developer dvt core-profile-session callstacks-live --process SpringBoard --unique
+pymobiledevice3 developer dvt core-profile-session callstacks-live --process SpringBoard --folded > out.folded
+
 # Device information
 pymobiledevice3 developer dvt device-information
 
@@ -1283,9 +1288,9 @@ export PYMOBILEDEVICE3_DEFAULT_FALLBACK=native
 
 ## Symbolication
 
-| Variable               | Value                             | Effect                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `PYCRASHREPORT_SERVER` | URL, e.g. `http://localhost:3993` | Default for `--symbol-server` of `crash parse`, `crash parse-latest` and `developer dvt core-profile-session stackshot`, and for `parse` of the crash shell: name frames with the symbols a [symbolicator-server](https://github.com/netanelc305/symbolicator-server) holds, before those of this host. Shared with the `pycrashreport` command. |
+| Variable               | Value                             | Effect                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PYCRASHREPORT_SERVER` | URL, e.g. `http://localhost:3993` | Default for `--symbol-server` of `crash parse`, `crash parse-latest`, and `developer dvt core-profile-session stackshot` and `callstacks-live`, and for `parse` of the crash shell: name frames with the symbols a [symbolicator-server](https://github.com/netanelc305/symbolicator-server) holds, before those of this host. Shared with the `pycrashreport` command. |
 
 ## Output
 

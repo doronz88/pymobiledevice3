@@ -693,6 +693,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#call-stacks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Call stacks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#events-that-need-a-setting" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2689,6 +2700,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#call-stacks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Call stacks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#events-that-need-a-setting" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3024,8 +3046,42 @@ session's class filter. They were all seen in traces of an iPhone on iOS 27.2.</
 <p>The XPC events carry a per-connection id and the message size (on the end of a send), not the
 service name. The run loop events show when a main thread is busy and with what kind of callout,
 which helps find hangs.</p>
-<p><code>callstacks-live</code> samples user space call stacks of the same processes. It prints them as raw
-addresses; the dyld image map above tells which image each one falls in.</p>
+<h2 id="call-stacks">Call stacks<a class="headerlink" href="#call-stacks" title="Permanent link">&para;</a></h2>
+<p><code>callstacks-live</code> prints user space call stacks of the running threads as they are sampled, each
+frame named by its image and its function:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>2026-12-13 08:57:21.481563 SpringBoard(37)
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>      0  libobjc.A.dylib          look_up_class + 0x5c
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>      1  Foundation               NSClassFromString + 0x9c
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>      2  RunningBoardServices     _BSXPCDecodeObjectFromContext + 0x660
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># The call stacks of one process (PID or name)</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>core-profile-session<span class="w"> </span>callstacks-live<span class="w"> </span>--process<span class="w"> </span>SpringBoard
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="c1"># Only the call stacks which were not printed yet</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>core-profile-session<span class="w"> </span>callstacks-live<span class="w"> </span>--process<span class="w"> </span>SpringBoard<span class="w"> </span>--unique
+</code></pre></div>
+<p>The functions are named with the symbols of the device on the host, which
+<code>developer fetch-symbols download</code> gets once per device and iOS build (several GB; <code>--symbols</code> takes
+another directory). Without them a frame is its image and its offset in it, and a symbolicator
+server given by <code>--symbol-server</code> names the functions instead. Frames outside the shared cache
+(the app's own code) are named only for the processes that ran when the trace started.
+<code>--no-symbolicate</code> prints the raw addresses.</p>
+<p><code>--unique</code> prints a call stack only the first time it is sampled: the same functions of the same
+process, whatever the offsets in them.</p>
+<p><code>--folded</code> counts the samples of each call stack instead of printing them, and prints the counts when
+the trace ends (<code>--count</code>, or Ctrl+C) as folded stacks, the input of flame graph tools:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>core-profile-session<span class="w"> </span>callstacks-live<span class="w"> </span>--process<span class="w"> </span>SpringBoard<span class="w"> </span>--folded<span class="w"> </span>&gt;<span class="w"> </span>out.folded
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="c1"># https://www.speedscope.app opens out.folded as it is; or, with `brew install flamegraph`:</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>flamegraph.pl<span class="w"> </span>out.folded<span class="w"> </span>&gt;<span class="w"> </span>out.svg
+</code></pre></div>
+<p>What to know before relying on it:</p>
+<ul>
+<li>A call stack is sampled when its thread emits a traced kernel event (a syscall, a mach trap, a
+  context switch, ...), not at a fixed rate. Code that runs without any of them is not sampled, so
+  the call stacks are not all of what the process ran, and the counts of <code>--folded</code> are not CPU time.</li>
+<li>The device drops samples when it emits them faster than they are read.</li>
+<li>The device runs one trace at a time: a second one fails to start while another runs, and for a few
+  seconds after one was killed.</li>
+</ul>
 <h2 id="events-that-need-a-setting">Events that need a setting<a class="headerlink" href="#events-that-need-a-setting" title="Permanent link">&para;</a></h2>
 <p>Some system libraries emit events only when a setting enables them, on top of the trace's class
 filter.</p>
@@ -3052,8 +3108,8 @@ filter.</p>
 </table>
 <p><code>MallocTracing</code> can be passed to apps, including Apple's own, by launching them through
 pymobiledevice3:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>launch<span class="w"> </span>--kill-existing<span class="w"> </span>--env<span class="w"> </span><span class="nv">MallocTracing</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>com.apple.Preferences
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>core-profile-session<span class="w"> </span>live<span class="w"> </span>-cf<span class="w"> </span>0x33
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>launch<span class="w"> </span>--kill-existing<span class="w"> </span>--env<span class="w"> </span><span class="nv">MallocTracing</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>com.apple.Preferences
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>core-profile-session<span class="w"> </span>live<span class="w"> </span>-cf<span class="w"> </span>0x33
 </code></pre></div>
 <p>Launching only works for apps. Daemons and SpringBoard are started by launchd with launchd's
 environment, so there is no way to pass them <code>MallocTracing</code> on a stock device. CoreDevice can
