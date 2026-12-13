@@ -8073,6 +8073,9 @@ name <code>parse-live --event</code> accepts.</p>
 </table>
 <h2 id="dvt-core-profile-session-callstacks-live"><code>dvt core-profile-session callstacks-live</code><a class="headerlink" href="#dvt-core-profile-session-callstacks-live" title="Permanent link">&para;</a></h2>
 <p>Print sampled call stacks in real time, until --count or Ctrl+C.</p>
+<p>The frames are named by their image, and by their function using the Xcode device support of the
+device, which <code>developer fetch-symbols download</code> creates. Without it, a symbolicator server given by
+--symbol-server names them.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a>pymobiledevice3 developer dvt core-profile-session callstacks-live [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
@@ -8115,6 +8118,26 @@ name <code>parse-live --event</code> accepts.</p>
 <tr>
 <td><code>--show-tid / --no-show-tid</code></td>
 <td>Whether to print thread ID or not. [default: no-show-tid]</td>
+</tr>
+<tr>
+<td><code>--symbolicate / --no-symbolicate</code></td>
+<td>Name the image and the function of each frame, in color. --no-symbolicate prints the raw addresses instead. [default: symbolicate]</td>
+</tr>
+<tr>
+<td><code>--symbols &lt;dir&gt;</code></td>
+<td>Directory of symbols to use (as created by <code>developer fetch-symbols download</code>), instead of the Xcode device support of the device.</td>
+</tr>
+<tr>
+<td><code>--symbol-server &lt;str&gt;</code></td>
+<td>URL of a symbolicator server (https://github.com/netanelc305/symbolicator-server), e.g. http://localhost:3993, to symbolicate with when this host has no symbols of the device. [env var: PYCRASHREPORT_SERVER]</td>
+</tr>
+<tr>
+<td><code>--folded</code></td>
+<td>Instead of each call stack, print how many times each one was sampled when the trace ends, as folded stacks (<code>process;outermost;...;innermost count</code>): the input of flamegraph.pl and speedscope.</td>
+</tr>
+<tr>
+<td><code>--unique</code></td>
+<td>Print a call stack only the first time it is sampled (the same functions of the same process, whatever the offsets in them), to follow what is new. --count then counts those.</td>
 </tr>
 </tbody>
 </table>

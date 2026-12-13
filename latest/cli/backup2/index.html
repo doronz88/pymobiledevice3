@@ -2894,7 +2894,9 @@ named with the device's udid. Keep the device connected until it finishes.</p>
 <p>Restore a backup onto the device, replacing its data with the backup's.</p>
 <p>The backup will be restored from a directory with the device udid (or
 --source) under BACKUP_DIRECTORY. The device reboots when done unless
---no-reboot is given.</p>
+--no-reboot is given; until it reboots, running daemons may keep serving
+the values they cached from the replaced files (e.g. <code>profile
+cloud-configuration</code> after a --system restore).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pymobiledevice3 backup2 restore [OPTIONS] {backup_directory}
 </code></pre></div>
 <p><strong>Arguments:</strong></p>
