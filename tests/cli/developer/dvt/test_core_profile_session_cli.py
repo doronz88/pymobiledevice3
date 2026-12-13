@@ -426,3 +426,116 @@ def test_parse_live_match_filters(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_parse_live_bad_regex() -> None:
     with pytest.raises(typer.BadParameter):
         core_profile_session._validate_regexes(["("])
+
+
+@pytest.mark.parametrize("symbolicate", [True, False])
+def test_callstacks_live_names_frames_by_the_stackshot(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], symbolicate: bool
+) -> None:
+    from pykdebugparser.callstacks_parser import Callstack, Frame
+
+    stackshot = {
+        "shared_cache_dyld_load_info": {"imageLoadAddress": 0, "imageUUID": "u", "imageSlidBaseAddress": 0x180000000},
+        "task_snapshots": {
+            42: {"dyld_load_info": [{"imageLoadAddress": 0x100000000, "imageUUID": "app", "imagePath": "/a/App"}]}
+        },
+    }
+
+    class FakeContext:
+        def __init__(self, *args: object) -> None:
+            pass
+
+        async def __aenter__(self) -> "FakeContext":
+            return self
+
+        async def __aexit__(self, *exc_info: object) -> None:
+            return None
+
+    class FakeCoreProfileSessionTap(FakeContext):
+        @staticmethod
+        async def get_time_config(dvt: object) -> dict[str, object]:
+            return {"numer": 1, "denom": 1, "mach_absolute_time": 0, "usecs_since_epoch": 0, "timezone": None}
+
+        async def get_stackshot(self) -> Any:
+            assert symbolicate
+            return stackshot
+
+        def get_kdbuf_stream(self, chunk_queue: object) -> object:
+            return object()
+
+        async def pump_kdbuf_chunks(self, chunk_queue: object) -> None:
+            await asyncio.Event().wait()
+
+    class FakeParser:
+        color = False
+
+        def __init__(self) -> None:
+            self.threads_pids = {7: 42}
+            self.pids_names = {42: "App"}
+
+        def callstacks(self, stream: object) -> list[Any]:
+            # Sampled twice
+            return [Callstack(1, 7, [Frame(0x180000010, None, None), Frame(0x100000020, None, None)])] * 2
+
+        def _format_callstack(self, callstack: Any) -> str:
+            assert not callstack.frames
+            return "12:00 App(42)   "
+
+        def formatted_callstacks(self, stream: object) -> list[str]:
+            return ["12:00 App(42)\n0x0000000180000010"]
+
+    monkeypatch.setattr(core_profile_session, "DvtProvider", FakeContext)
+    monkeypatch.setattr(core_profile_session, "CoreProfileSessionTap", FakeCoreProfileSessionTap)
+    monkeypatch.setattr(core_profile_session, "PyKdebugParser", FakeParser)
+    monkeypatch.setattr(core_profile_session, "_load_live_callstack_symbols", lambda *_: None)
+    monkeypatch.setattr(core_profile_session, "user_requested_colored_output", lambda: False)
+
+    core_profile_session.callstacks_live_profile_session(
+        service_provider=LOCKDOWN, symbolicate=symbolicate, unique=symbolicate
+    )
+
+    expected = (
+        "12:00 App(42)\n      0  dyld_shared_cache  0x10\n      1  App                0x20\n\n"
+        if symbolicate
+        else "12:00 App(42)\n0x0000000180000010\n"
+    )
+    assert capsys.readouterr().out == expected
+
+
+@pytest.mark.parametrize("host_has_shared_cache", [True, False])
+def test_live_callstack_symbols_ask_the_server_only_without_host_symbols(
+    monkeypatch: pytest.MonkeyPatch, host_has_shared_cache: bool
+) -> None:
+    provider = cast(LockdownServiceProvider, SimpleNamespace(product_type="iPhone15,2", product_build_version="20A362"))
+    host = SimpleNamespace(has_shared_cache_images=host_has_shared_cache, images=[])
+    server = SimpleNamespace(images=[])
+    asked: list[tuple[object, ...]] = []
+
+    def userland_symbols(*args: object) -> object:
+        asked.append(args)
+        return server
+
+    monkeypatch.setattr(core_profile_session, "_load_host_stackshot_symbols", lambda *_, **__: host)
+    monkeypatch.setattr(core_profile_session.symbol_server_client, "connect", lambda url: url)
+    monkeypatch.setattr(core_profile_session.symbol_server_client, "userland_symbols", userland_symbols)
+
+    assert core_profile_session._load_live_callstack_symbols(provider, None, None) is host
+    loaded = core_profile_session._load_live_callstack_symbols(provider, None, "http://server")
+    if host_has_shared_cache:
+        assert loaded is host
+        assert not asked
+    else:
+        assert cast(Any, loaded).sources == [server, host]
+        assert asked == [("http://server", "iPhone15,2", "20A362")]
+
+
+def test_fold_callstack() -> None:
+    from pymobiledevice3.services.dvt.instruments.stackshot import StackshotFrame
+
+    frames = [
+        StackshotFrame(0x30, image="libfoo.dylib", image_offset=0x30, symbol="foo;bar", symbol_offset=8),
+        StackshotFrame(0x20, image="App", image_offset=0x20),
+        StackshotFrame(0x10),
+    ]
+    # Outermost first, and without the offset in the function
+    assert core_profile_session.fold_callstack("App", frames) == "App;0x10;App+0x20;foo:bar (libfoo.dylib)"

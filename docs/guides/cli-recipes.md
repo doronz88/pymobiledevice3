@@ -584,6 +584,11 @@ pymobiledevice3 developer dvt core-profile-session stackshot \
 # `export PYCRASHREPORT_SERVER=URL`)
 pymobiledevice3 developer dvt core-profile-session stackshot --symbol-server http://localhost:3993
 
+# Print user space call stacks as they are sampled, symbolicated like a stackshot. --unique prints
+# each one only once; --folded prints how many times each was sampled, for flame graph tools
+pymobiledevice3 developer dvt core-profile-session callstacks-live --process SpringBoard --unique
+pymobiledevice3 developer dvt core-profile-session callstacks-live --process SpringBoard --folded > out.folded
+
 # Device information
 pymobiledevice3 developer dvt device-information
 

@@ -1,7 +1,7 @@
 """Turn the stackshot of `CoreProfileSessionTap.get_stackshot()` into per-process call stacks."""
 
 import bisect
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Optional, cast
 
@@ -234,6 +234,36 @@ class _Resolver:
         for thread_id, snapshot in task.get("thread_snapshots", {}).items():
             process.threads.append(self.thread(int(thread_id), snapshot, images, shared_cache))
         return process
+
+
+class CallstackResolver:
+    """
+    Names the frames of user call stacks sampled after a stackshot, by the images it lists for each process.
+
+    Frames of the shared cache are named for every process. Frames of other images are named only for the
+    processes of the stackshot, by the images they had loaded when it was taken.
+    """
+
+    def __init__(self, stackshot: Mapping[str, Any], symbols: Optional[UserlandSymbolSource] = None) -> None:
+        self._resolver = _Resolver(stackshot, symbols, None)
+        system_shared_cache = self._resolver.shared_cache
+        self._tasks = {
+            int(pid): (
+                _LoadedImages(task.get("dyld_load_info")),
+                task.get("shared_cache_dyld_load_info", system_shared_cache),
+            )
+            for pid, task in stackshot.get("task_snapshots", {}).items()
+        }
+        self._unknown_task = (_LoadedImages(None), system_shared_cache)
+
+    def resolve(self, pid: Optional[int], addresses: Iterable[int]) -> list[StackshotFrame]:
+        """Get the frames of a call stack of a thread of `pid`, given innermost first."""
+        images, shared_cache = self._tasks.get(pid, self._unknown_task) if pid is not None else self._unknown_task
+        # A sampled call stack may end with a zero address, like those of a stackshot
+        return [
+            self._resolver.user_frame(address, images, shared_cache, innermost=i == 0)
+            for i, address in enumerate(address for address in addresses if address)
+        ]
 
 
 def resolve_stackshot(

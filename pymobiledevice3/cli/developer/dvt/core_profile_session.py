@@ -7,7 +7,8 @@ import queue
 import re
 import sys
 import threading
-from collections.abc import Callable, Mapping
+from collections import Counter
+from collections.abc import Callable, Iterator, Mapping
 from enum import Enum
 from io import TextIOWrapper
 from itertools import islice
@@ -34,6 +35,7 @@ from pykdebugparser.trace_codes import (
     event_eventids,
     syscall_eventids,
 )
+from symbolicator_server.exceptions import SymbolicatorException
 from typer_injector import InjectingTyper
 
 import pymobiledevice3.resources
@@ -50,6 +52,7 @@ from pymobiledevice3.lockdown_service_provider import LockdownServiceProvider
 from pymobiledevice3.services.dvt.instruments.core_profile_session_tap import CoreProfileSessionTap
 from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
 from pymobiledevice3.services.dvt.instruments.stackshot import (
+    CallstackResolver,
     StackshotFrame,
     StackshotProcess,
     kernel_image_uuids,
@@ -479,6 +482,36 @@ def _load_stackshot_symbols(
 ) -> Optional[UserlandSymbolSource]:
     """Get what names user frames: the symbol server first, then the symbols of this host."""
     host_symbols = _load_host_stackshot_symbols(service_provider, symbols, quiet=server_symbols is not None)
+    if server_symbols is None or host_symbols is None:
+        return server_symbols or host_symbols
+    return UserlandSymbolChain([server_symbols, host_symbols])
+
+
+def _load_live_callstack_symbols(
+    service_provider: LockdownServiceProvider, symbols: Optional[Path], symbol_server: Optional[str]
+) -> Optional[UserlandSymbolSource]:
+    """
+    Get what names the frames of live call stacks: the symbols of this host, the symbol server only without them.
+
+    Unlike a stackshot, a live trace cannot ask the server for all of its frames in one request: the server is
+    asked for every function of an image the first time a frame is in it.
+    """
+    host_symbols = _load_host_stackshot_symbols(service_provider, symbols, quiet=symbol_server is not None)
+    product_type = service_provider.product_type
+    build_version = service_provider.product_build_version
+    if (
+        symbol_server is None
+        or product_type is None
+        or build_version is None
+        or (host_symbols is not None and host_symbols.has_shared_cache_images)
+    ):
+        return host_symbols
+    try:
+        client = symbol_server_client.connect(symbol_server)
+        server_symbols = symbol_server_client.userland_symbols(client, product_type, build_version)
+    except (SymbolServerError, SymbolicatorException) as e:
+        logger.error(f"Asking the symbol server {symbol_server} failed: {e}")
+        raise typer.Exit(1) from e
     if server_symbols is None or host_symbols is None:
         return server_symbols or host_symbols
     return UserlandSymbolChain([server_symbols, host_symbols])
@@ -1020,6 +1053,34 @@ def format_callstack(callstack: str, dsc_uuid_map: dict[str, dict[str, str]], cu
     return "\n".join(lines)
 
 
+def format_live_callstack(header: str, frames: list[StackshotFrame], colored: bool = False) -> str:
+    """Format a sampled call stack: its `header` (time, thread and process), then a line per frame."""
+    image_width = max((len(frame.image) for frame in frames if frame.image is not None), default=0)
+    header = header.rstrip()
+    return "\n".join([
+        typer.style(header, fg="yellow", bold=True) if colored else header,
+        *(_format_stackshot_frame(i, frame, image_width, colored) for i, frame in enumerate(frames)),
+        "",  # an empty line between call stacks
+    ])
+
+
+def fold_callstack(process: str, frames: list[StackshotFrame]) -> str:
+    """
+    Get a call stack as a folded stack (`process;outermost;...;innermost`), which flame graph tools take with the
+    number of its samples. A frame is its function, without the offset in it, so the samples of a function add up.
+    """
+
+    def name(frame: StackshotFrame) -> str:
+        if frame.image is None:
+            return f"0x{frame.address:x}"
+        if frame.symbol is None:
+            return f"{frame.image}+0x{frame.image_offset:x}"
+        return f"{frame.symbol} ({frame.image})"
+
+    # `;` separates the frames
+    return ";".join(part.replace(";", ":") for part in [process, *(name(frame) for frame in reversed(frames))])
+
+
 @cli.command("callstacks-live")
 @async_command
 async def callstacks_live_profile_session(
@@ -1031,8 +1092,58 @@ async def callstacks_live_profile_session(
     ] = None,
     tid: ThreadID = None,
     show_tid: ShowThreadID = False,
+    symbolicate: Annotated[
+        bool,
+        typer.Option(
+            help="Name the image and the function of each frame, in color. --no-symbolicate prints the raw "
+            "addresses instead.",
+        ),
+    ] = True,
+    symbols: Annotated[
+        Optional[Path],
+        typer.Option(
+            exists=True,
+            file_okay=False,
+            help="Directory of symbols to use (as created by `developer fetch-symbols download`), instead of "
+            "the Xcode device support of the device.",
+        ),
+    ] = None,
+    symbol_server: Annotated[
+        Optional[str],
+        typer.Option(
+            envvar=SERVER_ENVVAR,
+            help="URL of a symbolicator server (https://github.com/netanelc305/symbolicator-server), e.g. "
+            "http://localhost:3993, to symbolicate with when this host has no symbols of the device.",
+        ),
+    ] = None,
+    folded: Annotated[
+        bool,
+        typer.Option(
+            "--folded",
+            help="Instead of each call stack, print how many times each one was sampled when the trace ends, as "
+            "folded stacks (`process;outermost;...;innermost count`): the input of flamegraph.pl and speedscope.",
+        ),
+    ] = False,
+    unique: Annotated[
+        bool,
+        typer.Option(
+            "--unique",
+            help="Print a call stack only the first time it is sampled (the same functions of the same process, "
+            "whatever the offsets in them), to follow what is new. --count then counts those.",
+        ),
+    ] = False,
 ) -> None:
-    """Print sampled call stacks in real time, until --count or Ctrl+C."""
+    """
+    Print sampled call stacks in real time, until --count or Ctrl+C.
+
+    The frames are named by their image, and by their function using the Xcode device support of the
+    device, which `developer fetch-symbols download` creates. Without it, a symbolicator server given by
+    --symbol-server names them.
+    """
+    if folded and not symbolicate:
+        raise typer.BadParameter("--folded cannot be used with --no-symbolicate")
+    if unique and (folded or not symbolicate):
+        raise typer.BadParameter("--unique cannot be used with --folded or --no-symbolicate")
     async with DvtProvider(service_provider) as dvt:
         logger.info("Receiving time information")
         time_config = cast(dict[str, object], await CoreProfileSessionTap.get_time_config(dvt))
@@ -1045,19 +1156,81 @@ async def callstacks_live_profile_session(
         parser.color = user_requested_colored_output()
         parser.show_tid = show_tid
 
-        with importlib.resources.open_text(pymobiledevice3.resources, "dsc_uuid_map.json") as fd:
-            dsc_uuid_map = json.load(fd)
+        # `open_text` is deprecated on Python 3.11 and 3.12
+        dsc_uuid_map = json.loads(
+            (importlib.resources.files(pymobiledevice3.resources) / "dsc_uuid_map.json").read_text()
+        )
 
         current_dsc_map: dict[str, str] = {}
         async with CoreProfileSessionTap(dvt, time_config) as tap:
+            resolver: Optional[CallstackResolver] = None
+            if symbolicate:
+                # The stackshot the device sends when the tap starts tells where every process loaded its images
+                try:
+                    stackshot_data = await tap.get_stackshot()
+                except DvtException as e:
+                    if "could not lock kperf" in str(e):
+                        logger.error(
+                            "Another trace is using the device's profiler (kperf). Stop it and try again; one "
+                            "which was just killed takes a few seconds to let go of it."
+                        )
+                    else:
+                        logger.error(str(e))
+                    raise typer.Exit(1) from e
+                except ExtractingStackshotError as e:
+                    logger.error(f"Extracting the stackshot to symbolicate with failed: {e}. Try --no-symbolicate.")
+                    raise typer.Exit(1) from e
+                resolver = CallstackResolver(
+                    stackshot_data, _load_live_callstack_symbols(service_provider, symbols, symbol_server)
+                )
             chunk_queue: queue.Queue[Any] = queue.Queue()
             stream = tap.get_kdbuf_stream(chunk_queue)
 
+            samples: Counter[str] = Counter()
+
             def _print_callstacks(stopping: threading.Event) -> None:
-                # KdBufStream is a duck-typed stream; pykdebugparser annotates the parameter as io.IOBase
-                for callstack in islice(parser.formatted_callstacks(stream), count):  # pyright: ignore[reportArgumentType]
+                if resolver is None:
+                    # KdBufStream is a duck-typed stream; pykdebugparser annotates the parameter as io.IOBase
+                    for formatted in islice(parser.formatted_callstacks(stream), count):  # pyright: ignore[reportArgumentType]
+                        if stopping.is_set():
+                            break
+                        print(format_callstack(formatted, dsc_uuid_map, current_dsc_map))
+                    return
+
+                def resolved(resolver: CallstackResolver) -> Iterator[tuple[Any, str, list[StackshotFrame]]]:
+                    """Each call stack to show, with its folded form (when it is needed) and its frames."""
+                    seen: set[str] = set()
+                    for callstack in parser.callstacks(stream):  # pyright: ignore[reportArgumentType]
+                        pid = parser.threads_pids.get(callstack.tid)
+                        frames = resolver.resolve(pid, [frame.address for frame in callstack.frames])
+                        stack = ""
+                        if folded or unique:
+                            stack = fold_callstack(parser.pids_names.get(pid) or f"pid {pid}", frames)
+                        if unique:
+                            if stack in seen:
+                                continue
+                            seen.add(stack)
+                        yield callstack, stack, frames
+
+                for callstack, stack, frames in islice(resolved(resolver), count):
                     if stopping.is_set():
                         break
-                    print(format_callstack(callstack, dsc_uuid_map, current_dsc_map))
+                    if folded:
+                        samples[stack] += 1
+                        continue
+                    print(
+                        format_live_callstack(
+                            parser._format_callstack(callstack._replace(frames=())), frames, parser.color
+                        )
+                    )
 
-            await _run_live(tap, chunk_queue, _print_callstacks)
+            try:
+                await _run_live(tap, chunk_queue, _print_callstacks)
+            except SymbolicatorException as e:
+                # The server is asked for the functions of an image when a frame is first in it
+                logger.error(f"Asking the symbol server {symbol_server} failed: {e}")
+                raise typer.Exit(1) from e
+            finally:
+                # Also when interrupted (Ctrl+C), which is how an endless trace ends
+                for stack, stack_samples in samples.most_common():
+                    print(stack, stack_samples)
