@@ -1117,8 +1117,10 @@ async def callstacks_live_profile_session(
         parser.color = user_requested_colored_output()
         parser.show_tid = show_tid
 
-        with importlib.resources.open_text(pymobiledevice3.resources, "dsc_uuid_map.json") as fd:
-            dsc_uuid_map = json.load(fd)
+        # `open_text` is deprecated on Python 3.11 and 3.12
+        dsc_uuid_map = json.loads(
+            (importlib.resources.files(pymobiledevice3.resources) / "dsc_uuid_map.json").read_text()
+        )
 
         current_dsc_map: dict[str, str] = {}
         async with CoreProfileSessionTap(dvt, time_config) as tap:
