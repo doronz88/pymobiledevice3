@@ -98,14 +98,34 @@ The XPC events carry a per-connection id and the message size (on the end of a s
 service name. The run loop events show when a main thread is busy and with what kind of callout,
 which helps find hangs.
 
-`callstacks-live` samples user space call stacks of the same processes. Each frame is named by its
-image, and by its function when the symbols of the device are on the host
-(`developer fetch-symbols download` gets them; `--symbols` takes another directory), or on a
-symbolicator server given by `--symbol-server` when they are not. Frames outside
-the shared cache are named only for the processes that ran when the trace started.
-`--no-symbolicate` prints the raw addresses instead.
+## Call stacks
 
-`--unique` prints a call stack only the first time it is sampled, to follow what is new.
+`callstacks-live` prints user space call stacks of the running threads as they are sampled, each
+frame named by its image and its function:
+
+```text
+2026-12-13 08:57:21.481563 SpringBoard(37)
+      0  libobjc.A.dylib          look_up_class + 0x5c
+      1  Foundation               NSClassFromString + 0x9c
+      2  RunningBoardServices     _BSXPCDecodeObjectFromContext + 0x660
+```
+
+```shell
+# The call stacks of one process (PID or name)
+pymobiledevice3 developer dvt core-profile-session callstacks-live --process SpringBoard
+# Only the call stacks which were not printed yet
+pymobiledevice3 developer dvt core-profile-session callstacks-live --process SpringBoard --unique
+```
+
+The functions are named with the symbols of the device on the host, which
+`developer fetch-symbols download` gets once per device and iOS build (several GB; `--symbols` takes
+another directory). Without them a frame is its image and its offset in it, and a symbolicator
+server given by `--symbol-server` names the functions instead. Frames outside the shared cache
+(the app's own code) are named only for the processes that ran when the trace started.
+`--no-symbolicate` prints the raw addresses.
+
+`--unique` prints a call stack only the first time it is sampled: the same functions of the same
+process, whatever the offsets in them.
 
 `--folded` counts the samples of each call stack instead of printing them, and prints the counts when
 the trace ends (`--count`, or Ctrl+C) as folded stacks, the input of flame graph tools:
@@ -115,6 +135,15 @@ pymobiledevice3 developer dvt core-profile-session callstacks-live --process Spr
 # https://www.speedscope.app opens out.folded as it is; or, with `brew install flamegraph`:
 flamegraph.pl out.folded > out.svg
 ```
+
+What to know before relying on it:
+
+- A call stack is sampled when its thread emits a traced kernel event (a syscall, a mach trap, a
+  context switch, ...), not at a fixed rate. Code that runs without any of them is not sampled, so
+  the call stacks are not all of what the process ran, and the counts of `--folded` are not CPU time.
+- The device drops samples when it emits them faster than they are read.
+- The device runs one trace at a time: a second one fails to start while another runs, and for a few
+  seconds after one was killed.
 
 ## Events that need a setting
 
