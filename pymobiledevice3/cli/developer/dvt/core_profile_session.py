@@ -1169,8 +1169,13 @@ async def callstacks_live_profile_session(
                 try:
                     stackshot_data = await tap.get_stackshot()
                 except DvtException as e:
-                    # e.g. another trace still runs, or one which was killed has just ended
-                    logger.error(str(e))
+                    if "could not lock kperf" in str(e):
+                        logger.error(
+                            "Another trace is using the device's profiler (kperf). Stop it and try again; one "
+                            "which was just killed takes a few seconds to let go of it."
+                        )
+                    else:
+                        logger.error(str(e))
                     raise typer.Exit(1) from e
                 except ExtractingStackshotError as e:
                     logger.error(f"Extracting the stackshot to symbolicate with failed: {e}. Try --no-symbolicate.")
