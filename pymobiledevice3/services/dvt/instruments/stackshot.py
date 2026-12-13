@@ -259,9 +259,10 @@ class CallstackResolver:
     def resolve(self, pid: Optional[int], addresses: Iterable[int]) -> list[StackshotFrame]:
         """Get the frames of a call stack of a thread of `pid`, given innermost first."""
         images, shared_cache = self._tasks.get(pid, self._unknown_task) if pid is not None else self._unknown_task
+        # A sampled call stack may end with a zero address, like those of a stackshot
         return [
             self._resolver.user_frame(address, images, shared_cache, innermost=i == 0)
-            for i, address in enumerate(addresses)
+            for i, address in enumerate(address for address in addresses if address)
         ]
 
 

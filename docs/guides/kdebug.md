@@ -105,6 +105,15 @@ symbolicator server given by `--symbol-server` when they are not. Frames outside
 the shared cache are named only for the processes that ran when the trace started.
 `--no-symbolicate` prints the raw addresses instead.
 
+`--folded` counts the samples of each call stack instead of printing them, and prints the counts when
+the trace ends (`--count`, or Ctrl+C) as folded stacks, the input of flame graph tools:
+
+```shell
+pymobiledevice3 developer dvt core-profile-session callstacks-live --process SpringBoard --folded > out.folded
+# https://www.speedscope.app opens out.folded as it is; or, with `brew install flamegraph`:
+flamegraph.pl out.folded > out.svg
+```
+
 ## Events that need a setting
 
 Some system libraries emit events only when a setting enables them, on top of the trace's class

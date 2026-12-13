@@ -7,6 +7,7 @@ import queue
 import re
 import sys
 import threading
+from collections import Counter
 from collections.abc import Callable, Mapping
 from enum import Enum
 from io import TextIOWrapper
@@ -1059,7 +1060,25 @@ def format_live_callstack(header: str, frames: list[StackshotFrame], colored: bo
     return "\n".join([
         typer.style(header, fg="yellow", bold=True) if colored else header,
         *(_format_stackshot_frame(i, frame, image_width, colored) for i, frame in enumerate(frames)),
+        "",  # an empty line between call stacks
     ])
+
+
+def fold_callstack(process: str, frames: list[StackshotFrame]) -> str:
+    """
+    Get a call stack as a folded stack (`process;outermost;...;innermost`), which flame graph tools take with the
+    number of its samples. A frame is its function, without the offset in it, so the samples of a function add up.
+    """
+
+    def name(frame: StackshotFrame) -> str:
+        if frame.image is None:
+            return f"0x{frame.address:x}"
+        if frame.symbol is None:
+            return f"{frame.image}+0x{frame.image_offset:x}"
+        return f"{frame.symbol} ({frame.image})"
+
+    # `;` separates the frames
+    return ";".join(part.replace(";", ":") for part in [process, *(name(frame) for frame in reversed(frames))])
 
 
 @cli.command("callstacks-live")
@@ -1097,6 +1116,14 @@ async def callstacks_live_profile_session(
             "http://localhost:3993, to symbolicate with when this host has no symbols of the device.",
         ),
     ] = None,
+    folded: Annotated[
+        bool,
+        typer.Option(
+            "--folded",
+            help="Instead of each call stack, print how many times each one was sampled when the trace ends, as "
+            "folded stacks (`process;outermost;...;innermost count`): the input of flamegraph.pl and speedscope.",
+        ),
+    ] = False,
 ) -> None:
     """
     Print sampled call stacks in real time, until --count or Ctrl+C.
@@ -1105,6 +1132,8 @@ async def callstacks_live_profile_session(
     device, which `developer fetch-symbols download` creates. Without it, a symbolicator server given by
     --symbol-server names them.
     """
+    if folded and not symbolicate:
+        raise typer.BadParameter("--folded cannot be used with --no-symbolicate")
     async with DvtProvider(service_provider) as dvt:
         logger.info("Receiving time information")
         time_config = cast(dict[str, object], await CoreProfileSessionTap.get_time_config(dvt))
@@ -1138,6 +1167,8 @@ async def callstacks_live_profile_session(
             chunk_queue: queue.Queue[Any] = queue.Queue()
             stream = tap.get_kdbuf_stream(chunk_queue)
 
+            samples: Counter[str] = Counter()
+
             def _print_callstacks(stopping: threading.Event) -> None:
                 if resolver is None:
                     # KdBufStream is a duck-typed stream; pykdebugparser annotates the parameter as io.IOBase
@@ -1149,9 +1180,11 @@ async def callstacks_live_profile_session(
                 for callstack in islice(parser.callstacks(stream), count):  # pyright: ignore[reportArgumentType]
                     if stopping.is_set():
                         break
-                    frames = resolver.resolve(
-                        parser.threads_pids.get(callstack.tid), [frame.address for frame in callstack.frames]
-                    )
+                    pid = parser.threads_pids.get(callstack.tid)
+                    frames = resolver.resolve(pid, [frame.address for frame in callstack.frames])
+                    if folded:
+                        samples[fold_callstack(parser.pids_names.get(pid) or f"pid {pid}", frames)] += 1
+                        continue
                     print(
                         format_live_callstack(
                             parser._format_callstack(callstack._replace(frames=())), frames, parser.color
@@ -1164,3 +1197,7 @@ async def callstacks_live_profile_session(
                 # The server is asked for the functions of an image when a frame is first in it
                 logger.error(f"Asking the symbol server {symbol_server} failed: {e}")
                 raise typer.Exit(1) from e
+            finally:
+                # Also when interrupted (Ctrl+C), which is how an endless trace ends
+                for stack, stack_samples in samples.most_common():
+                    print(stack, stack_samples)

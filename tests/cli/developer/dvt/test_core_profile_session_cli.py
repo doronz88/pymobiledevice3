@@ -491,7 +491,7 @@ def test_callstacks_live_names_frames_by_the_stackshot(
     core_profile_session.callstacks_live_profile_session(service_provider=LOCKDOWN, symbolicate=symbolicate)
 
     expected = (
-        "12:00 App(42)\n      0  dyld_shared_cache  0x10\n      1  App                0x20\n"
+        "12:00 App(42)\n      0  dyld_shared_cache  0x10\n      1  App                0x20\n\n"
         if symbolicate
         else "12:00 App(42)\n0x0000000180000010\n"
     )
@@ -523,3 +523,15 @@ def test_live_callstack_symbols_ask_the_server_only_without_host_symbols(
     else:
         assert cast(Any, loaded).sources == [server, host]
         assert asked == [("http://server", "iPhone15,2", "20A362")]
+
+
+def test_fold_callstack() -> None:
+    from pymobiledevice3.services.dvt.instruments.stackshot import StackshotFrame
+
+    frames = [
+        StackshotFrame(0x30, image="libfoo.dylib", image_offset=0x30, symbol="foo;bar", symbol_offset=8),
+        StackshotFrame(0x20, image="App", image_offset=0x20),
+        StackshotFrame(0x10),
+    ]
+    # Outermost first, and without the offset in the function
+    assert core_profile_session.fold_callstack("App", frames) == "App;0x10;App+0x20;foo:bar (libfoo.dylib)"

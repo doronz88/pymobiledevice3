@@ -150,7 +150,7 @@ def test_callstack_resolver(symbols: DeviceSupportSymbols) -> None:
     resolver = CallstackResolver(_stackshot(slide), symbols)
     addresses = [LIBFOO_VMADDR + slide + 0x208, LIBFOO_VMADDR + slide + 0x200, 0x100004000 + 0x4A38]
 
-    frames = resolver.resolve(42, addresses)
+    frames = resolver.resolve(42, [*addresses, 0])
     assert [(frame.image, frame.image_offset, frame.symbol, frame.symbol_offset) for frame in frames] == [
         ("libfoo.dylib", 0x208, "bar", 8),
         ("libfoo.dylib", 0x200, "foo", 0x100),
