@@ -143,3 +143,40 @@ async def test_remote_download_keeps_files_of_the_reported_size_unless_forced(tm
     assert (tmp_path / "dsc/complete").read_bytes() == (b"new!" if force else b"old!")
     assert (tmp_path / "dsc/partial").read_bytes() == b"new!"
     assert (tmp_path / "dsc/missing").read_bytes() == b"new!"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("downloaded", [True, False])
+async def test_download_keeps_the_cache_when_it_cannot_be_split(monkeypatch, tmp_path, downloaded):
+    device_support_path = tmp_path / "DeviceSupport" / "iPhone15,2 16.0 (20A362)"
+
+    class FakeDtFetchSymbols:
+        def __init__(self, service_provider):
+            pass
+
+        async def list_files(self):
+            return ["/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e"] if downloaded else []
+
+        async def get_file(self, fileno, stream):
+            stream.write(b"symbols")
+
+    def create_device_support_layout(*args):
+        raise FileNotFoundError("splitting a dyld shared cache requires Xcode")
+
+    monkeypatch.setattr(fetch_symbols, "DtFetchSymbols", FakeDtFetchSymbols)
+    monkeypatch.setattr(fetch_symbols, "get_device_support_path", lambda *args: device_support_path)
+    monkeypatch.setattr(fetch_symbols, "create_device_support_layout", create_device_support_layout)
+
+    service_provider = cast(
+        LockdownServiceProvider,
+        SimpleNamespace(product_type="iPhone15,2", product_version="16.0", product_build_version="20A362"),
+    )
+
+    if not downloaded:
+        # Nothing to symbolicate from either: the failure is not hidden
+        with pytest.raises(FileNotFoundError):
+            await fetch_symbols.fetch_symbols_download_task(service_provider)
+        return
+    await fetch_symbols.fetch_symbols_download_task(service_provider)
+    cache = device_support_path / "Symbols/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e"
+    assert cache.read_bytes() == b"symbols"

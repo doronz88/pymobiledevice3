@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Annotated, Optional
 
 import typer
+from apple_symbols import find_shared_cache
 from ipsw_parser.dsc import create_device_support_layout, get_device_support_path
 from packaging.version import Version
 from typer_injector import InjectingTyper
@@ -51,6 +52,9 @@ async def fetch_symbols_download_task(
     Symbols which were already downloaded are kept unless `force` is set: a finalized DeviceSupport
     directory is left untouched, and so is every file of `out` already having the size the device
     reports (devices older than iOS 17 report no sizes, so their files are always downloaded).
+
+    The DeviceSupport directory is finalized by splitting the dyld shared cache into its images, which
+    takes Xcode. Without Xcode the cache is kept as it was downloaded, which symbolicates just as well.
     """
     should_create_device_support_layout = False
     if out is None:
@@ -110,12 +114,18 @@ async def fetch_symbols_download_task(
 
     if should_create_device_support_layout:
         assert service_provider.product_type is not None  # for type checker
-        create_device_support_layout(
-            service_provider.product_type,
-            service_provider.product_version,
-            service_provider.product_build_version or "",
-            symbols_out,
-        )
+        try:
+            create_device_support_layout(
+                service_provider.product_type,
+                service_provider.product_version,
+                service_provider.product_build_version or "",
+                symbols_out,
+            )
+        except FileNotFoundError as e:
+            if find_shared_cache(symbols_out) is None:
+                raise
+            # Splitting takes Xcode, so macOS. Call stacks and crashes are symbolicated from the cache as it is.
+            logger.info(f"Kept the dyld shared cache as it was downloaded, without splitting it into its images: {e}")
 
 
 @cli.command("download")
@@ -143,5 +153,8 @@ async def fetch_symbols_download(
     (DeviceSupport).
 
     Symbols which were already downloaded are kept, unless --force is given.
+
+    Xcode, when installed, splits the downloaded dyld shared cache into its images. Without it (on Windows and
+    Linux) the cache is kept as it is, and call stacks and crash reports are symbolicated from it all the same.
     """
     await fetch_symbols_download_task(service_provider, out, force)

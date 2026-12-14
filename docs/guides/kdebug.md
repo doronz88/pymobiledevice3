@@ -119,7 +119,8 @@ pymobiledevice3 developer dvt core-profile-session callstacks-live --process Spr
 
 The functions are named with the symbols of the device on the host, which
 `developer fetch-symbols download` gets once per device and iOS build (several GB; `--symbols` takes
-another directory). Without them a frame is its image and its offset in it, and a symbolicator
+another directory). Xcode is not needed, so this works on Windows and Linux as well. Without them
+a frame is its image and its offset in it, and a symbolicator
 server given by `--symbol-server` names the functions instead. Frames outside the shared cache
 (the app's own code) are named only for the processes that ran when the trace started.
 `--no-symbolicate` prints the raw addresses.
