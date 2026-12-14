@@ -5,7 +5,7 @@ from typing import Any, Optional, cast
 
 import pytest
 import typer
-from apple_symbols import DeviceSupportSymbols, KernelImage, KernelSymbols, SymbolImage
+from apple_symbols import ImageSymbols, KernelImage, KernelSymbols, SymbolImage
 from apple_symbols.remote import RemoteQuery
 from pycrashreport.symbols import SymbolServerError
 
@@ -281,11 +281,7 @@ def test_stackshot_leaves_what_the_symbol_server_does_not_name_to_this_host(
         def symbolicate(self, image: SymbolImage, address: int) -> Optional[tuple[str, int]]:
             return ("bar", address - image.vmaddr)
 
-    monkeypatch.setattr(
-        core_profile_session.DeviceSupportSymbols,
-        "load",
-        classmethod(lambda cls, root: cast(DeviceSupportSymbols, HostSymbols())),
-    )
+    monkeypatch.setattr(core_profile_session, "load_device_symbols", lambda root: cast(ImageSymbols, HostSymbols()))
 
     core_profile_session.stackshot(service_provider=SERVICE_PROVIDER, symbols=tmp_path, symbol_server=SERVER)
 

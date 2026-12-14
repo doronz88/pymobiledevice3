@@ -17,11 +17,12 @@ from typing import Annotated, Any, Optional, cast
 
 import typer
 from apple_symbols import (
-    DeviceSupportSymbols,
+    ImageSymbols,
     KernelSymbols,
     KernelSymbolSource,
     UserlandSymbolSource,
     find_device_support_symbols,
+    load_device_symbols,
 )
 from apple_symbols.remote import RemoteQuery
 from pycrashreport import server as symbol_server_client
@@ -519,7 +520,7 @@ def _load_live_callstack_symbols(
 
 def _load_host_stackshot_symbols(
     service_provider: LockdownServiceProvider, symbols: Optional[Path], quiet: bool = False
-) -> Optional[DeviceSupportSymbols]:
+) -> Optional[ImageSymbols]:
     if symbols is None:
         symbols = (
             find_device_support_symbols(
@@ -539,10 +540,11 @@ def _load_host_stackshot_symbols(
                 f"not symbolicated. Run `pymobiledevice3 developer fetch-symbols download` to get it."
             )
             return None
-    loaded_symbols = DeviceSupportSymbols.load(symbols)
+    # The images Xcode split the shared cache into, or the cache itself where no Xcode did
+    loaded_symbols = load_device_symbols(symbols)
     if not loaded_symbols.has_shared_cache_images and not quiet:
         logger.warning(
-            f"{symbols} holds no images of the dyld shared cache, so call stacks are mostly not symbolicated. "
+            f"{symbols} holds no dyld shared cache, so call stacks are mostly not symbolicated. "
             f"Run `pymobiledevice3 developer fetch-symbols download --force` to get them."
         )
     return loaded_symbols
