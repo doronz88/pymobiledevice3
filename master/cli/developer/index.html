@@ -8439,6 +8439,8 @@ For example:
 be stored. If no output directory is provided, the symbols will be downloaded into the Xcode directory directly
 (DeviceSupport).</p>
 <p>Symbols which were already downloaded are kept, unless --force is given.</p>
+<p>Xcode, when installed, splits the downloaded dyld shared cache into its images. Without it (on Windows and
+Linux) the cache is kept as it is, and call stacks and crash reports are symbolicated from it all the same.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a>pymobiledevice3 developer fetch-symbols download [OPTIONS] [out]
 </code></pre></div>
 <p><strong>Arguments:</strong></p>

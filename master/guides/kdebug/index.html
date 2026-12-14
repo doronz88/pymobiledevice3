@@ -3061,7 +3061,8 @@ frame named by its image and its function:</p>
 </code></pre></div>
 <p>The functions are named with the symbols of the device on the host, which
 <code>developer fetch-symbols download</code> gets once per device and iOS build (several GB; <code>--symbols</code> takes
-another directory). Without them a frame is its image and its offset in it, and a symbolicator
+another directory). Xcode is not needed, so this works on Windows and Linux as well. Without them
+a frame is its image and its offset in it, and a symbolicator
 server given by <code>--symbol-server</code> names the functions instead. Frames outside the shared cache
 (the app's own code) are named only for the processes that ran when the trace started.
 <code>--no-symbolicate</code> prints the raw addresses.</p>
