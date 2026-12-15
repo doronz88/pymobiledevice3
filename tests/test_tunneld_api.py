@@ -15,7 +15,7 @@ from pymobiledevice3.tunneld.api import _create_rsds_from_tunnels, get_tunneld_d
 
 
 @pytest.mark.asyncio
-async def test_create_rsds_skips_a_tunnel_that_resets_the_handshake():
+async def test_create_rsds_skips_a_tunnel_that_resets_the_handshake(caplog):
     async def reset_after_preface(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         await reader.readexactly(len(HTTP2_MAGIC))
         # Linger 0 makes the close send RST instead of FIN
@@ -27,6 +27,7 @@ async def test_create_rsds_skips_a_tunnel_that_resets_the_handshake():
     try:
         tunnels = {"dead": [{"tunnel-address": "127.0.0.1", "tunnel-port": port, "interface": "utun-test"}]}
         assert await _create_rsds_from_tunnels(tunnels, ("127.0.0.1", 49151), bridge=False) == []
+        assert "Skipping tunnel utun-test of dead" in caplog.text
     finally:
         server.close()
         await server.wait_closed()
@@ -49,14 +50,17 @@ async def test_device_by_udid_lists_tunneld_off_the_event_loop(monkeypatch):
     assert listed_on and listed_on[0] is not threading.main_thread()
 
 
-async def test_device_by_udid_returns_none_when_no_tunnel_under_the_key_connects(monkeypatch):
+async def test_device_by_udid_raises_when_no_tunnel_under_the_key_connects(monkeypatch):
+    # Listed but unreachable (e.g. a slow link timing out): raise, so the CLI doesn't fall back to
+    # connecting to every other tunnel this tunneld serves.
     async def nothing_connects(tunnels, address, bridge=None):
         return []
 
     monkeypatch.setattr(tunneld_api, "_list_tunnels", lambda address: {"UDID": [{}]})
     monkeypatch.setattr(tunneld_api, "_create_rsds_from_tunnels", nothing_connects)
 
-    assert await get_tunneld_device_by_udid("UDID") is None
+    with pytest.raises(DeviceNotFoundError, match="serves a tunnel for udid UDID, but connecting to it failed"):
+        await get_tunneld_device_by_udid("UDID")
 
 
 async def test_start_tunnel_falls_back_to_wifi_for_a_device_not_on_usb(monkeypatch):
