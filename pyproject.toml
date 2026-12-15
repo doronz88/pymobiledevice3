@@ -41,7 +41,7 @@ dependencies = [
     "bpylist2>=4.0.1",
     "pygments",
     "daemonize",
-    "pykdebugparser>=1.10.1",
+    "pykdebugparser>=1.10.2",
     "rich>=13.0.0",
     "ansilogs>=1.2.0",
     "requests",
