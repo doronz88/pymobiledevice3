@@ -36,6 +36,7 @@ from pymobiledevice3.services.web_protocol.cdp_server import (
     PAUSE_NEW_TARGETS_HINT,
     _fetch,
     _frontend_base,
+    _host_allowed,
     _origin_allowed,
     app,
     bridge_version,
@@ -2647,7 +2648,7 @@ async def test_hovering_a_page_highlights_it_on_the_device() -> None:
             "PID:2": Application("PID:2", "com.example.app", 2, "app", AutomationAvailability.UNKNOWN, 0, False, True),
         },
     )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         on = await client.post("/api/indicate", json={"id": "PID:1:1", "enabled": True})
         off = await client.post("/api/indicate", json={"id": "PID:1:1", "enabled": False})
         jscontext = await client.post("/api/indicate", json={"id": "PID:2:1", "enabled": True})
@@ -2671,10 +2672,10 @@ async def test_chrome_listing_carries_the_process_icon_as_favicon() -> None:
     app = _listed_app(
         {"PID:1": {"1": _WEB_PAGE}, "PID:2": {"1": _JS_CONTEXT}}, **{"PID:1": with_icon, "PID:2": without}
     )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         targets = {target["id"]: target for target in (await client.get("/json/list")).json()}
 
-    assert targets["PID:1:1"]["faviconUrl"] == "http://t/icon/PID:1"
+    assert targets["PID:1:1"]["faviconUrl"] == "http://127.0.0.1/icon/PID:1"
     assert "faviconUrl" not in targets["PID:2:1"]
 
 
@@ -2711,7 +2712,7 @@ async def test_landing_page_has_a_filter_and_targets_carry_what_it_matches() -> 
             "PID:2": Application("PID:2", "com.example.app", 2, "app", AutomationAvailability.UNKNOWN, 0, False, True),
         },
     )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         html = (await client.get("/")).text
         listing = (await client.get("/api/targets")).json()
 
@@ -2749,11 +2750,11 @@ async def test_landing_page_swaps_in_the_list_the_bridge_renders() -> None:
             ),
         },
     )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         html = (await client.get("/")).text
         listing = (await client.get("/api/targets")).json()
 
-    assert listing["html"] == targets_html(app.state.inspector, "t")
+    assert listing["html"] == targets_html(app.state.inspector, "127.0.0.1")
     assert f'<div id="targets">{listing["html"]}</div>' in html
     assert '<details class="app" data-app="PID:1" open>' in listing["html"]
     assert "container.innerHTML = html" in html
@@ -2764,7 +2765,9 @@ async def test_landing_page_swaps_in_the_list_the_bridge_renders() -> None:
 async def test_landing_page_says_when_the_bridge_stops_answering() -> None:
     """A list that is no longer refreshed looks like a current one, so the page carries a notice it
     shows while its polls fail and hides again on the first one answered."""
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://t") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://127.0.0.1"
+    ) as client:
         html = (await client.get("/")).text
 
     assert f'<p class="offline" id="offline" hidden>{OFFLINE_MESSAGE}</p>' in html
@@ -2782,7 +2785,7 @@ async def test_process_icons_are_served_from_the_listing() -> None:
         ),
     }
     app.state.inspector.connected_application["PID:1"].icon = b"\x89PNG\r\n\x1a\nicon"
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         icon = await client.get("/icon/PID:1")
         missing = await client.get("/icon/PID:2")
 
@@ -2932,7 +2935,7 @@ def offline_cdp_target(
 
     Yields the target and the list of messages it sent towards the device.
     """
-    sent: list[dict[str, Any]] = []
+    sent: list[Any] = []
     inspector = WebinspectorService.__new__(WebinspectorService)
     inspector.wir_events = {}
     inspector.wir_message_results = {}
@@ -4657,7 +4660,9 @@ def _landing_page_app() -> Any:
 async def test_landing_page_names_its_version_and_explains_chrome_inspect() -> None:
     """The header says which pymobiledevice3 is serving the page, and a note tells people how to
     reach chrome://inspect - the page cannot link to it, Chrome blocks such navigations."""
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://t") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://127.0.0.1"
+    ) as client:
         html = (await client.get("/")).text
 
     version = bridge_version()
@@ -4666,13 +4671,15 @@ async def test_landing_page_names_its_version_and_explains_chrome_inspect() -> N
     assert "<summary>Using chrome://inspect instead</summary>" in html
     assert "<code>chrome://inspect/#devices</code>" in html
     # The bridge's own address, for Chrome's discovery list when it is not the default one.
-    assert "add <code>t</code> under <b>Configure...</b>" in html
+    assert "add <code>127.0.0.1</code> under <b>Configure...</b>" in html
 
 
 @pytest.mark.asyncio
 async def test_landing_page_explains_its_switches_in_tooltips() -> None:
     """What a switch does is its tooltip, not a paragraph pushing the target list down the page."""
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://t") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://127.0.0.1"
+    ) as client:
         html = (await client.get("/")).text
 
     assert f'<label class="toggle" title="{escape(PAUSE_NEW_TARGETS_HINT)}">' in html
@@ -4685,7 +4692,7 @@ async def test_landing_page_names_the_device_it_serves() -> None:
     """With a bridge per device, the header says which one this is - name, model and OS version, the
     name escaped as it is the user's own text. A provider that reported nothing leaves "the device"."""
     app = _landing_page_app()
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
         anonymous = (await client.get("/")).text
         app.state.inspector.lockdown.all_values = {
             "DeviceName": "Dana's <iPhone>",
@@ -4701,7 +4708,9 @@ async def test_landing_page_names_the_device_it_serves() -> None:
 @pytest.mark.asyncio
 async def test_landing_page_carries_the_project_favicon_and_logo() -> None:
     """The landing page declares the project logo as its icon and shows it next to the title."""
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://t") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://127.0.0.1"
+    ) as client:
         html = (await client.get("/")).text
 
     assert '<link rel="icon" type="image/png" href="/logo.png">' in html
@@ -4711,7 +4720,9 @@ async def test_landing_page_carries_the_project_favicon_and_logo() -> None:
 @pytest.mark.asyncio
 async def test_logo_is_served_as_png_under_both_names() -> None:
     """/logo.png is the bundled PNG; /favicon.ico answers browsers that ask for the default icon path."""
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://t") as client:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=_landing_page_app()), base_url="http://127.0.0.1"
+    ) as client:
         logo = await client.get("/logo.png")
         favicon = await client.get("/favicon.ico")
 
@@ -5411,7 +5422,6 @@ async def testp_cdp_server_reaches_a_child_frame_after_it_navigates(lockdown: Lo
         ({"host": "127.0.0.1:9222", "origin": "devtools://devtools"}, True),
         ({"host": "127.0.0.1:9222", "origin": "http://attacker.example"}, False),
         ({"host": "127.0.0.1:9222", "origin": "http://localhost:9222"}, False),
-        ({"host": "attacker.example:9222", "origin": "http://attacker.example:9222"}, False),
     ],
 )
 def test_websocket_origin_is_checked(headers: dict[str, str], allowed: bool) -> None:
@@ -5423,3 +5433,71 @@ def test_websocket_origin_is_checked(headers: dict[str, str], allowed: bool) -> 
     socket_ = _Socket()
     socket_.headers = headers  # type: ignore[attr-defined]
     assert _origin_allowed(cast(Any, socket_)) is allowed
+
+
+@pytest.mark.parametrize(
+    ("host", "allowed"),
+    [
+        ("127.0.0.1:9222", True),
+        ("localhost:9222", True),
+        ("[::1]:9222", True),
+        ("192.168.1.5:9222", True),
+        ("attacker.example:9222", False),
+        ("", False),
+    ],
+)
+def test_host_is_checked(host: str, allowed: bool) -> None:
+    """A DNS-rebinding page reaches the bridge under its own domain name."""
+    assert _host_allowed(host) is allowed
+
+
+async def _asgi_first_reply(scope_type: str, path: str, headers: dict[str, str]) -> dict[str, Any]:
+    """Drive the app's ASGI callable for one request and return the first message it sends back."""
+    scope = {
+        "type": scope_type,
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "scheme": "ws" if scope_type == "websocket" else "http",
+        "method": "GET",
+        "path": path,
+        "raw_path": path.encode(),
+        "root_path": "",
+        "query_string": b"",
+        "headers": [(k.encode(), v.encode()) for k, v in {"host": "127.0.0.1:9222", **headers}.items()],
+        "client": ("127.0.0.1", 1),
+        "server": ("127.0.0.1", 9222),
+        "subprotocols": [],
+    }
+    sent: list[Any] = []
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "websocket.connect"} if scope_type == "websocket" else {"type": "http.request", "body": b""}
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    await app(scope, receive, send)
+    return sent[0]
+
+
+@pytest.mark.parametrize(
+    ("scope_type", "path", "headers"),
+    [
+        ("http", "/json/list", {"host": "attacker.example:9222"}),
+        ("websocket", "/devtools/browser/BRIDGE", {"host": "attacker.example:9222"}),
+        ("websocket", "/devtools/browser/BRIDGE", {"origin": "http://attacker.example"}),
+        ("websocket", "/devtools/page/1", {"origin": "http://attacker.example"}),
+        ("websocket", "/devtools/browser/WRONG", {}),
+    ],
+)
+async def test_foreign_requests_are_refused(
+    monkeypatch: pytest.MonkeyPatch, scope_type: str, path: str, headers: dict[str, str]
+) -> None:
+    """End to end through the app: a rebinding Host, a foreign Origin and a made-up browser id are
+    all turned away before the handshake is accepted."""
+    monkeypatch.setattr(app.state, "inspector", SimpleNamespace(connection_id="BRIDGE"), raising=False)
+    reply = await _asgi_first_reply(scope_type, path, headers)
+    if scope_type == "http":
+        assert reply["status"] == 403
+    else:
+        assert (reply["type"], reply["code"]) == ("websocket.close", 1008)

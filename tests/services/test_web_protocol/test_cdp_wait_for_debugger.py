@@ -768,7 +768,7 @@ async def bridge_client(
         async with AsyncExitStack() as stack:
             await stack.enter_async_context(app.router.lifespan_context(app))
             client = await stack.enter_async_context(
-                httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://bridge")
+                httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1")
             )
             yield client, connection
     finally:
@@ -839,7 +839,7 @@ async def test_a_jscontext_is_listed_with_a_url(monkeypatch: pytest.MonkeyPatch)
 
         assert listed["url"] == "jscontext://com.example.app/42/1"
         assert api["url"] == "jscontext://com.example.app/42/1"
-        assert api["webSocketDebuggerUrl"] == "ws://bridge/devtools/page/PID:42:1"
+        assert api["webSocketDebuggerUrl"] == "ws://127.0.0.1/devtools/page/PID:42:1"
 
 
 async def test_the_landing_page_offers_an_attach_config_per_target(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -848,7 +848,7 @@ async def test_the_landing_page_offers_an_attach_config_per_target(monkeypatch: 
     async with bridge_client(monkeypatch) as (client, _):
         html = (await client.get("/")).text
 
-        assert '"websocketAddress": "ws://bridge/devtools/page/PID:42:1"' in html
+        assert '"websocketAddress": "ws://127.0.0.1/devtools/page/PID:42:1"' in html
         assert '"type": "node"' in html
         assert "Attach to Node.js/Chrome" in html
 
