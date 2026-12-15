@@ -15,7 +15,7 @@ from pymobiledevice3.tunneld.api import _create_rsds_from_tunnels, get_tunneld_d
 
 
 @pytest.mark.asyncio
-async def test_create_rsds_skips_a_tunnel_that_resets_the_handshake():
+async def test_create_rsds_skips_a_tunnel_that_resets_the_handshake(caplog):
     async def reset_after_preface(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         await reader.readexactly(len(HTTP2_MAGIC))
         # Linger 0 makes the close send RST instead of FIN
@@ -27,6 +27,7 @@ async def test_create_rsds_skips_a_tunnel_that_resets_the_handshake():
     try:
         tunnels = {"dead": [{"tunnel-address": "127.0.0.1", "tunnel-port": port, "interface": "utun-test"}]}
         assert await _create_rsds_from_tunnels(tunnels, ("127.0.0.1", 49151), bridge=False) == []
+        assert "Skipping tunnel utun-test of dead" in caplog.text
     finally:
         server.close()
         await server.wait_closed()

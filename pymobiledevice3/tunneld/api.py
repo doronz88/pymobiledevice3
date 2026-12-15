@@ -242,6 +242,8 @@ async def _create_rsds_from_tunnels(
             try:
                 await rsd.connect()
                 rsds.append(rsd)
-            except (TimeoutError, ConnectionError, ConnectionTerminatedError):
+            except (TimeoutError, ConnectionError, ConnectionTerminatedError) as e:
+                # otherwise an unreachable tunnel surfaces only as "no device connected"
+                logger.warning("Skipping tunnel %s of %s: %s", tunnel_details["interface"], udid, e or type(e).__name__)
                 continue
     return rsds

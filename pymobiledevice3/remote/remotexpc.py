@@ -70,7 +70,8 @@ REPLY_CHANNEL = 3
 REMOTE_XPC_VERSION_FLAGS = 0x0100000000000006
 MESSAGING_PROTOCOL_VERSION = 7
 
-FIRST_REPLY_TIMEOUT = 3
+# Generous enough for a tunnel bridged through a remote tunneld over a slow network.
+FIRST_REPLY_TIMEOUT = 10
 
 _IS_DARWIN = platform.system() == "Darwin"
 
