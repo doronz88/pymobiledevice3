@@ -2902,6 +2902,14 @@ prompt the first time you connect. See <a href="../../installation/">Installatio
 <p>Connection helpers and service methods are coroutines. Run them inside an event loop,
 e.g. with <code>asyncio.run(main())</code>.</p>
 </div>
+<div class="admonition warning">
+<p class="admonition-title">Windows: use the selector event loop</p>
+<p>Windows defaults to the proactor loop, which breaks bonjour discovery (mDNS over UDP finds
+nothing) and socket handoffs in some services. The CLI switches loops itself, but your script
+must do it: <code>asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)</code> on Python 3.12+, or
+<code>asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())</code> before
+<code>asyncio.run(main())</code> on older versions.</p>
+</div>
 <h2 id="1-connect-to-a-device">1. Connect to a device<a class="headerlink" href="#1-connect-to-a-device" title="Permanent link">&para;</a></h2>
 <p>Every service is created on top of a <strong>service provider</strong>, the object that knows how to reach the
 device. There are two kinds: a <strong>lockdown</strong> connection (<code>LockdownClient</code>, over usbmux), and an
