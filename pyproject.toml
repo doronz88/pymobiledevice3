@@ -111,7 +111,9 @@ dependencies = [
     # WebDAV mounting of AFC services (`<group> webdav`). ASGIWebDAV requires Python >= 3.10, so it
     # is gated accordingly; the CLI surfaces a clear message on 3.9. backports.zstd supplies the zstd
     # module ASGIWebDAV imports on 3.10-3.13 (stdlib on 3.14+); uvicorn is already a dependency above.
-    "asgiwebdav>=2.0.1; python_version >= '3.10'",
+    # 2.2.0 (Python >= 3.11) is the first that parses a multi-property PROPPATCH, which Windows sends.
+    "asgiwebdav>=2.0.1; python_version == '3.10'",
+    "asgiwebdav>=2.2.0; python_version >= '3.11'",
     "backports.zstd; python_version >= '3.10' and python_version < '3.14'",
 ]
 

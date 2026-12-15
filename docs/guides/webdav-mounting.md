@@ -51,5 +51,8 @@ read-write.
 - **Finder metadata** (`.DS_Store`, AppleDouble `._*`) writes are swallowed — reported as success
   but never written to the device.
 - **Permissions/ownership** cannot be changed over WebDAV (no `chmod`/`chown`); AFC exposes none.
+- **Custom properties** (`PROPPATCH`, e.g. the `Win32*` times Windows Explorer sets after a copy) are
+  accepted but not stored; AFC has nowhere to keep them. On Python 3.10 the server's
+  `asgiwebdav` cannot parse Windows' `PROPPATCH`, so Explorer still reports an error after a copy.
 - **Python 3.10+** is required for the WebDAV feature (its `asgiwebdav` dependency); on Python 3.9
   the `webdav` commands exit with an error.

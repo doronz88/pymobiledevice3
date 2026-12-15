@@ -8,6 +8,7 @@ import asyncio
 import os
 import re
 import shutil
+import sys
 from typing import Any
 
 import httpx
@@ -136,6 +137,38 @@ async def test_get_honors_range_request(tmp_path) -> None:
         await server.stop()
 
 
+class ShortReadAfc(LocalAfc):
+    """A ``LocalAfc`` whose reads return fewer bytes than asked for, as an AFC READ may."""
+
+    SHORT_READ_SIZE = 7_000
+
+    async def fread(self, handle: int, sz: int) -> bytes:
+        return await super().fread(handle, min(sz, self.SHORT_READ_SIZE))
+
+
+@pytest.mark.asyncio
+async def test_get_delivers_whole_file_despite_short_reads(tmp_path) -> None:
+    # A read that returns fewer bytes than asked for is not the end of the file: the body must keep
+    # going until the file's size is sent, for the whole file and for a byte range alike.
+    payload = bytes((i * 131 + 7) % 256 for i in range(4096)) * 64  # 256 KiB, many short reads
+    (tmp_path / "big.bin").write_bytes(payload)
+    afc = ShortReadAfc(str(tmp_path))
+
+    server = await serve_afc_webdav(afc, port=0)
+    try:
+        async with httpx.AsyncClient() as http:
+            response = await http.get(f"{server.url}big.bin")
+            assert response.status_code == 200
+            assert response.content == payload
+
+            start, end = 10_000, 200_000
+            response = await http.get(f"{server.url}big.bin", headers={"Range": f"bytes={start}-{end}"})
+            assert response.status_code == 206
+            assert response.content == payload[start : end + 1]
+    finally:
+        await server.stop()
+
+
 @pytest.mark.asyncio
 async def test_propfind_lists_directory(tmp_path) -> None:
     (tmp_path / "a.txt").write_bytes(b"a")
@@ -214,6 +247,39 @@ async def test_move_renames_file(tmp_path) -> None:
 
     assert not (tmp_path / "before.txt").exists()
     assert (tmp_path / "after.txt").read_bytes() == b"content"
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="asgiwebdav < 2.2.0 fails to parse a multi-property PROPPATCH")
+@pytest.mark.asyncio
+async def test_proppatch_answers_207(tmp_path) -> None:
+    # Windows' WebDAV client sets its Win32* properties with PROPPATCH after every copy. AFC can't
+    # store them, but failing the request makes Explorer report an error for a copy that worked.
+    (tmp_path / "copied.txt").write_bytes(b"copied")
+    afc = LocalAfc(str(tmp_path))
+    body = (
+        '<?xml version="1.0" encoding="utf-8" ?>'
+        '<D:propertyupdate xmlns:D="DAV:" xmlns:Z="urn:schemas-microsoft-com:"><D:set><D:prop>'
+        "<Z:Win32LastModifiedTime>Sat, 12 Dec 2026 17:00:00 GMT</Z:Win32LastModifiedTime>"
+        "<Z:Win32FileAttributes>00000020</Z:Win32FileAttributes>"
+        "</D:prop></D:set></D:propertyupdate>"
+    )
+
+    server = await serve_afc_webdav(afc, port=0)
+    try:
+        async with httpx.AsyncClient() as http:
+            response = await http.request(
+                "PROPPATCH",
+                f"{server.url}copied.txt",
+                content=body.encode(),
+                headers={"Content-Type": 'text/xml; charset="utf-8"'},
+            )
+        assert response.status_code == 207
+        assert "Win32LastModifiedTime" in response.text
+        assert "Win32FileAttributes" in response.text
+    finally:
+        await server.stop()
+
+    assert (tmp_path / "copied.txt").read_bytes() == b"copied"
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="requires os.mkfifo (POSIX only)")
