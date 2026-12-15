@@ -521,6 +521,40 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
+def _host_allowed(host: str) -> bool:
+    """Whether a request's Host names this machine by address rather than by a domain. A DNS-rebinding
+    page reaches the bridge under its own domain, so requests carrying one are refused; an IP literal
+    still works, for a bridge deliberately served on a LAN address with --host."""
+    name = urlsplit(f"//{host}").hostname or ""
+    try:
+        ip_address(name)
+    except ValueError:
+        return name == "localhost" or name.endswith(".localhost")
+    return True
+
+
+class _HostCheck:
+    """ASGI middleware applying _host_allowed to every HTTP request and WebSocket handshake."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] in ("http", "websocket"):
+            host = dict(scope["headers"]).get(b"host", b"").decode("latin-1")
+            if not _host_allowed(host):
+                logger.warning(f"rejecting request for host {host!r}")
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                else:
+                    await Response(status_code=403)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(_HostCheck)
+
+
 def _is_loopback(url: str) -> bool:
     """Whether url addresses this machine, and so must be fetched without going through a proxy."""
     host = urlsplit(url).hostname or ""
@@ -958,10 +992,32 @@ async def to_cdp(target: CdpTarget, websocket: WebSocket) -> None:
         await websocket.send_json(message)
 
 
+def _origin_allowed(websocket: WebSocket) -> bool:
+    """Whether the handshake may proceed. Browsers let any web page open a websocket to loopback,
+    so only clients that send no Origin (VS Code's js-debug, Puppeteer, ...), Chrome's own DevTools
+    frontend, and the frontend this bridge serves itself (its origin is the Host, which _HostCheck
+    has already vetted) are let in."""
+    origin = websocket.headers.get("origin")
+    if origin is None:
+        return True
+    if urlsplit(origin).scheme == "devtools":
+        return True
+    host = websocket.headers.get("host", "")
+    return origin in (f"http://{host}", f"https://{host}")
+
+
 @app.websocket("/devtools/browser/{connection_id}")
 async def browser_debugger(websocket: WebSocket, connection_id: str):
     """Browser-level endpoint (the one /json/version advertises): flat-session Target-domain
     debugging for Chrome-compatible clients such as VS Code's js-debug and Puppeteer."""
+    if not _origin_allowed(websocket):
+        logger.warning(f"rejecting websocket from origin {websocket.headers.get('origin')}")
+        await websocket.close(code=1008)
+        return
+    if connection_id != app.state.inspector.connection_id:
+        logger.warning(f"rejecting websocket for unknown browser id {connection_id}")
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     browser = CdpBrowser(
         app.state.inspector,
@@ -977,6 +1033,10 @@ async def browser_debugger(websocket: WebSocket, connection_id: str):
 
 @app.websocket("/devtools/page/{page_id}")
 async def page_debugger(websocket: WebSocket, page_id: str):
+    if not _origin_allowed(websocket):
+        logger.warning(f"rejecting websocket from origin {websocket.headers.get('origin')}")
+        await websocket.close(code=1008)
+        return
     try:
         application, page = app.state.inspector.find_page_id(page_id)
     except KeyError:
