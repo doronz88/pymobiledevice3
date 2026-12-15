@@ -16,6 +16,13 @@ prompt the first time you connect. See [Installation](../installation.md) for pl
     Connection helpers and service methods are coroutines. Run them inside an event loop,
     e.g. with `asyncio.run(main())`.
 
+!!! warning "Windows: use the selector event loop"
+    Windows defaults to the proactor loop, which breaks bonjour discovery (mDNS over UDP finds
+    nothing) and socket handoffs in some services. The CLI switches loops itself, but your script
+    must do it: `asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop)` on Python 3.12+, or
+    `asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())` before
+    `asyncio.run(main())` on older versions.
+
 ## 1. Connect to a device
 
 Every service is created on top of a **service provider**, the object that knows how to reach the
