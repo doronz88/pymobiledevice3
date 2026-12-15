@@ -60,6 +60,10 @@ pymobiledevice3 webinspector cdp
 The bridge listens on `127.0.0.1:9222` (see `--host`/`--port`). Keep it running for
 the duration of the debugging session.
 
+Address the bridge by IP or `localhost`, not by a host name such as `mymac.local`: like
+Chrome's own debugging port, it refuses requests for other names (they are how a DNS-rebinding
+web page reaches it), and it refuses WebSocket connections opened by other websites' pages.
+
 ## Chrome DevTools
 
 Open <http://127.0.0.1:9222/> in Google Chrome and pick a page. Prefer this landing
