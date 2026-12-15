@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 import requests
 
-from pymobiledevice3.exceptions import ConnectionTerminatedError, TunneldConnectionError
+from pymobiledevice3.exceptions import ConnectionTerminatedError, DeviceNotFoundError, TunneldConnectionError
 from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService
 from pymobiledevice3.tunneld import ws_bridge
 
@@ -187,15 +187,21 @@ async def get_tunneld_device_by_udid(
         `RemoteServiceDiscoveryService` for
         the device, or ``None`` if ``tunneld`` reports no tunnel for the UDID.
     :raises TunneldConnectionError: if the ``tunneld`` instance cannot be reached.
+    :raises DeviceNotFoundError: if ``tunneld`` lists the UDID but none of its tunnels connects.
     """
     tunnels = await get_tunneld_tunnels(tunneld_address)
     if udid not in tunnels:
         return None
     rsds = await _create_rsds_from_tunnels({udid: tunnels[udid]}, tunneld_address, bridge)
-    # every tunnel listed under the key may have failed to connect
+    if not rsds:
+        raise DeviceNotFoundError(
+            udid,
+            f"Device unreachable: tunneld ({tunneld_address[0]}:{tunneld_address[1]}) serves a tunnel for udid "
+            f"{udid}, but connecting to it failed",
+        )
     for rsd in rsds[1:]:
         await rsd.close()
-    return rsds[0] if rsds else None
+    return rsds[0]
 
 
 # A half-open listener on tunneld's port would otherwise block the caller forever.
