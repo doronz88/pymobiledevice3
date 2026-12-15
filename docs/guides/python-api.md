@@ -238,6 +238,25 @@ async with DvtProvider(rsd) as dvt, ProcessControl(dvt) as process_control:
     print("launched pid", pid)
 ```
 
+### Drive the UI with WebDriverAgent
+
+Run several UI steps in one WebDriverAgent session from a single script, instead of paying for a
+new session with each `pymobiledevice3 developer wda` call. Install a WebDriverAgent runner on
+the device and start it first, e.g. with
+`pymobiledevice3 developer dvt xcuitest com.facebook.WebDriverAgentRunner.xctrunner`:
+
+```python
+import asyncio
+
+from pymobiledevice3.services.wda import WdaServiceClient
+
+wda = WdaServiceClient(service_provider=lockdown)
+await wda.start_session(bundle_id="com.apple.Preferences")  # later calls reuse this session
+await wda.click(await wda.find_element(using="accessibility id", value="General"))
+await asyncio.sleep(0.5)
+await wda.press_button("home")
+```
+
 ## 4. Finding the right service
 
 There are dozens of services under `pymobiledevice3/services/`. A few common ones:
