@@ -8,6 +8,7 @@ import asyncio
 import os
 import re
 import shutil
+import sys
 from typing import Any
 
 import httpx
@@ -248,6 +249,7 @@ async def test_move_renames_file(tmp_path) -> None:
     assert (tmp_path / "after.txt").read_bytes() == b"content"
 
 
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="asgiwebdav < 2.2.0 fails to parse a multi-property PROPPATCH")
 @pytest.mark.asyncio
 async def test_proppatch_answers_207(tmp_path) -> None:
     # Windows' WebDAV client sets its Win32* properties with PROPPATCH after every copy. AFC can't
