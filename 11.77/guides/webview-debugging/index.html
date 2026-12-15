@@ -3031,6 +3031,9 @@ an IPython prompt with the Python automation objects, use <code>webinspector she
 </code></pre></div>
 <p>The bridge listens on <code>127.0.0.1:9222</code> (see <code>--host</code>/<code>--port</code>). Keep it running for
 the duration of the debugging session.</p>
+<p>Address the bridge by IP or <code>localhost</code>, not by a host name such as <code>mymac.local</code>: like
+Chrome's own debugging port, it refuses requests for other names (they are how a DNS-rebinding
+web page reaches it), and it refuses WebSocket connections opened by other websites' pages.</p>
 <h2 id="chrome-devtools">Chrome DevTools<a class="headerlink" href="#chrome-devtools" title="Permanent link">&para;</a></h2>
 <p>Open <a href="http://127.0.0.1:9222/">http://127.0.0.1:9222/</a> in Google Chrome and pick a page. Prefer this landing
 page over <code>chrome://inspect</code>: <code>chrome://inspect</code> routes DevTools through Chrome's

@@ -3372,9 +3372,11 @@ class WdaServiceClient:
         resort, `home` is delivered via the global home-screen endpoint.
 
         :param name: Button name or alias (e.g. `home`, `volumeUp`, `lock`).
-        :param session_id: Session to use; if omitted only the global `home` fallback applies.
+        :param session_id: Session to use, defaulting to the cached `session_id`; with neither, only the
+            global `home` fallback applies.
         :raises WdaError: WDA supports neither the pressButton nor keys endpoints for this button.
         """
+        session_id = session_id or self.session_id
         normalized = normalize_wda_button_name(name)
         payload = {"name": normalized}
         if session_id:
@@ -3703,10 +3705,10 @@ The name is normalized to a WDA button name. When a session is given the session
 
 Parameters:
 
-| Name         | Type            | Description                                                       | Default    |
-| ------------ | --------------- | ----------------------------------------------------------------- | ---------- |
-| `name`       | `str`           | Button name or alias (e.g. home, volumeUp, lock).                 | *required* |
-| `session_id` | `Optional[str]` | Session to use; if omitted only the global home fallback applies. | `None`     |
+| Name         | Type            | Description                                                                                               | Default    |
+| ------------ | --------------- | --------------------------------------------------------------------------------------------------------- | ---------- |
+| `name`       | `str`           | Button name or alias (e.g. home, volumeUp, lock).                                                         | *required* |
+| `session_id` | `Optional[str]` | Session to use, defaulting to the cached session_id; with neither, only the global home fallback applies. | `None`     |
 
 Raises:
 
@@ -3725,9 +3727,11 @@ async def press_button(self, name: str, session_id: Optional[str] = None) -> Non
     resort, `home` is delivered via the global home-screen endpoint.
 
     :param name: Button name or alias (e.g. `home`, `volumeUp`, `lock`).
-    :param session_id: Session to use; if omitted only the global `home` fallback applies.
+    :param session_id: Session to use, defaulting to the cached `session_id`; with neither, only the
+        global `home` fallback applies.
     :raises WdaError: WDA supports neither the pressButton nor keys endpoints for this button.
     """
+    session_id = session_id or self.session_id
     normalized = normalize_wda_button_name(name)
     payload = {"name": normalized}
     if session_id:
@@ -4186,9 +4190,11 @@ class WdaClient:
         resort, `home` is delivered via the global home-screen endpoint.
 
         :param name: Button name or alias (e.g. `home`, `volumeUp`, `lock`).
-        :param session_id: Session to use; if omitted only the global `home` fallback applies.
+        :param session_id: Session to use, defaulting to the cached `session_id`; with neither, only the
+            global `home` fallback applies.
         :raises WdaError: WDA supports neither the pressButton nor keys endpoints for this button.
         """
+        session_id = session_id or self.session_id
         normalized = normalize_wda_button_name(name)
         payload = {"name": normalized}
         if session_id:
@@ -4517,10 +4523,10 @@ The name is normalized to a WDA button name. When a session is given the session
 
 Parameters:
 
-| Name         | Type            | Description                                                       | Default    |
-| ------------ | --------------- | ----------------------------------------------------------------- | ---------- |
-| `name`       | `str`           | Button name or alias (e.g. home, volumeUp, lock).                 | *required* |
-| `session_id` | `Optional[str]` | Session to use; if omitted only the global home fallback applies. | `None`     |
+| Name         | Type            | Description                                                                                               | Default    |
+| ------------ | --------------- | --------------------------------------------------------------------------------------------------------- | ---------- |
+| `name`       | `str`           | Button name or alias (e.g. home, volumeUp, lock).                                                         | *required* |
+| `session_id` | `Optional[str]` | Session to use, defaulting to the cached session_id; with neither, only the global home fallback applies. | `None`     |
 
 Raises:
 
@@ -4539,9 +4545,11 @@ def press_button(self, name: str, session_id: Optional[str] = None) -> None:
     resort, `home` is delivered via the global home-screen endpoint.
 
     :param name: Button name or alias (e.g. `home`, `volumeUp`, `lock`).
-    :param session_id: Session to use; if omitted only the global `home` fallback applies.
+    :param session_id: Session to use, defaulting to the cached `session_id`; with neither, only the
+        global `home` fallback applies.
     :raises WdaError: WDA supports neither the pressButton nor keys endpoints for this button.
     """
+    session_id = session_id or self.session_id
     normalized = normalize_wda_button_name(name)
     payload = {"name": normalized}
     if session_id:
