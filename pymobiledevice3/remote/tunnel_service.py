@@ -895,6 +895,9 @@ class RemotePairingProtocol(StartTcpTunnel):
             "startNewSession": False,
         })
         data = self.decode_tlv(PairingDataComponentTLVBuf.parse(response))
+        if PairingDataComponentType.ERROR in data:
+            # AUTHENTICATION here means the device rejected our SRP proof: the PIN was wrong
+            raise PairingError(describe_pairing_error(data))
         assert self.srp_context.verify_server_proof(data[PairingDataComponentType.PROOF])
 
     async def _save_pair_record_on_peer(self) -> list[Any]:

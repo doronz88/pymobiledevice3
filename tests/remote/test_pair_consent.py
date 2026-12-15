@@ -107,3 +107,12 @@ def testdescribe_pairing_error_names_code(error, expected):
     tlv = RemotePairingProtocol.decode_tlv(PairingDataComponentTLVBuf.parse(b"\x07\x01" + error + b"\x06\x01\x02"))
 
     assert describe_pairing_error(tlv) == f"The device rejected pairing: {expected}"
+
+
+async def test_wrong_pin_raises_pairing_error(no_input):
+    """M4 from #1094 (visionOS, wrong PIN): ERROR=AUTHENTICATION, RETRY_DELAY=4, STATE=4 and no PROOF."""
+    protocol = _ScriptedProtocol("RealityDevice17,1", [_pairing_data(b"\x07\x01\x02\x06\x01\x04\x08\x01\x04")])
+    protocol._init_srp_context(PairConsentResult(public_key=PUBLIC_KEY, salt=SALT, pin="000000"))
+
+    with pytest.raises(PairingError, match="AUTHENTICATION; retry in 4 seconds"):
+        await protocol._verify_proof()
