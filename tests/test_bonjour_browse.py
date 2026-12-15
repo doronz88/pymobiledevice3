@@ -75,6 +75,8 @@ def mdns(monkeypatch):
         return [(transport, SimpleNamespace(family=socket.AF_INET))], queue
 
     monkeypatch.setattr(bonjour, "_open_mdns_sockets", open_mdns_sockets)
+    # One default-route IPv4 send, independent of the host's interfaces.
+    monkeypatch.setattr(bonjour, "_ipv4_interface_addresses", lambda skip_interfaces=(): [])
     monkeypatch.setattr(bonjour, "_warned_multicast_blocked", False)
     # Make every IP match a local interface so scripted addresses are recorded in CI/sandboxes.
     monkeypatch.setattr(bonjour._Adapters, "pick_iface_for_ip", lambda self, ip, fam, sid: "eth0")
@@ -232,3 +234,35 @@ async def test_an_empty_txt_record_counts_as_arrived(mdns):
     answers = [answer async for answer in iter_browse_service(SERVICE, timeout=0.05, require_properties=True)]
 
     assert [answer.properties for answer in answers] == [{}]
+
+
+async def test_ipv4_queries_leave_by_every_interface(mdns, monkeypatch):
+    # The default interface may be a VPN or a virtual adapter while the device sits on Wi-Fi (#2273).
+    sends: list[str] = []
+
+    class _Socket:
+        family = socket.AF_INET
+        egress = ""
+
+        def setsockopt(self, level: int, option: int, value: bytes) -> None:
+            assert option == socket.IP_MULTICAST_IF
+            self.egress = socket.inet_ntoa(value)
+
+        def sendto(self, data: bytes, addr: Any) -> None:
+            if self.egress == "10.0.0.2":
+                raise OSError(errno.EHOSTUNREACH, "No route to host")
+            sends.append(self.egress)
+
+    async def open_mdns_sockets():
+        queue: asyncio.Queue[tuple[bytes, Any]] = asyncio.Queue()
+        return [(_FakeTransport(queue, 0), _Socket())], queue
+
+    monkeypatch.setattr(bonjour, "_open_mdns_sockets", open_mdns_sockets)
+    monkeypatch.setattr(
+        bonjour, "_ipv4_interface_addresses", lambda skip_interfaces=(): ["10.0.0.2", "192.168.137.1", "192.168.1.5"]
+    )
+
+    sent, errors = await bonjour.probe_multicast(settle=0)
+
+    assert sends == ["192.168.137.1", "192.168.1.5"]
+    assert sent == 3 and len(errors) == 1
