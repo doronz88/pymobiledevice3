@@ -3011,10 +3011,11 @@ below) when:</p>
 <h2 id="running-tunneld">Running <code>tunneld</code><a class="headerlink" href="#running-tunneld" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># If the device supports remote pairing (for example, Corellium/Apple TV/Apple Vision Pro), pair first.</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="c1"># Apple TV and Apple Vision Pro display a PIN to type in. Standard iOS devices usually do not need this step.</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>pair
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="c1"># On Windows, drop `sudo` and run from an Administrator terminal.</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>tunneld
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="c1"># On Apple Vision Pro, keep Settings &gt; General &gt; Remote Devices open while pairing.</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>pair
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="c1"># On Windows, drop `sudo` and run from an Administrator terminal.</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>tunneld
 </code></pre></div>
 <p>With <code>tunneld</code> running, point a command at it with <code>--tunnel</code> (empty value = pick automatically, or
 pass a UDID):</p>

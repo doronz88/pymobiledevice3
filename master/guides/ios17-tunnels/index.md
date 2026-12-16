@@ -64,6 +64,7 @@ The in-process tunnel's device address lives **only inside the pymobiledevice3 p
 ```
 # If the device supports remote pairing (for example, Corellium/Apple TV/Apple Vision Pro), pair first.
 # Apple TV and Apple Vision Pro display a PIN to type in. Standard iOS devices usually do not need this step.
+# On Apple Vision Pro, keep Settings > General > Remote Devices open while pairing.
 pymobiledevice3 remote pair
 
 # On Windows, drop `sudo` and run from an Administrator terminal.
