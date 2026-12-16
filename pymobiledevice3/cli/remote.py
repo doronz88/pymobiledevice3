@@ -520,7 +520,8 @@ async def cli_pair(
     """Pair over the network with a device offering manual pairing (e.g. Apple TV).
 
     Browses bonjour for devices advertising manual pairing, such as Apple TV or
-    Apple Vision Pro; the device shows a PIN to type in. Standard iOS devices
+    Apple Vision Pro; the device shows a PIN to type in. On Apple Vision Pro, keep
+    Settings > General > Remote Devices open while pairing. Standard iOS devices
     usually do not need this.
     """
     if start_tunnel is None:
