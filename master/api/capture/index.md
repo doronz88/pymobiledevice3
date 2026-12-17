@@ -206,6 +206,7 @@ class PcapdService(LockdownService):
             options={"if_description": "iOS Packet Capture", "if_os": f"iOS {self.lockdown.product_version}"},
         )
         writer: Any = FileWriter(out, shb)
+        out.flush()
 
         async for packet in packet_generator:
             if packet.seconds:
@@ -227,6 +228,7 @@ class PcapdService(LockdownService):
             enhanced_packet.timestamp_high = timestamp_high
             enhanced_packet.timestamp_low = timestamp_low
             writer.write_block(enhanced_packet)
+            out.flush()
 ```
 
 ### watch
@@ -346,6 +348,7 @@ async def write_to_pcap(self, out: BinaryIO, packet_generator: AsyncIterator[Dev
         options={"if_description": "iOS Packet Capture", "if_os": f"iOS {self.lockdown.product_version}"},
     )
     writer: Any = FileWriter(out, shb)
+    out.flush()
 
     async for packet in packet_generator:
         if packet.seconds:
@@ -367,6 +370,7 @@ async def write_to_pcap(self, out: BinaryIO, packet_generator: AsyncIterator[Dev
         enhanced_packet.timestamp_high = timestamp_high
         enhanced_packet.timestamp_low = timestamp_low
         writer.write_block(enhanced_packet)
+        out.flush()
 ```
 
 ## pymobiledevice3.services.syslog.SyslogService
