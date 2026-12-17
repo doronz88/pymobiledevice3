@@ -139,10 +139,9 @@ flamegraph.pl out.folded > out.svg
 
 What to know before relying on it:
 
-- A call stack is sampled when its thread emits a traced kernel event (a syscall, a mach trap, a
-  context switch, ...), not at a fixed rate. Code that runs without any of them is not sampled, so
-  the call stacks are not all of what the process ran, and the counts of `--folded` are not CPU time.
-- The device drops samples when it emits them faster than they are read.
+- The running threads are sampled every millisecond, like Instruments' Time Profiler does, so the
+  counts of `--folded` are about the milliseconds each call stack ran on a CPU. A thread that waits
+  (blocked in a syscall, sleeping) is not sampled.
 - The device runs one trace at a time: a second one fails to start while another runs, and for a few
   seconds after one was killed.
 

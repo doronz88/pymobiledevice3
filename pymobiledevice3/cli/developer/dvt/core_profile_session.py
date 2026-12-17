@@ -68,6 +68,10 @@ VFS_AND_TRACES_SET = {0x03010000, 0x07FF0000}
 DBG_DYLD = 0x1F
 # DBG_TRACE: thread names and the strings dyld events refer to.
 TRACE_CLASS_FILTER = 0x07FF0000
+# callstacks-live: the thread and process names, and the images dyld loads.
+CALLSTACKS_FILTERS = {TRACE_CLASS_FILTER, (DBG_DYLD << 24) | 0xFF0000}
+# How often (in ns) callstacks-live samples the running threads: Instruments' Time Profiler's default.
+CALLSTACKS_SAMPLE_INTERVAL = 1_000_000
 
 
 # How far (in seconds) parse-live may fall behind the device before it skips ahead to recent events.
@@ -1164,7 +1168,9 @@ async def callstacks_live_profile_session(
         )
 
         current_dsc_map: dict[str, str] = {}
-        async with CoreProfileSessionTap(dvt, time_config) as tap:
+        async with CoreProfileSessionTap(
+            dvt, time_config, CALLSTACKS_FILTERS, sample_interval=CALLSTACKS_SAMPLE_INTERVAL
+        ) as tap:
             resolver: Optional[CallstackResolver] = None
             if symbolicate:
                 # The stackshot the device sends when the tap starts tells where every process loaded its images

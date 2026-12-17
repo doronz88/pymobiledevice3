@@ -112,6 +112,16 @@ def test_tap_samples_callstacks_only_when_asked() -> None:
     assert plain["kdf2"] == {0x040C0000}
 
 
+def test_tap_samples_callstacks_on_a_timer() -> None:
+    tap = CoreProfileSessionTap(cast(DtxServiceProvider, None), {}, {0x07FF0000}, sample_interval=1_000_000)
+    timer, kdebug = tap._config["tc"]
+    assert timer["tk"] == 1 and timer["si"] == 1_000_000
+    assert timer["ta"] == [[1, 1, 0]] and timer["csd"] == 128
+    # The filtered events are only traced, not sampled on
+    assert kdebug["tk"] == 3 and kdebug["kdf2"] == {0x07FF0000}
+    assert kdebug["ta"] == [[0], [2]] and "csd" not in kdebug
+
+
 def _kcdata_item(type_: int, payload: bytes = b"", flags: int = 0) -> bytes:
     return struct.pack("<IIQ", type_, len(payload), flags) + payload
 
