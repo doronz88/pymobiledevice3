@@ -1138,6 +1138,14 @@ async def callstacks_live_profile_session(
             "whatever the offsets in them), to follow what is new. --count then counts those.",
         ),
     ] = False,
+    waiting_threads: Annotated[
+        bool,
+        typer.Option(
+            "--waiting-threads",
+            help="Also sample the threads that wait (blocked in a syscall, sleeping), not just the running ones, "
+            "e.g. to see where a hung thread is stuck. --folded then counts wall time instead of CPU time.",
+        ),
+    ] = False,
 ) -> None:
     """
     Print sampled call stacks in real time, until --count or Ctrl+C.
@@ -1169,7 +1177,11 @@ async def callstacks_live_profile_session(
 
         current_dsc_map: dict[str, str] = {}
         async with CoreProfileSessionTap(
-            dvt, time_config, CALLSTACKS_FILTERS, sample_interval=CALLSTACKS_SAMPLE_INTERVAL
+            dvt,
+            time_config,
+            CALLSTACKS_FILTERS,
+            sample_interval=CALLSTACKS_SAMPLE_INTERVAL,
+            sample_waiting_threads=waiting_threads,
         ) as tap:
             resolver: Optional[CallstackResolver] = None
             if symbolicate:

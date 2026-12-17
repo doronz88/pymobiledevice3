@@ -120,6 +120,12 @@ def test_tap_samples_callstacks_on_a_timer() -> None:
     # The filtered events are only traced, not sampled on
     assert kdebug["tk"] == 3 and kdebug["kdf2"] == {0x07FF0000}
     assert kdebug["ta"] == [[0], [2]] and "csd" not in kdebug
+    assert "tsf" not in timer
+
+    tap = CoreProfileSessionTap(
+        cast(DtxServiceProvider, None), {}, {0x07FF0000}, sample_interval=1_000_000, sample_waiting_threads=True
+    )
+    assert tap._config["tc"][0]["tsf"] == [0x10001]
 
 
 def _kcdata_item(type_: int, payload: bytes = b"", flags: int = 0) -> bytes:
