@@ -68,6 +68,10 @@ VFS_AND_TRACES_SET = {0x03010000, 0x07FF0000}
 DBG_DYLD = 0x1F
 # DBG_TRACE: thread names and the strings dyld events refer to.
 TRACE_CLASS_FILTER = 0x07FF0000
+# callstacks-live: the thread and process names, and the images dyld loads.
+CALLSTACKS_FILTERS = {TRACE_CLASS_FILTER, (DBG_DYLD << 24) | 0xFF0000}
+# How often (in ns) callstacks-live samples the running threads: Instruments' Time Profiler's default.
+CALLSTACKS_SAMPLE_INTERVAL = 1_000_000
 
 
 # How far (in seconds) parse-live may fall behind the device before it skips ahead to recent events.
@@ -1134,6 +1138,14 @@ async def callstacks_live_profile_session(
             "whatever the offsets in them), to follow what is new. --count then counts those.",
         ),
     ] = False,
+    waiting_threads: Annotated[
+        bool,
+        typer.Option(
+            "--waiting-threads",
+            help="Also sample the threads that wait (blocked in a syscall, sleeping), not just the running ones, "
+            "e.g. to see where a hung thread is stuck. --folded then counts wall time instead of CPU time.",
+        ),
+    ] = False,
 ) -> None:
     """
     Print sampled call stacks in real time, until --count or Ctrl+C.
@@ -1164,7 +1176,13 @@ async def callstacks_live_profile_session(
         )
 
         current_dsc_map: dict[str, str] = {}
-        async with CoreProfileSessionTap(dvt, time_config) as tap:
+        async with CoreProfileSessionTap(
+            dvt,
+            time_config,
+            CALLSTACKS_FILTERS,
+            sample_interval=CALLSTACKS_SAMPLE_INTERVAL,
+            sample_waiting_threads=waiting_threads,
+        ) as tap:
             resolver: Optional[CallstackResolver] = None
             if symbolicate:
                 # The stackshot the device sends when the tap starts tells where every process loaded its images

@@ -857,6 +857,8 @@ class CoreProfileSessionTap:
         time_config: dict[str, typing.Any],
         filters: typing.Optional[set[int]] = None,
         sample_callstacks: bool = True,
+        sample_interval: typing.Optional[int] = None,
+        sample_waiting_threads: bool = False,
     ):
         """
         :param dvt: Instruments service proxy.
@@ -866,6 +868,11 @@ class CoreProfileSessionTap:
         :param sample_callstacks: Sample a user callstack on the filtered events. This also makes the device add
             MACH scheduler events to the trace and emit kperf sample events, which can outnumber the requested
             events by 10x and make the device drop some of them; pass ``False`` to trace only the filtered events.
+        :param sample_interval: Instead, sample the user callstacks of the running threads every this many
+            nanoseconds (like Instruments' Time Profiler), and trace only the filtered events. Its bandwidth is
+            bound by the interval, not by how busy the device is.
+        :param sample_waiting_threads: With `sample_interval`, also sample the threads that wait (blocked in a
+            syscall, sleeping), not just the running ones.
         """
         self._provider = dvt
         self.time_config = time_config
@@ -883,13 +890,28 @@ class CoreProfileSessionTap:
             "tk": 3,  # Kind: kdebug trigger.
             "uuid": self.uuid,
         }
-        if sample_callstacks:
+        triggers = [trigger]
+        if sample_interval is not None:
+            # A timer trigger ("tk" 1, period "si" in ns), as DVTInstrumentsFoundation's DTKTraceTapTriggerConfig
+            # builds it: [1, 1, 0] collects user (not kernel) callstacks of up to 128 frames.
+            timer: dict[str, typing.Any] = {
+                "tk": 1,
+                "si": sample_interval,
+                "ta": [[1, 1, 0]],
+                "csd": 128,
+                "uuid": str(uuid.uuid4()),
+            }
+            if sample_waiting_threads:
+                # Thread state filter: this state makes the device sample every thread (kperf's PET mode)
+                timer["tsf"] = [0x10001]
+            triggers.insert(0, timer)
+        elif sample_callstacks:
             # [3]: sample on the default backtrace events of the filter (adds MACH scheduler events to the
             # trace), [1, 1, 0]: collect user (not kernel) callstacks of up to 128 frames.
             trigger["ta"] = [[3], [0], [2], [1, 1, 0]]
             trigger["csd"] = 128
         config: dict[str, typing.Any] = {
-            "tc": [trigger],  # Triggers configs
+            "tc": triggers,  # Triggers configs
             "rp": 100,  # Recording priority
             "bm": 0,  # Buffer mode.
             # Update rate (ms): how often the device flushes buffered events. Without it the device flushes

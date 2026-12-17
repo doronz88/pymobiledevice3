@@ -442,7 +442,7 @@ def test_callstacks_live_names_frames_by_the_stackshot(
     }
 
     class FakeContext:
-        def __init__(self, *args: object) -> None:
+        def __init__(self, *args: object, **kwargs: object) -> None:
             pass
 
         async def __aenter__(self) -> "FakeContext":
