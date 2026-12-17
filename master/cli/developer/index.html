@@ -8139,6 +8139,10 @@ device, which <code>developer fetch-symbols download</code> creates. Without it,
 <td><code>--unique</code></td>
 <td>Print a call stack only the first time it is sampled (the same functions of the same process, whatever the offsets in them), to follow what is new. --count then counts those.</td>
 </tr>
+<tr>
+<td><code>--waiting-threads</code></td>
+<td>Also sample the threads that wait (blocked in a syscall, sleeping), not just the running ones, e.g. to see where a hung thread is stuck. --folded then counts wall time instead of CPU time.</td>
+</tr>
 </tbody>
 </table>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
