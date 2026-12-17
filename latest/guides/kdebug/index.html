@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/logo.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -57,7 +57,7 @@
     
       <link rel="stylesheet" href="../../stylesheets/brand.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3058,6 +3058,8 @@ frame named by its image and its function:</p>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>core-profile-session<span class="w"> </span>callstacks-live<span class="w"> </span>--process<span class="w"> </span>SpringBoard
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="c1"># Only the call stacks which were not printed yet</span>
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>core-profile-session<span class="w"> </span>callstacks-live<span class="w"> </span>--process<span class="w"> </span>SpringBoard<span class="w"> </span>--unique
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="c1"># The waiting threads as well, e.g. the main thread of a hung app</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>core-profile-session<span class="w"> </span>callstacks-live<span class="w"> </span>--process<span class="w"> </span>SpringBoard<span class="w"> </span>--waiting-threads
 </code></pre></div>
 <p>The functions are named with the symbols of the device on the host, which
 <code>developer fetch-symbols download</code> gets once per device and iOS build (several GB; <code>--symbols</code> takes
@@ -3076,10 +3078,10 @@ the trace ends (<code>--count</code>, or Ctrl+C) as folded stacks, the input of 
 </code></pre></div>
 <p>What to know before relying on it:</p>
 <ul>
-<li>A call stack is sampled when its thread emits a traced kernel event (a syscall, a mach trap, a
-  context switch, ...), not at a fixed rate. Code that runs without any of them is not sampled, so
-  the call stacks are not all of what the process ran, and the counts of <code>--folded</code> are not CPU time.</li>
-<li>The device drops samples when it emits them faster than they are read.</li>
+<li>The running threads are sampled every millisecond, like Instruments' Time Profiler does, so the
+  counts of <code>--folded</code> are about the milliseconds each call stack ran on a CPU. A thread that waits
+  (blocked in a syscall, sleeping) is not sampled, unless <code>--waiting-threads</code> is given: then every
+  thread is, which shows where a hung thread is stuck, and the counts are wall time.</li>
 <li>The device runs one trace at a time: a second one fails to start while another runs, and for a few
   seconds after one was killed.</li>
 </ul>
