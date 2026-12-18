@@ -267,7 +267,7 @@ class Mobilebackup2Service(LockdownService):
             try:
                 info_path = device_directory / "Info.plist"
                 info_plist = await self.init_mobile_backup_factory_info(afc)
-                if full or not info_path.exists():
+                if full or not info_path.exists():  # incremental: keep the previous one until this backup completes
                     info_path.write_bytes(plistlib.dumps(info_plist))
 
                 # Initialize Status.plist file if doesn't exist.

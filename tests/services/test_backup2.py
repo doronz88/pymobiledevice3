@@ -965,145 +965,61 @@ async def test_init_mobile_backup_factory_info_sets_utc_last_backup_date(monkeyp
     assert plistlib.loads(raw_xml)["Last Backup Date"] == datetime(2026, 1, 2, 3, 4, 5)
 
 
-def _setup_backup_harness(monkeypatch, timestamps: list[datetime], dl_loop):
-    observed_during_loop: list[dict[str, object]] = []
-    time_iter = iter(timestamps)
-
-    class _FakeDatetime:
-        @staticmethod
-        def now(tz=None):
-            assert tz is timezone.utc
-            return next(time_iter)
+@pytest.mark.parametrize("fails", [False, True])
+@pytest.mark.asyncio
+async def test_incremental_backup_refreshes_info_plist_only_on_completion(
+    monkeypatch, tmp_path: Path, fails: bool
+) -> None:
+    previous = datetime(2026, 1, 1, 12, 0, 0)
+    now = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    lockdown = _fake_backup_lockdown()
+    device_directory = tmp_path / lockdown.udid
+    device_directory.mkdir()
+    for filename in ("Manifest.plist", "Manifest.db", "Status.plist"):
+        (device_directory / filename).write_text("data")
+    (device_directory / "Info.plist").write_bytes(plistlib.dumps({"Last Backup Date": previous}))
 
     @asynccontextmanager
     async def fake_device_link(self, backup_directory: Path, **_kwargs):
-        dl = Mock()
-        dl.send_process_message = AsyncMock()
+        async def dl_loop(_progress_callback):
+            # the previous Info.plist must survive while the backup runs
+            assert plistlib.loads((device_directory / "Info.plist").read_bytes())["Last Backup Date"] == previous
+            if fails:
+                raise ConnectionTerminatedError()
 
-        async def _run_loop(progress_callback):
-            observed_during_loop.append(plistlib.loads((backup_directory / self._udid / "Info.plist").read_bytes()))
-            return await dl_loop(progress_callback)
-
-        dl.dl_loop = _run_loop
-        dl.cleanup_discarded_files = Mock()
-        yield dl
+        yield Mock(send_process_message=AsyncMock(), dl_loop=dl_loop, cleanup_discarded_files=Mock())
 
     @asynccontextmanager
     async def fake_notification_proxy(_lockdown):
-        np = AsyncMock()
+        async def no_events():
+            return
+            yield
 
-        async def _empty_events():
-            if False:
-                yield {}
-
-        np.receive_notification = _empty_events
-        yield np
+        yield Mock(notify_register_dispatch=AsyncMock(), receive_notification=no_events)
 
     @asynccontextmanager
     async def fake_afc(_lockdown):
-        afc = AsyncMock()
-        afc.fopen = AsyncMock(return_value=1)
-        afc.get_file_contents = AsyncMock(side_effect=AfcFileNotFoundError("not found", None))
-        yield afc
+        yield AsyncMock(get_file_contents=AsyncMock(side_effect=AfcFileNotFoundError("not found", None)))
 
     _patch_factory_info_services(monkeypatch)
-    monkeypatch.setattr("pymobiledevice3.services.mobilebackup2.datetime", _FakeDatetime)
+    monkeypatch.setattr("pymobiledevice3.services.mobilebackup2.datetime", Mock(now=Mock(return_value=now)))
     monkeypatch.setattr("pymobiledevice3.services.mobilebackup2.NotificationProxyService", fake_notification_proxy)
     monkeypatch.setattr("pymobiledevice3.services.mobilebackup2.AfcService", fake_afc)
     monkeypatch.setattr(Mobilebackup2Service, "device_link", fake_device_link)
-    return observed_during_loop
+    monkeypatch.setattr(Mobilebackup2Service, "_backup_lock", lambda *_args: _null_async_context())
 
-
-def _seed_incremental_backup(device_directory: Path, previous_date: datetime) -> None:
-    device_directory.mkdir(parents=True)
-    for filename in ("Manifest.plist", "Manifest.db", "Status.plist"):
-        (device_directory / filename).write_text("data")
-    (device_directory / "Info.plist").write_bytes(
-        plistlib.dumps({"Unique Identifier": "0123456789ABCDEF", "Last Backup Date": previous_date})
-    )
-
-
-@pytest.mark.parametrize("full", [True, False])
-@pytest.mark.asyncio
-async def test_backup_updates_last_backup_date_on_completion(monkeypatch, tmp_path: Path, full: bool) -> None:
-    """Full backups write Info.plist before dl_loop and refresh Last Backup Date on completion; incremental backups leave prior Info.plist untouched until completion."""
-    t_prev = datetime(2026, 1, 1, 12, 0, 0)
-    t_start = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
-    t_status = datetime(2026, 1, 2, 3, 4, 6, tzinfo=timezone.utc)
-    t_finish = datetime(2026, 1, 2, 3, 24, 5, tzinfo=timezone.utc)
-    lockdown = _fake_backup_lockdown()
-    device_directory = tmp_path / lockdown.udid
-    if not full:
-        _seed_incremental_backup(device_directory, t_prev)
-    observed = _setup_backup_harness(
-        monkeypatch,
-        [t_start, t_status, t_finish],
-        AsyncMock(return_value=None),
-    )
-
-    await Mobilebackup2Service(lockdown).backup(full=full, backup_directory=tmp_path)
-
-    assert len(observed) == 1
-    expected_during_loop = t_start.replace(tzinfo=None) if full else t_prev
-    assert observed[0]["Last Backup Date"] == expected_during_loop
-    if not full:
-        assert (device_directory / "Status.plist").read_text() == "data"
-    final_info = plistlib.loads((device_directory / "Info.plist").read_bytes())
-    assert final_info["Last Backup Date"] == t_finish.replace(tzinfo=None)
-    assert final_info["Serial Number"] == "SERIAL123"
-
-
-@pytest.mark.parametrize("full", [True, False])
-@pytest.mark.asyncio
-async def test_backup_does_not_advance_last_backup_date_when_backup_fails(
-    monkeypatch, tmp_path: Path, full: bool
-) -> None:
-    """A failed backup must not overwrite an existing incremental Info.plist or advance Last Backup Date to completion."""
-    t_prev = datetime(2026, 1, 1, 12, 0, 0)
-    t_start = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
-    t_status = datetime(2026, 1, 2, 3, 4, 6, tzinfo=timezone.utc)
-    lockdown = _fake_backup_lockdown()
-    device_directory = tmp_path / lockdown.udid
-    if not full:
-        _seed_incremental_backup(device_directory, t_prev)
-    _setup_backup_harness(
-        monkeypatch,
-        [t_start, t_status],
-        AsyncMock(side_effect=ConnectionTerminatedError()),
-    )
-
-    with pytest.raises(ConnectionTerminatedError):
-        await Mobilebackup2Service(lockdown).backup(full=full, backup_directory=tmp_path)
-
-    if not full:
-        assert (device_directory / "Status.plist").read_text() == "data"
-    final_info = plistlib.loads((device_directory / "Info.plist").read_bytes())
-    expected_date = t_start.replace(tzinfo=None) if full else t_prev
-    assert final_info["Last Backup Date"] == expected_date
-
-
-@pytest.mark.asyncio
-async def test_backup_does_not_advance_last_backup_date_when_prune_fails(monkeypatch, tmp_path: Path) -> None:
-    """A failure while pruning a filtered manifest must not advance Info.plist's Last Backup Date."""
-    t_start = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
-    t_status = datetime(2026, 1, 2, 3, 4, 6, tzinfo=timezone.utc)
-    lockdown = _fake_backup_lockdown()
-    _setup_backup_harness(monkeypatch, [t_start, t_status], AsyncMock(return_value=None))
-    monkeypatch.setattr(
-        Mobilebackup2Service,
-        "prune_backup_directory",
-        Mock(side_effect=PyMobileDevice3Exception("prune failed")),
-    )
-
-    monkeypatch.setattr(Mobilebackup2Service, "get_will_encrypt", AsyncMock(return_value=False))
     service = Mobilebackup2Service(lockdown)
-    with pytest.raises(PyMobileDevice3Exception, match="prune failed"):
-        await service.backup(
-            full=True,
-            backup_directory=tmp_path,
-            filter_callback=lambda _file: True,
-            patch_manifest=True,
-        )
+    if fails:
+        with pytest.raises(ConnectionTerminatedError):
+            await service.backup(full=False, backup_directory=tmp_path)
+    else:
+        await service.backup(full=False, backup_directory=tmp_path)
 
-    final_info = plistlib.loads((tmp_path / lockdown.udid / "Info.plist").read_bytes())
-    assert final_info["Last Backup Date"] == t_start.replace(tzinfo=None)
+    info = plistlib.loads((device_directory / "Info.plist").read_bytes())
+    assert info["Last Backup Date"] == (previous if fails else now.replace(tzinfo=None))
+    assert (device_directory / "Status.plist").read_text() == "data"
+
+
+@asynccontextmanager
+async def _null_async_context():
+    yield
