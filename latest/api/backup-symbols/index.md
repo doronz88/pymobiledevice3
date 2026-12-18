@@ -105,9 +105,10 @@ class Mobilebackup2Service(LockdownService):
             notification_task = asyncio.create_task(self._log_backup_notifications(notification_proxy))
             # Initialize Info.plist
             try:
+                info_path = device_directory / "Info.plist"
                 info_plist = await self.init_mobile_backup_factory_info(afc)
-                with open(device_directory / "Info.plist", "wb") as fd:
-                    plistlib.dump(info_plist, fd)
+                if full or not info_path.exists():  # incremental: keep the previous one until this backup completes
+                    info_path.write_bytes(plistlib.dumps(info_plist))
 
                 # Initialize Status.plist file if doesn't exist.
                 status_path = device_directory / "Status.plist"
@@ -140,6 +141,8 @@ class Mobilebackup2Service(LockdownService):
                     dl.cleanup_discarded_files()
                 if patch_manifest:
                     self.prune_backup_directory(device_directory, filter_callback, password=password)
+                info_plist["Last Backup Date"] = datetime.now(timezone.utc).replace(tzinfo=None)
+                info_path.write_bytes(plistlib.dumps(info_plist))
                 if unback:
                     self.unback_with_pyiosbackup(device_directory, password=password)
             finally:
@@ -518,6 +521,7 @@ class Mobilebackup2Service(LockdownService):
                 "Serial Number": root_node["SerialNumber"],
                 "Product Version": root_node["ProductVersion"],
                 "Product Type": root_node["ProductType"],
+                "Last Backup Date": datetime.now(timezone.utc).replace(tzinfo=None),
                 "Installed Applications": installed_apps,
                 "GUID": uuid.uuid4().bytes,
                 "Display Name": root_node["DeviceName"],
@@ -1021,9 +1025,10 @@ async def backup(
         notification_task = asyncio.create_task(self._log_backup_notifications(notification_proxy))
         # Initialize Info.plist
         try:
+            info_path = device_directory / "Info.plist"
             info_plist = await self.init_mobile_backup_factory_info(afc)
-            with open(device_directory / "Info.plist", "wb") as fd:
-                plistlib.dump(info_plist, fd)
+            if full or not info_path.exists():  # incremental: keep the previous one until this backup completes
+                info_path.write_bytes(plistlib.dumps(info_plist))
 
             # Initialize Status.plist file if doesn't exist.
             status_path = device_directory / "Status.plist"
@@ -1056,6 +1061,8 @@ async def backup(
                 dl.cleanup_discarded_files()
             if patch_manifest:
                 self.prune_backup_directory(device_directory, filter_callback, password=password)
+            info_plist["Last Backup Date"] = datetime.now(timezone.utc).replace(tzinfo=None)
+            info_path.write_bytes(plistlib.dumps(info_plist))
             if unback:
                 self.unback_with_pyiosbackup(device_directory, password=password)
         finally:
@@ -1643,6 +1650,7 @@ async def init_mobile_backup_factory_info(self, afc: AfcService) -> dict[str, An
             "Serial Number": root_node["SerialNumber"],
             "Product Version": root_node["ProductVersion"],
             "Product Type": root_node["ProductType"],
+            "Last Backup Date": datetime.now(timezone.utc).replace(tzinfo=None),
             "Installed Applications": installed_apps,
             "GUID": uuid.uuid4().bytes,
             "Display Name": root_node["DeviceName"],
