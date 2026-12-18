@@ -7,6 +7,7 @@ import struct
 import time
 from collections.abc import Iterable, Iterator
 from contextlib import asynccontextmanager, closing
+from datetime import datetime, timezone
 from pathlib import Path
 from ssl import SSLEOFError
 from unittest.mock import AsyncMock, Mock, call
@@ -15,6 +16,7 @@ import pytest
 from cryptography.hazmat.primitives.keywrap import InvalidUnwrap
 
 from pymobiledevice3.exceptions import (
+    AfcFileNotFoundError,
     BackupFilterPasswordRequiredError,
     ConnectionFailedError,
     ConnectionTerminatedError,
@@ -913,3 +915,111 @@ async def test_erase_device_fails_when_the_link_drops_before_the_request(tmp_pat
     finally:
         device.close()
         await connection.close()
+
+
+def _fake_backup_lockdown() -> Mock:
+    return Mock(
+        udid="0123456789abcdef",
+        all_values={
+            "UniqueDeviceID": "0123456789abcdef",
+            "SerialNumber": "SERIAL123",
+            "ProductVersion": "18.0",
+            "ProductType": "iPhone15,2",
+            "DeviceName": "Test Device",
+            "BuildVersion": "22A1",
+        },
+    )
+
+
+def _patch_factory_info_services(monkeypatch) -> None:
+    @asynccontextmanager
+    async def fake_service(_lockdown):
+        svc = AsyncMock()
+        svc.browse = AsyncMock(return_value=[])
+        yield svc
+
+    monkeypatch.setattr("pymobiledevice3.services.mobilebackup2.InstallationProxyService", fake_service)
+    monkeypatch.setattr("pymobiledevice3.services.mobilebackup2.SpringBoardServicesService", fake_service)
+
+
+@pytest.mark.asyncio
+async def test_init_mobile_backup_factory_info_sets_utc_last_backup_date(monkeypatch) -> None:
+    """Info.plist includes a naive UTC Last Backup Date serialized as a UTC <date>."""
+    lockdown = _fake_backup_lockdown()
+    _patch_factory_info_services(monkeypatch)
+
+    afc = AsyncMock()
+    afc.get_file_contents = AsyncMock(side_effect=AfcFileNotFoundError("not found", None))
+    expected = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        "pymobiledevice3.services.mobilebackup2.datetime",
+        Mock(now=Mock(return_value=expected)),
+    )
+
+    info = await Mobilebackup2Service(lockdown).init_mobile_backup_factory_info(afc)
+
+    assert info["Last Backup Date"] == datetime(2026, 1, 2, 3, 4, 5)
+    assert info["Last Backup Date"].tzinfo is None
+    raw_xml = plistlib.dumps(info)
+    assert b"<date>2026-01-02T03:04:05Z</date>" in raw_xml
+    assert plistlib.loads(raw_xml)["Last Backup Date"] == datetime(2026, 1, 2, 3, 4, 5)
+
+
+@pytest.mark.parametrize("fails", [False, True])
+@pytest.mark.asyncio
+async def test_incremental_backup_refreshes_info_plist_only_on_completion(
+    monkeypatch, tmp_path: Path, fails: bool
+) -> None:
+    previous = datetime(2026, 1, 1, 12, 0, 0)
+    now = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    lockdown = _fake_backup_lockdown()
+    device_directory = tmp_path / lockdown.udid
+    device_directory.mkdir()
+    for filename in ("Manifest.plist", "Manifest.db", "Status.plist"):
+        (device_directory / filename).write_text("data")
+    (device_directory / "Info.plist").write_bytes(plistlib.dumps({"Last Backup Date": previous}))
+
+    @asynccontextmanager
+    async def fake_device_link(self, backup_directory: Path, **_kwargs):
+        async def dl_loop(_progress_callback):
+            # the previous Info.plist must survive while the backup runs
+            assert plistlib.loads((device_directory / "Info.plist").read_bytes())["Last Backup Date"] == previous
+            if fails:
+                raise ConnectionTerminatedError()
+
+        yield Mock(send_process_message=AsyncMock(), dl_loop=dl_loop, cleanup_discarded_files=Mock())
+
+    @asynccontextmanager
+    async def fake_notification_proxy(_lockdown):
+        async def no_events():
+            return
+            yield
+
+        yield Mock(notify_register_dispatch=AsyncMock(), receive_notification=no_events)
+
+    @asynccontextmanager
+    async def fake_afc(_lockdown):
+        yield AsyncMock(get_file_contents=AsyncMock(side_effect=AfcFileNotFoundError("not found", None)))
+
+    _patch_factory_info_services(monkeypatch)
+    monkeypatch.setattr("pymobiledevice3.services.mobilebackup2.datetime", Mock(now=Mock(return_value=now)))
+    monkeypatch.setattr("pymobiledevice3.services.mobilebackup2.NotificationProxyService", fake_notification_proxy)
+    monkeypatch.setattr("pymobiledevice3.services.mobilebackup2.AfcService", fake_afc)
+    monkeypatch.setattr(Mobilebackup2Service, "device_link", fake_device_link)
+    monkeypatch.setattr(Mobilebackup2Service, "_backup_lock", lambda *_args: _null_async_context())
+
+    service = Mobilebackup2Service(lockdown)
+    if fails:
+        with pytest.raises(ConnectionTerminatedError):
+            await service.backup(full=False, backup_directory=tmp_path)
+    else:
+        await service.backup(full=False, backup_directory=tmp_path)
+
+    info = plistlib.loads((device_directory / "Info.plist").read_bytes())
+    assert info["Last Backup Date"] == (previous if fails else now.replace(tzinfo=None))
+    assert (device_directory / "Status.plist").read_text() == "data"
+
+
+@asynccontextmanager
+async def _null_async_context():
+    yield
