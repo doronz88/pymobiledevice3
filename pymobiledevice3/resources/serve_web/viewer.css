@@ -115,6 +115,7 @@
  button.btn:active{background:var(--btn-active)}
  button.btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
  button.btn.active{background:#1d3145;border-color:var(--blue-deep);color:#d6e8fa}
+ button.btn:disabled{opacity:.5;cursor:default}
  /* Sync is a live link to the device, so it lights up gold like the other
     live signals. */
  #clipboard-sync.active{background:transparent;border-color:var(--gold);color:var(--gold)}

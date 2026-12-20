@@ -580,6 +580,41 @@ function takeScreenshot() {
 }
 document.getElementById('screenshot').addEventListener('click', takeScreenshot);
 
+// ----- Record: the device records its own screen into an MP4 (no frames
+// lost to the network) and hands the file over when stopped. The state
+// lives on the server, so a reloaded viewer finds its recording again.
+const recordBtn = document.getElementById('record');
+let recording = false;
+function setRecording(on) {
+    recording = on;
+    recordBtn.textContent = on ? '● Stop recording' : 'Record';
+    recordBtn.classList.toggle('active', on);
+}
+async function refreshRecording() {
+    try {
+        const r = await fetch('/record', {cache: 'no-store'});
+        if (r.ok) setRecording(!!(await r.json()).recording);
+    } catch (e) { log('record get err: ' + (e.message || e)); }
+}
+recordBtn.addEventListener('click', async () => {
+    recordBtn.disabled = true;
+    try {
+        const r = await fetch(recording ? '/record/stop' : '/record/start', {method: 'POST', cache: 'no-store'});
+        if (!r.ok) {
+            log(await r.text() || 'record HTTP ' + r.status);
+        } else if (recording) {
+            const name = `recording-${tsStamp()}.mp4`;
+            downloadBlob(await r.blob(), name);
+            log('saved ' + name);
+        } else {
+            log('recording the screen...');
+        }
+    } catch (e) { log('record err: ' + (e.message || e)); }
+    await refreshRecording();
+    recordBtn.disabled = false;
+});
+refreshRecording();
+
 // ----- Reload window: full page reload. Useful when something is stuck
 // and Force Restart (which only restarts the device-side stream) isn't
 // enough.
