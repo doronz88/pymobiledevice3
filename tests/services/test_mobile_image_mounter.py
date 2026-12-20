@@ -570,6 +570,31 @@ async def test_auto_mount_developer_downloads_into_the_home_cache_not_an_install
     assert downloads == [mobile_image_mounter._developer_disk_image_path(tmp_path / "Xcode.app", "99.9")]
 
 
+def test_fetch_personalized_ddi_downloads_the_pinned_build_tag(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The repository's main branch moves on to newer builds, so a release reads its build's tag."""
+    build_id = mobile_image_mounter.LATEST_DDI_BUILD_ID
+    refs: list[str] = []
+
+    class FakeRepository:
+        @classmethod
+        def create(cls, ref: str) -> "FakeRepository":
+            refs.append(ref)
+            return cls()
+
+        def get_personalized_disk_image(self) -> SimpleNamespace:
+            manifest = plistlib.dumps({"ProductBuildVersion": build_id})
+            return SimpleNamespace(image=b"image", build_manifest=manifest, trustcache=b"trustcache")
+
+    monkeypatch.setattr(mobile_image_mounter, "DeveloperDiskImageRepository", FakeRepository)
+    monkeypatch.setattr(mobile_image_mounter, "get_home_folder", lambda: tmp_path)
+
+    image, _, trustcache = mobile_image_mounter.fetch_personalized_ddi()
+    mobile_image_mounter.fetch_personalized_ddi()
+
+    assert refs == [f"ddi-{build_id}"], "one download, from the tag; the second call reuses the cache"
+    assert (image.read_bytes(), trustcache.read_bytes()) == (b"image", b"trustcache")
+
+
 def test_auto_mount_accepts_an_xcode_directory(tmp_path: Path) -> None:
     """Regression: --xcode was declared a file, so it rejected every Xcode.app (a directory)."""
     import typer.main

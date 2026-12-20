@@ -33,10 +33,14 @@ from pymobiledevice3.services.lockdown_service import LockdownService
 
 logger = logging.getLogger(__name__)
 
-#: Build id of the DDI this release expects, matching what the DeveloperDiskImage repository
-#: publishes. Both the personalized image and the Cryptex1 bundle are checked against it.
+#: Build id of the DDI this release expects. Both the personalized image and the Cryptex1 bundle
+#: are downloaded from that build's tag in the DeveloperDiskImage repository (`DDI_REPOSITORY_REF`)
+#: and checked against it. The tag must exist before this is bumped.
 #: After bumping it, rerun ``misc/ddi_services.py`` (a test fails until then).
 LATEST_DDI_BUILD_ID = "27C47"
+#: The repository's ``main`` moves on to newer builds; its per-build tags never change, so a
+#: release keeps downloading the build it was pinned to.
+DDI_REPOSITORY_REF = f"ddi-{LATEST_DDI_BUILD_ID}"
 
 
 class MobileImageMounterService(LockdownService):
@@ -649,8 +653,8 @@ def fetch_personalized_ddi() -> tuple[Path, Path, Path]:
     Return the cached Personalized DeveloperDiskImage, downloading it if needed.
 
     Caches the image, build manifest and trust cache under the home folder, re-downloading them from
-    the bundled repository when missing or when the cached build id does not match
-    `LATEST_DDI_BUILD_ID`.
+    the DeveloperDiskImage repository (at `DDI_REPOSITORY_REF`) when missing or when the cached
+    build id does not match `LATEST_DDI_BUILD_ID`.
 
     :returns: paths to the image, its ``BuildManifest.plist`` and its trust cache.
     """
@@ -666,7 +670,7 @@ def fetch_personalized_ddi() -> tuple[Path, Path, Path]:
         or plistlib.loads(build_manifest.read_bytes()).get("ProductBuildVersion") != LATEST_DDI_BUILD_ID
     ):
         # download the Personalized image from our repository
-        repo = DeveloperDiskImageRepository.create()
+        repo = DeveloperDiskImageRepository.create(ref=DDI_REPOSITORY_REF)
         personalized_image = repo.get_personalized_disk_image()
 
         image.write_bytes(personalized_image.image)

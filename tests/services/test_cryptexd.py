@@ -576,8 +576,8 @@ def _point_manifest_at(restore: Path, paths: dict[str, str]) -> None:
 
 def _fake_repository(
     tmp_path: Path, monkeypatch, build_id: str = LATEST_DDI_BUILD_ID, paths: Optional[dict[str, str]] = None
-) -> list[int]:
-    """Point the cache at `tmp_path` and serve a canned download; returns a download counter.
+) -> list[str]:
+    """Point the cache at `tmp_path` and serve a canned download; returns the ref of each download.
 
     `paths` overrides payload paths in the served manifest, as a tampered repository could.
     """
@@ -586,15 +586,18 @@ def _fake_repository(
     _write_cryptex_bundle(bundle, build_id, BUNDLE_LAYOUTS["published"])
     if paths:
         _point_manifest_at(bundle, paths)
-    downloads: list[int] = []
+    downloads: list[str] = []
 
     class FakeRepository:
+        def __init__(self, ref: str) -> None:
+            self.ref = ref
+
         @classmethod
-        def create(cls) -> "FakeRepository":
-            return cls()
+        def create(cls, ref: str) -> "FakeRepository":
+            return cls(ref)
 
         def get_cryptex_disk_image(self) -> FakeCryptexImage:
-            downloads.append(1)
+            downloads.append(self.ref)
             return FakeCryptexImage((bundle / "BuildManifest.plist").read_bytes())
 
     monkeypatch.setattr(cryptexd, "DeveloperDiskImageRepository", FakeRepository)
@@ -607,7 +610,8 @@ def test_fetch_cryptex_ddi_downloads_into_a_readable_restore_directory(tmp_path:
 
     restore = cryptexd.fetch_cryptex_ddi()
 
-    assert len(downloads) == 1
+    # From the build's own tag: the repository's main branch moves on to newer builds.
+    assert downloads == [f"ddi-{LATEST_DDI_BUILD_ID}"]
     # Payloads land where the downloaded manifest says they do, so this is a usable Restore dir.
     assets = load_cryptex1_assets(restore)
     assert assets.image == b"Cryptex1,GenericDmg"
