@@ -75,6 +75,7 @@ from pymobiledevice3.remote.core_device.rtp import (
 from pymobiledevice3.remote.core_device.screen_capture_service import ScreenCaptureService
 from pymobiledevice3.remote.remote_service import require_service
 from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService
+from pymobiledevice3.services.diagnostics import DiagnosticsService
 from pymobiledevice3.services.power_assertion import PowerAssertionService
 
 # Named iOS hardware buttons → (usage_page, usage_code, hold_seconds).
@@ -626,6 +627,18 @@ _STALL_RESTART_COOLDOWN_SECS = 15.0
 _MAX_STALL_RESTARTS = 3
 _REACHABILITY_PROBE_INTERVAL_SECS = 15.0
 _REACHABILITY_PROBE_TIMEOUT_SECS = 5.0
+
+
+# Battery temperatures, in degrees Celsius, from which the viewer's thermometer changes colour.
+# shortcut: the battery sensor is the only temperature the device reports and it reads cooler than
+# the case feels, so these are a judgment (35 is Apple's upper ambient limit, 45 the usual ceiling
+# for charging lithium-ion); replace them if the device ever reports its thermal state.
+_TEMPERATURE_LEVELS = ((45.0, "critical"), (40.0, "hot"), (35.0, "warm"))
+
+
+def temperature_level(celsius: float) -> str:
+    """``"normal"``, ``"warm"``, ``"hot"`` or ``"critical"`` for a battery temperature."""
+    return next((level for floor, level in _TEMPERATURE_LEVELS if celsius >= floor), "normal")
 
 
 def _respond(
@@ -1993,6 +2006,14 @@ class ScreenStreamServer:
                     _CLIPBOARD_IDLE_SECONDS, self._clipboard_idle_check
                 )
 
+    # ----- temperature --------------------------------------------------------
+    async def _temperature(self) -> dict[str, Any]:
+        """The battery temperature and its level: a remote viewer cannot feel the device heat up."""
+        async with DiagnosticsService(self._rsd) as diagnostics:
+            info = await diagnostics.get_battery_info()
+        celsius = None if info is None else info.temperature
+        return {"celsius": celsius, "level": None if celsius is None else temperature_level(celsius)}
+
     # ----- screen recording ---------------------------------------------------
     async def _record_start(self) -> None:
         """Start a device-side recording, unless one is already running."""
@@ -2292,6 +2313,18 @@ class ScreenStreamServer:
             except Exception as exc:
                 logger.exception("style endpoint failed")
                 err = f"style endpoint error: {exc}".encode()
+                _respond(writer, b"500 Internal", err, b"text/plain")
+            await writer.drain()
+            writer.close()
+            return
+        if path == "/temperature":
+            try:
+                resp_body = json.dumps(await self._temperature()).encode()
+                _respond(writer, b"200 OK", resp_body, b"application/json", no_store=True)
+            except Exception as exc:
+                # Not logged as an error: the viewer polls this, and hides its reading on a failure.
+                logger.debug("temperature endpoint failed", exc_info=True)
+                err = f"temperature error: {exc}".encode()
                 _respond(writer, b"500 Internal", err, b"text/plain")
             await writer.drain()
             writer.close()

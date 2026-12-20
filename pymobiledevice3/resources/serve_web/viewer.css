@@ -29,6 +29,11 @@
  /* Keyboard-capture indicator: lit while the canvas owns keyboard focus,
     so the user can tell at a glance that keystrokes flow to the device. */
  #kb-indicator{border-color:var(--gold);color:var(--gold)}
+ /* Battery temperature: the colour is the level, the number is the reading. */
+ #temperature[data-level="normal"]{border-color:#5fc77a;color:#5fc77a}
+ #temperature[data-level="warm"]{border-color:#e6c84f;color:#e6c84f}
+ #temperature[data-level="hot"]{border-color:#f0903c;color:#f0903c}
+ #temperature[data-level="critical"]{border-color:#ef5350;color:#ef5350}
  /* Workspace: trays on the page edges flanking the canvas + bottom row.
     Trays are part of the document flow (not position:fixed) so a wide
     or rotated canvas can't slide underneath them. */

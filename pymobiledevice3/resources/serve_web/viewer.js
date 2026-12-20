@@ -580,6 +580,30 @@ function takeScreenshot() {
 }
 document.getElementById('screenshot').addEventListener('click', takeScreenshot);
 
+// ----- Temperature: someone watching remotely cannot feel the device heat
+// up, and mirroring is what heats it. Polled while the tab is visible; a
+// failed poll hides the reading instead of leaving a stale one up.
+const temperatureEl = document.getElementById('temperature');
+async function refreshTemperature() {
+    if (document.visibilityState !== 'visible') return;
+    let t = null;
+    try {
+        const r = await fetch('/temperature', {cache: 'no-store'});
+        if (r.ok) t = await r.json();
+    } catch (_) {}
+    const known = !!t && t.celsius != null;
+    if (known) {
+        const text = t.celsius.toFixed(1) + ' °C';
+        temperatureEl.dataset.level = t.level;
+        temperatureEl.lastElementChild.textContent = text;
+        temperatureEl.title = `Battery temperature: ${t.level}`;
+        temperatureEl.setAttribute('aria-label', `Battery temperature ${text}, ${t.level}`);
+    }
+    temperatureEl.classList.toggle('hidden', !known);
+}
+refreshTemperature();
+setInterval(refreshTemperature, 15000);
+
 // ----- Record: the device records its own screen into an MP4 (no frames
 // lost to the network) and hands the file over when stopped. The state
 // lives on the server, so a reloaded viewer finds its recording again.
