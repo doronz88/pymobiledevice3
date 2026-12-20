@@ -43,7 +43,7 @@ def test_a_known_build_is_answered_from_the_table(build: str, included: bool) ->
 @pytest.mark.parametrize(
     ("build", "included"),
     [
-        ("27C10", True),  # newer than every known build
+        ("27D10", True),  # newer than every known build
         ("28A100", True),
         ("17C50", False),  # older than the last known build without it
         ("14A100", False),
