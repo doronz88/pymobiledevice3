@@ -22,7 +22,11 @@ from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscove
 from pymobiledevice3.remote.xpc_message import FileTransferType, XpcInt64Type, XpcUInt64Type
 from pymobiledevice3.restore.tss import TSSRequest
 from pymobiledevice3.safe_paths import resolve_device_path
-from pymobiledevice3.services.mobile_image_mounter import LATEST_DDI_BUILD_ID, PersonalizedImageMounter
+from pymobiledevice3.services.mobile_image_mounter import (
+    DDI_REPOSITORY_REF,
+    LATEST_DDI_BUILD_ID,
+    PersonalizedImageMounter,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -234,7 +238,7 @@ def fetch_cryptex_ddi() -> Path:
         or plistlib.loads(build_manifest.read_bytes()).get("ProductBuildVersion") != LATEST_DDI_BUILD_ID
     ):
         logger.info("Downloading the Cryptex1 DeveloperDiskImage")
-        cryptex_image = DeveloperDiskImageRepository.create().get_cryptex_disk_image()
+        cryptex_image = DeveloperDiskImageRepository.create(ref=DDI_REPOSITORY_REF).get_cryptex_disk_image()
 
         identity = _cryptex_build_identity(plistlib.loads(cryptex_image.build_manifest), build_manifest)
         # The manifest is downloaded data: check every destination before writing anything, and
