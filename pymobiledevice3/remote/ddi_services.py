@@ -25,6 +25,7 @@ DDI_BUILDS = [
     "27A5194q",
     "27A5228h",
     "27B52",
+    "27C47",
 ]
 
 #: RSD service name -> the first of `DDI_BUILDS` whose DeveloperDiskImage provides it, and the last
