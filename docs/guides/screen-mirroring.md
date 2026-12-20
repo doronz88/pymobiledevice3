@@ -142,8 +142,8 @@ pymobiledevice3 developer core-device screen-capture record screen.mp4 --duratio
 
 The device encodes the video and hands over the finished MP4 when the recording stops, so the file
 has none of the dropped frames a live stream can have. It has no sound. This needs the
-DeveloperDiskImage of Xcode 27.3 or newer; `pymobiledevice3 mounter auto-mount` mounts it, after
-`mounter umount-personalized` when an older one is still mounted.
+DeveloperDiskImage of Xcode 27.3 or newer; `pymobiledevice3 mounter auto-mount` mounts it, and
+`mounter auto-mount --replace` swaps out an older one that is still mounted.
 
 Recording works while the screen is being mirrored, too.
 
