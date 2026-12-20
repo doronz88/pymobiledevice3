@@ -2843,6 +2843,12 @@ iOS 17+ tunnel that pymobiledevice3 sets up for you.</p>
 <li><strong>Sound</strong> plays in the browser (<code>--no-audio</code> starts muted; <em>Enable Sound</em> turns it back on).</li>
 <li><strong>View</strong> panel: zoom (<code>Ctrl+=</code> / <code>Ctrl+-</code> / <code>Ctrl+0</code>) and rotate the displayed device.</li>
 <li><strong>Screenshot</strong> (<code>Ctrl+P</code>) saves the current frame as a PNG.</li>
+<li><strong>Record</strong> makes the device record its own screen; click it again to stop and download the MP4
+  (see <a href="#recording-the-screen-to-a-file">Recording the screen to a file</a>). A recording still
+  running when the server stops is discarded.</li>
+<li><strong>Temperature</strong>: the thermometer in the top bar shows the battery temperature and turns from
+  green to yellow (35 °C), orange (40 °C) and red (45 °C), so someone watching remotely can tell
+  the device is heating up. Mirroring itself warms the device.</li>
 <li><strong>Shortcuts &amp; help</strong> (<code>?</code>) lists every keyboard shortcut.</li>
 <li><strong>Style</strong> and the <strong>Accessibility</strong> panel switch light/dark mode, text size, color filters,
   reduce motion, increase contrast and similar settings, like Xcode's environment overrides. They
@@ -2952,6 +2958,8 @@ recording with them.</p>
 has none of the dropped frames a live stream can have. It has no sound. This needs the
 DeveloperDiskImage of Xcode 27.3 or newer; <code>pymobiledevice3 mounter auto-mount</code> mounts it, and
 <code>mounter auto-mount --replace</code> swaps out an older one that is still mounted.</p>
+<p>The <strong>Record</strong> button of <code>serve-web</code> makes the same recording from the browser, while you keep
+watching and controlling the device.</p>
 <p>Recording works while the screen is being mirrored, too.</p>
 <p>The device keeps one recording at a time, and keeps recording when the command is killed or the
 device is unplugged before Ctrl+C. The next recording then fails with <em>A screen recording is
