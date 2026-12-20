@@ -17,6 +17,14 @@
   </svg>
   <span>keyboard</span>
  </div>
+ <div id="temperature" class="chip hidden">
+  <svg viewBox="0 0 14 28" width="8" height="16" aria-hidden="true">
+   <path d="M7 2a3 3 0 0 0-3 3v11.5a5 5 0 1 0 6 0V5a3 3 0 0 0-3-3z" fill="none" stroke="currentColor" stroke-width="2"/>
+   <rect x="6" y="9" width="2" height="10" fill="currentColor"/>
+   <circle cx="7" cy="20.5" r="2.5" fill="currentColor"/>
+  </svg>
+  <span></span>
+ </div>
  <div id="fps" class="chip">— fps</div>
 </header>
 <div id="workspace">
@@ -40,6 +48,7 @@
    <button class="btn" id="frame-toggle" type="button" title="toggle cosmetic iPhone bezel around the canvas">Frame: ?</button>
    <h3>Device</h3>
    <button class="btn" id="screenshot" type="button" title="Save current frame as PNG (Ctrl+P)">Screenshot</button>
+   <button class="btn" id="record" type="button" title="Record the device's screen into an MP4 file; click again to stop and download it">Record</button>
    <button class="btn" id="sound-toggle" type="button">Enable Sound</button>
    <button class="btn" id="style-toggle" type="button" title="toggle dark/light user-interface style">Style: ?</button>
    <h3>Session</h3>

@@ -34,6 +34,12 @@ Open <http://127.0.0.1:8080/>. The device appears inside a phone frame, live:
 - **Sound** plays in the browser (`--no-audio` starts muted; *Enable Sound* turns it back on).
 - **View** panel: zoom (`Ctrl+=` / `Ctrl+-` / `Ctrl+0`) and rotate the displayed device.
 - **Screenshot** (`Ctrl+P`) saves the current frame as a PNG.
+- **Record** makes the device record its own screen; click it again to stop and download the MP4
+  (see [Recording the screen to a file](#recording-the-screen-to-a-file)). A recording still
+  running when the server stops is discarded.
+- **Temperature**: the thermometer in the top bar shows the battery temperature and turns from
+  green to yellow (35 °C), orange (40 °C) and red (45 °C), so someone watching remotely can tell
+  the device is heating up. Mirroring itself warms the device.
 - **Shortcuts & help** (`?`) lists every keyboard shortcut.
 - **Style** and the **Accessibility** panel switch light/dark mode, text size, color filters,
   reduce motion, increase contrast and similar settings, like Xcode's environment overrides. They
@@ -144,6 +150,9 @@ The device encodes the video and hands over the finished MP4 when the recording 
 has none of the dropped frames a live stream can have. It has no sound. This needs the
 DeveloperDiskImage of Xcode 27.3 or newer; `pymobiledevice3 mounter auto-mount` mounts it, and
 `mounter auto-mount --replace` swaps out an older one that is still mounted.
+
+The **Record** button of `serve-web` makes the same recording from the browser, while you keep
+watching and controlling the device.
 
 Recording works while the screen is being mirrored, too.
 
