@@ -128,9 +128,37 @@ explains this in one line and exits. Quit that app and run it again. While mirro
 those apps can't use the sensors and record silence or black video, so stop mirroring before
 recording with them.
 
+## Recording the screen to a file
+
+To get a video file instead of a live view, let the device record itself:
+
+```shell
+# Record until Ctrl+C
+pymobiledevice3 developer core-device screen-capture record screen.mp4
+
+# Record for 10 seconds, as H.264 instead of the default HEVC
+pymobiledevice3 developer core-device screen-capture record screen.mp4 --duration 10 --codec h264
+```
+
+The device encodes the video and hands over the finished MP4 when the recording stops, so the file
+has none of the dropped frames a live stream can have. It has no sound. This needs the
+DeveloperDiskImage of Xcode 27.3 or newer; `pymobiledevice3 mounter auto-mount` mounts it, after
+`mounter umount-personalized` when an older one is still mounted.
+
+Recording works while the screen is being mirrored, too.
+
+The device keeps one recording at a time, and keeps recording when the command is killed or the
+device is unplugged before Ctrl+C. The next recording then fails with *A screen recording is
+already in progress* until the device gives up on the abandoned one, two hours later. To free it
+right away, restart the recorder on the device:
+
+```shell
+pymobiledevice3 developer dvt pkill dtscreencaptured
+```
+
 ## Raw stream capture
 
-For analysis or archiving, the stream can be saved as it arrives:
+For analysing the mirroring stream itself, it can be saved as it arrives:
 
 ```shell
 # Capture 10 seconds of the raw RTP/HEVC packets

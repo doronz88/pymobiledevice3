@@ -689,6 +689,43 @@ async def core_device_screen_capture_screenshot(
     logger.info(f"Screenshot saved to: {output}")
 
 
+class VideoCodec(str, Enum):
+    HEVC = "hevc"
+    H264 = "h264"
+
+
+@screen_capture_cli.command("record")
+@async_command
+async def core_device_screen_capture_record(
+    service_provider: RSDServiceProviderDep,
+    output: Annotated[Path, typer.Argument(help="Local MP4 file to write.")],
+    duration: Annotated[
+        Optional[float], typer.Option("--duration", help="Seconds to record. Default: until Ctrl+C.")
+    ] = None,
+    codec: Annotated[VideoCodec, typer.Option("--codec", help="Video codec to encode with.")] = VideoCodec.HEVC,
+) -> None:
+    """Record the device's screen into an MP4 file, until Ctrl+C or for --duration seconds.
+
+    The device encodes the video itself and hands the file over at the end. Needs the
+    DeveloperDiskImage of Xcode 27.3 or newer (``mounter auto-mount``).
+    """
+    async with ScreenCaptureService(service_provider) as service:
+        recording_id = await service.start_screen_recording(codec=codec.value)
+        logger.info("Recording the screen; press Ctrl+C to stop.")
+        try:
+            await asyncio.sleep(duration) if duration is not None else await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            # Ctrl+C ends the recording, not the command: the video is still fetched.
+            uncancel = getattr(asyncio.current_task(), "uncancel", None)  # Python 3.11+
+            if uncancel is not None:
+                uncancel()
+        recording = await service.stop_screen_recording(recording_id)
+        with output.open("wb") as f:
+            async for chunk in recording.generator:
+                f.write(chunk)
+    logger.info(f"Screen recording ({recording.duration:.1f}s, {recording.codec}) saved to: {output}")
+
+
 # ---------------------------------------------------------------------------
 # HID (Indigo) — com.apple.coredevice.hid.indigo
 # ---------------------------------------------------------------------------

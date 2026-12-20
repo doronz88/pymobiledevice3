@@ -117,10 +117,22 @@ async def test_close_ignores_connection_reset():
     await connection.close()
 
 
+_FILE_STREAM_PREAMBLE = xpc_message.XpcWrapper(
+    flags=xpc_message.XpcFlags.FILE_TX_STREAM_REQUEST | xpc_message.XpcFlags.ALWAYS_SET
+).build()
+
+
 @pytest.mark.asyncio
 async def test_iter_file_chunks_routes_interleaved_streams():
     frames = asyncio.Queue()
-    for stream_id, data in ((2, b"a"), (4, b"b"), (2, b"c"), (4, b"d")):
+    for stream_id, data in (
+        (2, _FILE_STREAM_PREAMBLE),
+        (4, _FILE_STREAM_PREAMBLE),
+        (2, b"a"),
+        (4, b"b"),
+        (2, b"c"),
+        (4, b"d"),
+    ):
         frames.put_nowait(DataFrame(stream_id=stream_id, data=data))
 
     async def open_channel(self, stream_id, flags):
@@ -140,6 +152,31 @@ async def test_iter_file_chunks_routes_interleaved_streams():
         [b"a", b"c"],
         [b"b", b"d"],
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("preamble_first", [True, False])
+async def test_file_stream_preamble_is_not_file_content(preamble_first):
+    """The preamble races the reply announcing the transfer; neither order may leak it into the file."""
+    reply = DataFrame(stream_id=3, data=xpc_message.create_xpc_wrapper({"name": "reply"}))
+    preamble = DataFrame(stream_id=2, data=_FILE_STREAM_PREAMBLE)
+    frames = asyncio.Queue()
+    for frame in (preamble, reply) if preamble_first else (reply, preamble):
+        frames.put_nowait(frame)
+    frames.put_nowait(DataFrame(stream_id=2, data=b"data"))
+
+    async def open_channel(self, stream_id, flags):
+        await asyncio.sleep(0)
+
+    async def receive_next_data_frame(self):
+        return await frames.get()
+
+    connection = RemoteXPCConnection(("localhost", 0))
+    connection._open_channel = MethodType(open_channel, connection)
+    connection._receive_next_data_frame = MethodType(receive_next_data_frame, connection)
+
+    assert await connection.receive_response() == {"name": "reply"}
+    assert await connection.receive_file(4) == b"data"
 
 
 def _parse_written_frames(writer: FakeWriter) -> list[Any]:

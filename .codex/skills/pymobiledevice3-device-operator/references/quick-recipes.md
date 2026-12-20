@@ -25,6 +25,18 @@ panel (a black image); capture the lit panel with (iOS 17+, mounted DDI):
 uvx --from . pymobiledevice3 developer core-device screen-capture screenshot ./screen.png
 ```
 
+## Screen Recording
+
+```shell
+uvx --from . pymobiledevice3 developer core-device screen-capture record ./screen.mp4 --duration 10
+```
+
+Without `--duration` it records until Ctrl+C. Needs the DDI of Xcode 27.3 or newer mounted. The
+device allows one recording at a time, and a killed command leaves its recording running on the
+device for up to two hours, so stop it with Ctrl+C (SIGINT), never SIGKILL. If a recording was
+left behind (*A screen recording is already in progress*), `developer dvt pkill dtscreencaptured`
+frees it.
+
 ## Search The Device Syslog
 
 ```shell

@@ -244,6 +244,9 @@ class RemoteXPCConnection:
         # payload, which is normal completion rather than an error.
         self._finished_file_transfer_streams: set[int] = set()
         self._file_chunk_queues: dict[int, asyncio.Queue[Union[bytes, BaseException]]] = {}
+        # Device file streams whose opening preamble was read. It races the reply announcing the
+        # transfer, so receive_response() sees it as often as the file reader does.
+        self._announced_file_streams: set[int] = set()
         self._file_chunk_reader_task: Optional[asyncio.Task[None]] = None
         # Serialise request/response round-trips. ``send_receive_request`` is a
         # write-then-read against a single shared reader + ``_previous_frame_data``
@@ -398,14 +401,17 @@ class RemoteXPCConnection:
                 if "END_STREAM" in frame.flags:
                     continue
 
-                chunk_queue = self._file_chunk_queues.get(frame.stream_id)
-                if chunk_queue is not None:
-                    chunk_queue.put_nowait(frame.data)
+                if frame.stream_id not in self._announced_file_streams:
+                    # The first frame of a file stream is its preamble, not file content.
+                    if not XpcWrapper.parse(frame.data).flags & XpcFlags.FILE_TX_STREAM_REQUEST:
+                        raise ProtocolError(f"The device opened an unexpected file transfer stream: {frame.stream_id}")
+                    self._announced_file_streams.add(frame.stream_id)
                     continue
 
-                xpc_wrapper = XpcWrapper.parse(frame.data)
-                if not xpc_wrapper.flags & XpcFlags.FILE_TX_STREAM_REQUEST:
-                    raise ProtocolError(f"The device opened an unexpected file transfer stream: {frame.stream_id}")
+                chunk_queue = self._file_chunk_queues.get(frame.stream_id)
+                if chunk_queue is None:
+                    raise ProtocolError(f"The device sent file content on an unread stream: {frame.stream_id}")
+                chunk_queue.put_nowait(frame.data)
         except asyncio.CancelledError:
             raise
         except BaseException as e:
@@ -422,11 +428,14 @@ class RemoteXPCConnection:
         while True:
             frame = await self._receive_next_data_frame()
             try:
-                payload = XpcWrapper.parse(self._previous_frame_data + frame.data).payload
+                xpc_wrapper = XpcWrapper.parse(self._previous_frame_data + frame.data)
                 self._previous_frame_data = b""
             except TruncatedDataError:
                 self._previous_frame_data += frame.data
                 continue
+            if xpc_wrapper.flags & XpcFlags.FILE_TX_STREAM_REQUEST:
+                self._announced_file_streams.add(frame.stream_id)
+            payload = xpc_wrapper.payload
             if payload is None:
                 continue
             if payload.type != XpcMessageType.DICTIONARY:
