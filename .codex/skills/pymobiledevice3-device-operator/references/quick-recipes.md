@@ -132,3 +132,23 @@ uvx --from . pymobiledevice3 lockdown info
 uvx --from . pymobiledevice3 developer dvt sysmon process single
 uvx --from . pymobiledevice3 developer dvt sysmon process monitor process --filter name=<name> --key name --key cpuUsage
 ```
+
+## Device Is Hot, Slow Or Draining
+
+Three read-only checks, each narrowing the one before it:
+
+```shell
+# Temperature is in hundredths of a degree Celsius (3519 = 35.19); also shows the charging state
+uvx --from . pymobiledevice3 diagnostics battery single
+# One snapshot of every process. Rank by cpuUsage: percent of one core, so it sums past 100
+uvx --from . pymobiledevice3 developer dvt sysmon process single --key name --key cpuUsage
+# Live screen and audio streams, with the host address and UDP ports receiving them
+uvx --from . pymobiledevice3 developer core-device display get-media-stream-server-status
+```
+
+Run the last one when `avconferenced` or `audiomxd` rank high: the device is streaming its
+screen or audio to a host. On a Mac with Xcode, Device Hub starts such a mirror by itself;
+`lsof -nP -iUDP:<port>` on the host names the process holding the receiver port.
+
+Read the snapshot with two things in mind: `sysmond` and `DTServiceHub` are the measurement
+itself, and a device that has just been updated stays busy for a while on its own.
