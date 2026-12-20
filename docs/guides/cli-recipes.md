@@ -619,6 +619,10 @@ the RSD tunnel, which the CLI sets up by itself.
 # Take a screenshot (PNG) of the display in use -- on a foldable, the lit panel
 pymobiledevice3 developer core-device screen-capture screenshot /path/to/screen.png
 
+# Record the screen into an MP4 until Ctrl+C, or for --duration seconds (needs the Xcode 27.3 DDI or newer)
+pymobiledevice3 developer core-device screen-capture record /path/to/screen.mp4
+pymobiledevice3 developer core-device screen-capture record /path/to/screen.mp4 --duration 10 --codec h264
+
 # Fetch an application's icon (PNG). Size is given in points; pixel size is size * scale
 pymobiledevice3 developer core-device fetch-app-icon com.apple.Preferences /path/to/icon.png
 pymobiledevice3 developer core-device fetch-app-icon com.example.app /path/to/icon.png --width 176 --height 176 --scale 2
@@ -773,7 +777,8 @@ pymobiledevice3 developer core-device display serve-vnc
 pymobiledevice3 developer core-device display serve-web --bind 0.0.0.0 --password s3cret
 pymobiledevice3 developer core-device display serve-vnc --bind 0.0.0.0 --password s3cret
 
-# Capture raw RTP/HEVC packets to a file (length-prefixed)
+# Capture raw RTP/HEVC packets to a file (length-prefixed), to analyse the stream itself;
+# for a video file use `screen-capture record`
 pymobiledevice3 developer core-device display start-video-stream /tmp/cap.rtp --duration 10
 
 # Convert that capture to an Annex-B .h265 bitstream playable by ffplay/VLC
