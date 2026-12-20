@@ -2950,8 +2950,8 @@ recording with them.</p>
 </code></pre></div>
 <p>The device encodes the video and hands over the finished MP4 when the recording stops, so the file
 has none of the dropped frames a live stream can have. It has no sound. This needs the
-DeveloperDiskImage of Xcode 27.3 or newer; <code>pymobiledevice3 mounter auto-mount</code> mounts it, after
-<code>mounter umount-personalized</code> when an older one is still mounted.</p>
+DeveloperDiskImage of Xcode 27.3 or newer; <code>pymobiledevice3 mounter auto-mount</code> mounts it, and
+<code>mounter auto-mount --replace</code> swaps out an older one that is still mounted.</p>
 <p>Recording works while the screen is being mirrored, too.</p>
 <p>The device keeps one recording at a time, and keeps recording when the command is killed or the
 device is unplugged before Ctrl+C. The next recording then fails with <em>A screen recording is
