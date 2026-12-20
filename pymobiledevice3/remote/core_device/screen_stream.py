@@ -76,6 +76,8 @@ from pymobiledevice3.remote.core_device.screen_capture_service import ScreenCapt
 from pymobiledevice3.remote.remote_service import require_service
 from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService
 from pymobiledevice3.services.diagnostics import DiagnosticsService
+from pymobiledevice3.services.dvt.instruments.condition_inducer import ConditionInducer
+from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
 from pymobiledevice3.services.power_assertion import PowerAssertionService
 
 # Named iOS hardware buttons → (usage_page, usage_code, hold_seconds).
@@ -883,6 +885,14 @@ class ScreenStreamServer:
         self._clipboard_changed = asyncio.Event()
         self._clipboard_pollers = 0
         self._clipboard_idle_handle: Optional[asyncio.TimerHandle] = None
+
+        # The viewer's Conditions panel. A simulated condition belongs to the connection
+        # that set it: only that one can stop it, and the device drops it a few seconds
+        # after that connection closes. So one connection, opened by the first condition
+        # set, is kept until shutdown.
+        self._condition_connection: Optional[contextlib.AsyncExitStack] = None
+        self._condition_inducer: Optional[ConditionInducer] = None
+        self._condition_lock = asyncio.Lock()
 
         # The viewer's Record button. The device records into a file of its own and
         # keeps one recording at a time; the lock keeps two viewers from racing it.
@@ -2006,6 +2016,64 @@ class ScreenStreamServer:
                     _CLIPBOARD_IDLE_SECONDS, self._clipboard_idle_check
                 )
 
+    # ----- simulated conditions -----------------------------------------------
+    async def _conditions(self) -> dict[str, Any]:
+        """The conditions the device can simulate and the active one, as the device reports them."""
+        async with self._condition_lock:
+            if self._condition_inducer is not None:
+                # Behind a stop still in progress on that connection, so the answer is the outcome.
+                groups = await self._condition_call(self._condition_inducer.list())
+            else:
+                async with DvtProvider(self._rsd) as dvt, ConditionInducer(dvt) as inducer:
+                    groups = await inducer.list()
+        return {
+            "active": next((group["activeProfile"] for group in groups if group["isActive"]), None),
+            "groups": [
+                {
+                    "name": group["name"],
+                    "profiles": [
+                        {key: profile[key] for key in ("identifier", "name", "description")}
+                        for profile in group["profiles"]
+                    ],
+                }
+                for group in groups
+            ],
+        }
+
+    async def _condition_set(self, profile: Optional[str]) -> None:
+        """Simulate the condition ``profile`` in place of the one this server set; ``None`` only stops that one."""
+        async with self._condition_lock:
+            if self._condition_inducer is None:
+                if profile is None:
+                    return
+                async with contextlib.AsyncExitStack() as connection:
+                    dvt = await connection.enter_async_context(DvtProvider(self._rsd))
+                    self._condition_inducer = await connection.enter_async_context(ConditionInducer(dvt))
+                    self._condition_connection = connection.pop_all()
+            inducer = self._condition_inducer
+            # The device refuses a condition while another is active, so the old one goes first. It
+            # takes the device seconds to stop one; what follows on this connection waits for that.
+            await self._condition_call(inducer.clear())
+            if profile is not None:
+                await self._condition_call(inducer.set(profile))
+
+    async def _condition_call(self, call: Awaitable[Any]) -> Any:
+        """Await a request on the kept connection; a failure drops it, so the next request reconnects."""
+        try:
+            return await call
+        except Exception:
+            with contextlib.suppress(Exception):
+                await self._stop_condition()
+            raise
+
+    async def _stop_condition(self) -> None:
+        """Stop the condition this server set and close the connection it has to be held on."""
+        connection, inducer = self._condition_connection, self._condition_inducer
+        self._condition_connection = self._condition_inducer = None
+        if connection is not None and inducer is not None:
+            async with connection:
+                await inducer.clear()
+
     # ----- temperature --------------------------------------------------------
     async def _temperature(self) -> dict[str, Any]:
         """The battery temperature and its level: a remote viewer cannot feel the device heat up."""
@@ -2313,6 +2381,32 @@ class ScreenStreamServer:
             except Exception as exc:
                 logger.exception("style endpoint failed")
                 err = f"style endpoint error: {exc}".encode()
+                _respond(writer, b"500 Internal", err, b"text/plain")
+            await writer.drain()
+            writer.close()
+            return
+        if path == "/conditions":
+            # GET lists what the device can simulate and what is active; POST with
+            # {"profile": "<identifier>"|null} switches, and answers like GET.
+            try:
+                if method == "POST":
+                    body = await self._read_body(reader, headers)
+                    try:
+                        profile = json.loads(body)["profile"]
+                        if profile is not None and not isinstance(profile, str):
+                            raise TypeError(profile)
+                    except (KeyError, TypeError, ValueError) as exc:
+                        _respond(writer, b"400 Bad Request")
+                        await writer.drain()
+                        writer.close()
+                        logger.debug("conditions POST: bad body %r (%s)", body, exc)
+                        return
+                    await self._condition_set(profile)
+                resp_body = json.dumps(await self._conditions()).encode()
+                _respond(writer, b"200 OK", resp_body, b"application/json", no_store=True)
+            except Exception as exc:
+                logger.exception("conditions endpoint failed")
+                err = f"conditions error: {exc}".encode()
                 _respond(writer, b"500 Internal", err, b"text/plain")
             await writer.drain()
             writer.close()
@@ -3202,6 +3296,8 @@ class ScreenStreamServer:
             # is no longer "observed remotely" and its camera/microphone are
             # freed. (Nothing to release on a device that is gone.)
             if not self._device_disconnected.is_set():
+                logger.debug("shutdown: stopping simulated condition")
+                await _bounded(self._stop_condition(), "_stop_condition")
                 logger.debug("shutdown: cancelling screen recording")
                 await _bounded(self._record_cancel(), "_record_cancel")
                 logger.debug("shutdown: releasing device media session")

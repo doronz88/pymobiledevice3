@@ -17,6 +17,9 @@
   </svg>
   <span>keyboard</span>
  </div>
+ <div id="condition-indicator" class="chip hidden" title="The device is simulating this condition. Choose None in the Conditions panel to stop it.">
+  <span></span>
+ </div>
  <div id="temperature" class="chip hidden">
   <svg viewBox="0 0 14 28" width="8" height="16" aria-hidden="true">
    <path d="M7 2a3 3 0 0 0-3 3v11.5a5 5 0 1 0 6 0V5a3 3 0 0 0-3-3z" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -99,6 +102,9 @@
      <button class="btn" id="clipboard-get" type="button" title="Show what is on the device clipboard (text or image) and copy it to this computer's clipboard">Get from device</button>
     </div>
    </div>
+   <h3><label for="condition-select">Conditions</label></h3>
+   <select id="condition-select" aria-describedby="condition-note" disabled><option value="">None</option></select>
+   <p id="condition-note" class="muted">loading…</p>
    <h3>Accessibility</h3>
    <div id="accessibility-list">loading…</div>
    <button class="btn" id="accessibility-reset" type="button" title="Reset all accessibility settings to defaults">Reset all</button>

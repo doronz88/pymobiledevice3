@@ -45,6 +45,11 @@ Open <http://127.0.0.1:8080/>. The device appears inside a phone frame, live:
   reduce motion, increase contrast and similar settings, like Xcode's environment overrides. They
   change the device's real settings and stay changed after you close the viewer; *Reset all* puts
   the accessibility settings back to their defaults.
+- **Conditions** panel: make the device behave as if it were on a slow network (from 100% packet
+  loss to Wi-Fi), in an elevated thermal state, or limited in GPU performance, like Xcode's device
+  conditions. One runs at a time, switching takes the device a few seconds, and a badge in the top
+  bar shows what is being simulated. It stops when you choose *None* or the server stops. The
+  thermal states change how the system and apps behave, not the temperature reading.
 - **Clipboard** panel: turn on **Sync**, and text and images copied on the device land in your
   computer's clipboard, while whatever you copied on the computer is on the device by the time you
   paste. Pictures copied out of a rich-text app such as Notes are not shared (copy them from Photos

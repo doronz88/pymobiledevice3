@@ -1099,6 +1099,66 @@ function setDeviceOnline(online) {
 // behind). The viewer's job is just to hide the shrink until that IDR lands,
 // which detectContentCrop above does. No client-side keyframe requests here.
 
+// ----- Conditions panel: make the device behave as if it were on a slow
+// network, hot or GPU-limited (Xcode's "Device Conditions"). The device
+// runs one at a time and is the source of truth: every answer from
+// /conditions re-renders the select, the note and the top-bar badge.
+const conditionSel = document.getElementById('condition-select');
+const conditionNote = document.getElementById('condition-note');
+const conditionChip = document.getElementById('condition-indicator');
+const CONDITION_HINT = 'Make the device behave as if it were on a slow network, running hot or short on GPU power. '
+    + 'It lasts until you choose None or the server stops.';
+function renderConditions(c) {
+    let label = null, note = CONDITION_HINT;
+    conditionSel.replaceChildren(new Option('None', ''));
+    for (const group of c.groups) {
+        const og = document.createElement('optgroup');
+        og.label = group.name;
+        for (const p of group.profiles) {
+            const on = p.identifier === c.active;
+            // The closed select shows only the chosen entry, where a bare
+            // "Fair" or "Medium" would not say of what.
+            if (on) { label = `${group.name}: ${p.name}`; note = p.description; }
+            og.appendChild(new Option(on ? label : p.name, p.identifier));
+        }
+        conditionSel.appendChild(og);
+    }
+    conditionSel.value = c.active || '';
+    conditionNote.textContent = note;
+    conditionChip.lastElementChild.textContent = label ? 'Simulating ' + label : '';
+    conditionChip.classList.toggle('hidden', !label);
+}
+// With no argument: read the device's state. With a profile identifier (or
+// null for None): switch to it first.
+async function loadConditions(profile) {
+    conditionSel.disabled = true;
+    let ok = false;
+    try {
+        const r = await fetch('/conditions', profile === undefined ? {cache: 'no-store'} : {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({profile}),
+        });
+        if (!r.ok) throw new Error(await r.text() || 'HTTP ' + r.status);
+        renderConditions(await r.json());
+        ok = true;
+    } catch (e) { log('conditions: ' + (e.message || e)); }
+    conditionSel.disabled = conditionSel.options.length <= 1;
+    return ok;
+}
+conditionSel.addEventListener('change', async () => {
+    conditionNote.textContent = 'Applying… the device takes a few seconds to switch.';
+    if (await loadConditions(conditionSel.value || null)) log('condition: ' + conditionSel.selectedOptions[0].textContent);
+    else await loadConditions();  // show what the device is really doing
+});
+loadConditions().then((ok) => {
+    if (!ok) conditionNote.textContent = 'The device did not list its conditions. The reason is in the log.';
+});
+// Another viewer, or a dropped connection, may have changed it meanwhile.
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') loadConditions();
+});
+
 // ----- Accessibility panel: GET /accessibility lists current settings,
 // POST /accessibility/set with {key, value} updates one, POST
 // /accessibility/reset wipes everything back to defaults. Values can

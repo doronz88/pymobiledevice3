@@ -28,7 +28,7 @@
        padding:3px 10px;border-radius:999px;font-variant-numeric:tabular-nums}
  /* Keyboard-capture indicator: lit while the canvas owns keyboard focus,
     so the user can tell at a glance that keystrokes flow to the device. */
- #kb-indicator{border-color:var(--gold);color:var(--gold)}
+ #kb-indicator,#condition-indicator{border-color:var(--gold);color:var(--gold)}
  /* Battery temperature: the colour is the level, the number is the reading. */
  #temperature[data-level="normal"]{border-color:#5fc77a;color:#5fc77a}
  #temperature[data-level="warm"]{border-color:#e6c84f;color:#e6c84f}
@@ -169,6 +169,13 @@
                   border:1px solid var(--btn-border);border-radius:8px;background:var(--bg)}
  .clipboard-row{display:flex;gap:4px}
  .clipboard-row .btn{flex:1;font-size:11px;padding:5px 4px}
+ /* Conditions: a single select, since the device simulates one condition at
+    a time, and under it what the chosen one does, in the device's own words. */
+ #condition-select{width:100%;background:var(--btn);color:var(--text);border:1px solid var(--btn-border);
+                   border-radius:6px;padding:4px 6px;font:inherit;font-size:12px}
+ #condition-select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+ #condition-select:disabled{opacity:.5}
+ #condition-note{margin:0;font-size:11px;line-height:1.45;white-space:pre-line}
  /* Accessibility list rows: label + control side-by-side. */
  #accessibility-list{display:flex;flex-direction:column;gap:2px;font-size:12px;
                      line-height:1.4}
