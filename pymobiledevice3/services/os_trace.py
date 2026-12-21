@@ -10,7 +10,7 @@ from enum import IntEnum
 from pathlib import Path
 from tarfile import TarFile
 
-from bytestruct import BinaryStruct, Bytes, OpenIntEnum, u8, u16, u32, u64, uuid_t
+from bytestruct import BinaryStruct, OpenIntEnum, u8, u16, u32, u64, uuid_t
 
 from pymobiledevice3.exceptions import ConnectionTerminatedError, DevicePathError, ProtocolError
 from pymobiledevice3.safe_paths import resolve_device_path
@@ -30,6 +30,13 @@ class OsActivityStreamFlag(IntEnum):
     and are OR'd together to form the ``StreamFlags`` value passed to `syslog`.
 
     Based on: https://github.com/limneos/oslog/blob/master/ActivityStreamAPI.h
+
+    What a flag does to an ``os_trace_relay`` stream is decided by ``diagnosticd``, which serves the relay.
+    Source of truth: the diagnosticd of iOS 27.4 (24D5036h). Its ``set_up_activity`` keeps the low six bits of
+    ``StreamFlags`` (``& 0x3F``), and its stream dispatch reads one of them, `DEBUG` (a debug tracepoint goes to
+    a client with ``flags & 0x20``, an info one to a client with ``flags & 0x120``). LoggingSupport's
+    ``os_activity_stream_for_pid`` only hands the flags to diagnosticd, so the others have no effect there
+    either: they are names from the header.
     """
 
     PROCESS_ONLY = 0x00000001
@@ -37,8 +44,10 @@ class OsActivityStreamFlag(IntEnum):
     PAYLOAD = 0x00000004
     HISTORICAL = 0x00000008
     CALLSTACK = 0x00000010
+    # debug *and* info messages: every process is told to emit both while the stream is open
     DEBUG = 0x00000020
     NO_SENSITIVE = 0x00000080
+    # info messages without debug ones, for a stream opened on the device itself: the relay drops this bit
     INFO = 0x00000100
     PROMISCUOUS = 0x00000200
 
@@ -63,6 +72,21 @@ class OsActivityStreamType(IntEnum):
     SIGNPOST = 0x0600
     LOSS = 0x0700
     STATEDUMP_EVENT = 0x0A00
+
+
+class SyslogRecordType(OpenIntEnum):
+    """
+    Type of a record of the relay's stream: what the relay makes of the `OsActivityStreamType` of an entry.
+
+    Source of truth: ``convert_stream_types`` in the diagnosticd of iOS 27.4 (24D5036h). An entry of any other
+    type (a signpost, a statedump) is not written to the stream.
+    """
+
+    ACTIVITY_CREATE = 0x02
+    TRACE_MESSAGE = 0x04
+    LOG_MESSAGE = 0x08
+    ACTIVITY_USERACTION = 0x10
+    ACTIVITY_TRANSITION = 0x20
 
 
 OS_TRACE_RELAY_MESSAGE_FILTER_ALL = 0xFFFF
@@ -129,29 +153,46 @@ class SyslogEntry:
 
 @dataclasses.dataclass
 class _SyslogRecordHeader(BinaryStruct, byte_order="<"):
-    """Fixed-size header of a binary os_trace_relay syslog record; the variable-length strings follow it."""
+    """
+    Fixed-size header of a binary os_trace_relay record; the variable-length strings follow it.
 
-    _unknown0: typing.Annotated[bytes, Bytes(9)]
+    Source of truth: ``serialize_and_send_stream_entry`` in the diagnosticd of iOS 27.4 (24D5036h), which
+    writes it, checked against the records a device on that build sends. The fields from `message_size` on are
+    those of a log record. The other types share the header up to `image_name_size` and end differently:
+
+    * activity create: ``u16 name_size, u64 creator_activity_id, u32 sender_image_offset``
+    * activity user action: ``u16 action_size, u32 sender_image_offset``
+    * legacy trace message: ``u32 message_size, u32 payload_size, u32 sender_image_offset``, the payload being
+      a binary plist after the message
+    * activity transition: nothing
+    """
+
+    version: u8  # 2
+    type: typing.Annotated[SyslogRecordType, u32]
+    header_size: u32  # 129
     pid: u32
     procid: u64
     process_image_uuid: uuid_t  # the process' main executable
-    _unknown1: typing.Annotated[bytes, Bytes(18)]
-    seconds: u32
-    _unknown2: u32
+    filename_size: u16
+    activity_id: u64
+    parent_activity_id: u64
+    # when the relay sent the record (its ``gettimeofday()``), not when it was logged: that is `mach_timestamp`
+    seconds: u64
     microseconds: u32
-    _unknown3: u8
-    level: typing.Annotated[SyslogLogLevel, u8]
-    _unknown4: typing.Annotated[bytes, Bytes(6)]
+    # the firehose tracepoint id, in its four parts
+    trace_namespace: u8  # 2 activity, 3 trace, 4 log
+    level: typing.Annotated[SyslogLogLevel, u8]  # the tracepoint type: a level only in a log or trace record
+    trace_flags: u16
+    trace_code: u32
     mach_timestamp: u64
     thread_id: u64
     image_uuid: uuid_t  # the sender image
     image_name_size: u16
-    message_size: u16
-    _unknown5: u16
+    message_size: u32
     sender_image_offset: u32
     subsystem_size: u32
     category_size: u32
-    _unknown6: u32
+    reserved: u32  # 0
 
 
 def parse_syslog_entry(data: bytes) -> SyslogEntry:
@@ -167,6 +208,10 @@ def parse_syslog_entry(data: bytes) -> SyslogEntry:
     :returns: The parsed log entry.
     """
     header = _SyslogRecordHeader.parse(data)
+    is_log = header.type == SyslogRecordType.LOG_MESSAGE
+    # shortcut: a record of another type is read as before, its 16-bit name size as the message and nothing
+    # after it; give activities and traces their own parsing when something needs their fields
+    message_size = header.message_size if is_log else header.message_size & 0xFFFF
 
     def take(offset: int, size: int) -> str:
         return try_decode(data[offset : offset + size - 1], errors="replace")
@@ -177,11 +222,11 @@ def parse_syslog_entry(data: bytes) -> SyslogEntry:
     offset = filename_end + 1
     image_name = take(offset, header.image_name_size)
     offset += header.image_name_size
-    message = take(offset, header.message_size)
-    offset += header.message_size
+    message = take(offset, message_size)
+    offset += message_size
 
     label = None
-    if header.subsystem_size > 0 and header.category_size > 0:
+    if is_log and header.subsystem_size > 0 and header.category_size > 0:
         subsystem = take(offset, header.subsystem_size)
         category = take(offset + header.subsystem_size, header.category_size)
         label = SyslogLabel(subsystem=subsystem, category=category)
@@ -191,7 +236,7 @@ def parse_syslog_entry(data: bytes) -> SyslogEntry:
         timestamp=datetime.fromtimestamp(header.seconds + (header.microseconds / 1000000)),
         level=header.level,
         image_name=image_name,
-        image_offset=header.sender_image_offset,
+        image_offset=header.sender_image_offset if is_log else 0,
         filename=filename,
         message=message,
         label=label,
