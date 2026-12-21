@@ -89,7 +89,11 @@ class SyslogRecordType(OpenIntEnum):
     ACTIVITY_TRANSITION = 0x20
 
 
+# ``MessageFilter`` selects the entries to stream by the namespace of their tracepoint: 1 activities, 2 legacy
+# trace messages, 4 log messages, 8 signposts (which the relay then has no record type for). 0 selects all.
+# Source of truth: the stream dispatch in the diagnosticd of iOS 27.4 (24D5036h).
 OS_TRACE_RELAY_MESSAGE_FILTER_ALL = 0xFFFF
+OS_TRACE_RELAY_MESSAGE_FILTER_LOG = 0x4
 
 # Sniffed from Console.app when enabling both info and debug messages
 OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT = (
@@ -382,7 +386,7 @@ class OsTraceService(LockdownService):
     async def syslog(
         self,
         pid: int = -1,
-        message_filter: int = OS_TRACE_RELAY_MESSAGE_FILTER_ALL,
+        message_filter: int = OS_TRACE_RELAY_MESSAGE_FILTER_LOG,
         stream_flags: int = OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT,
     ) -> typing.AsyncGenerator[SyslogEntry, None]:
         """
@@ -394,8 +398,10 @@ class OsTraceService(LockdownService):
 
         :param pid: Restrict the stream to a single process by pid; ``-1`` (the default) streams
             entries from all processes.
-        :param message_filter: Bitmask selecting which message levels to receive; defaults to
-            `OS_TRACE_RELAY_MESSAGE_FILTER_ALL` (all levels).
+        :param message_filter: Bitmask selecting which kinds of entries to receive; defaults to
+            `OS_TRACE_RELAY_MESSAGE_FILTER_LOG` (log messages). With `OS_TRACE_RELAY_MESSAGE_FILTER_ALL`
+            the stream also carries activities and legacy trace messages; each is yielded as an entry
+            too, an activity with its name as the message.
         :param stream_flags: Bitmask of `OsActivityStreamFlag` values controlling stream
             contents and decoding; defaults to `OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT`.
         :yields: Each decoded log entry as it arrives.

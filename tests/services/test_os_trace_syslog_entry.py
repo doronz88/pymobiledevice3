@@ -1,9 +1,13 @@
+import plistlib
+import struct
+from typing import Any, cast
 from uuid import UUID
 
 import pytest
 from bytestruct import TruncatedDataError
 
 from pymobiledevice3.services.os_trace import (
+    OsTraceService,
     SyslogLabel,
     SyslogLogLevel,
     SyslogRecordType,
@@ -101,3 +105,35 @@ def test_a_record_of_an_unknown_type_still_parses() -> None:
     record[_TYPE_OFFSET] = 0x40
     entry = parse_syslog_entry(bytes(record))
     assert entry.message == "Processing events" and entry.label is None
+
+
+class _Connection:
+    """The relay's side of a stream: the reply to the request, then the records."""
+
+    def __init__(self, records: list[bytes]) -> None:
+        reply = plistlib.dumps({"Status": "RequestSuccessful"})
+        self.incoming = struct.pack("<IH", 2, len(reply)) + reply
+        self.incoming += b"".join(b"\x02" + struct.pack("<I", len(record)) + record for record in records)
+        self.request: dict[str, Any] = {}
+
+    async def send_plist(self, request: dict[str, Any]) -> None:
+        self.request = request
+
+    async def recvall(self, size: int) -> bytes:
+        if not self.incoming:
+            raise EOFError
+        data, self.incoming = self.incoming[:size], self.incoming[size:]
+        return data
+
+
+@pytest.mark.asyncio
+async def test_the_stream_asks_for_log_messages_only() -> None:
+    # activities and legacy trace messages are other record types, which have no log line to give
+    connection = _Connection([LOG_RECORD])
+    service = OsTraceService(lockdown=cast(Any, None), service=cast(Any, connection))
+
+    with pytest.raises(EOFError):
+        async for entry in service.syslog():
+            assert entry.message == "Processing events"
+
+    assert connection.request["MessageFilter"] == 4
