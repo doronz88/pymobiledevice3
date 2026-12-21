@@ -3,7 +3,7 @@ import errno
 import os
 import plistlib
 import struct
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
@@ -87,6 +87,29 @@ async def test_directory_modification_date_is_utc(tmp_path):
         plistlib.loads(plistlib.dumps(response, fmt=plistlib.FMT_BINARY))[3]["file"]["DLFileModificationDate"]
         == expected
     )
+
+
+@pytest.mark.asyncio
+async def test_directory_listing_matches_stat(tmp_path):
+    (tmp_path / "file").write_bytes(b"x" * 1234)
+    (tmp_path / "empty").touch()
+    (tmp_path / "dir").mkdir()
+    for i in range(50):  # a directory whose own size is not 0 on every file system
+        (tmp_path / "dir" / f"entry-{i:02}").touch()
+    os.utime(tmp_path / "file", (1760000000, 1760000000))
+    service = AsyncMock()
+    await DeviceLink(service, tmp_path).contents_of_directory(["", "."])
+    listing = service.send_plist.call_args.args[0][3]
+
+    expected = {}
+    for entry in tmp_path.iterdir():
+        stat = entry.stat()
+        expected[entry.name] = {
+            "DLFileType": "DLFileTypeDirectory" if entry.is_dir() else "DLFileTypeRegular",
+            "DLFileSize": stat.st_size,
+            "DLFileModificationDate": datetime.fromtimestamp(stat.st_mtime, timezone.utc).replace(tzinfo=None),
+        }
+    assert listing == expected
 
 
 @pytest.mark.asyncio
