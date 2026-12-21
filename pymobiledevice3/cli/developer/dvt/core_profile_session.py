@@ -492,14 +492,15 @@ def _load_stackshot_symbols(
     return UserlandSymbolChain([server_symbols, host_symbols])
 
 
-def _load_live_callstack_symbols(
+def load_live_symbols(
     service_provider: LockdownServiceProvider, symbols: Optional[Path], symbol_server: Optional[str]
 ) -> Optional[UserlandSymbolSource]:
     """
-    Get what names the frames of live call stacks: the symbols of this host, the symbol server only without them.
+    Get what names the addresses of a live stream (call stacks, log entries): the symbols of this host, the
+    symbol server only without them.
 
-    Unlike a stackshot, a live trace cannot ask the server for all of its frames in one request: the server is
-    asked for every function of an image the first time a frame is in it.
+    Unlike a stackshot, a live stream cannot ask the server for all of its addresses in one request: the server
+    is asked for every function of an image the first time an address is in it.
     """
     host_symbols = _load_host_stackshot_symbols(service_provider, symbols, quiet=symbol_server is not None)
     product_type = service_provider.product_type
@@ -540,15 +541,15 @@ def _load_host_stackshot_symbols(
                 return None
             logger.warning(
                 f"No Xcode device support was found for {service_provider.product_type} "
-                f"{service_provider.product_version} ({service_provider.product_build_version}), so call stacks are "
-                f"not symbolicated. Run `pymobiledevice3 developer fetch-symbols download` to get it."
+                f"{service_provider.product_version} ({service_provider.product_build_version}), so nothing is "
+                f"symbolicated. Run `pymobiledevice3 developer fetch-symbols download` to get it."
             )
             return None
     # The images Xcode split the shared cache into, or the cache itself where no Xcode did
     loaded_symbols = load_device_symbols(symbols)
     if not loaded_symbols.has_shared_cache_images and not quiet:
         logger.warning(
-            f"{symbols} holds no dyld shared cache, so call stacks are mostly not symbolicated. "
+            f"{symbols} holds no dyld shared cache, so most addresses are not symbolicated. "
             f"Run `pymobiledevice3 developer fetch-symbols download --force` to get them."
         )
     return loaded_symbols
@@ -1201,7 +1202,7 @@ async def callstacks_live_profile_session(
                     logger.error(f"Extracting the stackshot to symbolicate with failed: {e}. Try --no-symbolicate.")
                     raise typer.Exit(1) from e
                 resolver = CallstackResolver(
-                    stackshot_data, _load_live_callstack_symbols(service_provider, symbols, symbol_server)
+                    stackshot_data, load_live_symbols(service_provider, symbols, symbol_server)
                 )
             chunk_queue: queue.Queue[Any] = queue.Queue()
             stream = tap.get_kdbuf_stream(chunk_queue)

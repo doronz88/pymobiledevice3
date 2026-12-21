@@ -1,7 +1,9 @@
+import dataclasses
 import json
 import re
 from datetime import datetime
 from io import StringIO
+from types import SimpleNamespace
 from typing import Optional, cast
 from uuid import UUID
 
@@ -822,3 +824,66 @@ async def test_syslog_sandbox_colors_the_fields(monkeypatch):
     assert colored != plain
     assert [re.sub(r"\x1b\[[0-9;]*m", "", line) for line in colored] == plain
     assert "\x1b[31mdeny(1)" in colored[0]  # the decision, in red
+
+
+_IMAGE_UUID = UUID("c3e6b7f1-90b0-3513-8527-7fafab09efe7")
+
+
+class _FakeSymbols:
+    """Symbols of one image, at 0x1000: `logger` up to 0x1100, `after_logger` from there."""
+
+    def __init__(self) -> None:
+        self.lookups = 0
+
+    def image_by_uuid(self, image_uuid: str):
+        self.lookups += 1
+        return SimpleNamespace(vmaddr=0x1000) if image_uuid == str(_IMAGE_UUID) else None
+
+    def symbolicate(self, image, address: int):
+        return ("logger", address - 0x1000) if address < 0x1100 else ("after_logger", address - 0x1100)
+
+
+def _create_located_entry(image_uuid: Optional[UUID], image_offset: int) -> SyslogEntry:
+    return dataclasses.replace(_create_syslog_entry("located"), image_uuid=image_uuid, image_offset=image_offset)
+
+
+@pytest.mark.asyncio
+async def test_syslog_live_symbolicate_names_the_function_of_each_entry(monkeypatch, capsys):
+    symbols = _FakeSymbols()
+    monkeypatch.setattr(syslog_module, "load_live_symbols", lambda *_: symbols)
+    entries = [
+        _create_located_entry(_IMAGE_UUID, 0x10),
+        # the call which logged is the last instruction of `logger`: its return address is in the next function
+        _create_located_entry(_IMAGE_UUID, 0x100),
+        _create_located_entry(UUID(int=1), 0x10),
+    ]
+
+    printed_lines, _ = await _run_syslog_live(monkeypatch, capsys, entries, symbolicate=True)
+
+    assert "{logger+0x10}" in printed_lines[0]
+    assert "{logger+0x100}" in printed_lines[1]
+    # an image this host has no symbols of is printed as with --image-offset
+    assert "{test-process+0x10}" in printed_lines[2]
+
+
+@pytest.mark.asyncio
+async def test_syslog_live_symbolicate_is_matched_and_emitted_as_json(monkeypatch, capsys):
+    monkeypatch.setattr(syslog_module, "load_live_symbols", lambda *_: _FakeSymbols())
+    entries = [_create_located_entry(_IMAGE_UUID, 0x10), _create_located_entry(UUID(int=1), 0x10)]
+
+    printed_lines, _ = await _run_syslog_live(
+        monkeypatch, capsys, entries, symbolicate=True, match=["{logger"], output_format=syslog_module.SyslogFormat.JSON
+    )
+
+    (record,) = [json.loads(line) for line in printed_lines]
+    assert (record["symbol"], record["symbol_offset"]) == ("logger", 0x10)
+
+
+@pytest.mark.asyncio
+async def test_syslog_live_does_not_load_symbols_unless_asked(monkeypatch, capsys):
+    monkeypatch.setattr(syslog_module, "load_live_symbols", lambda *_: pytest.fail("symbols were loaded"))
+
+    printed_lines, _ = await _run_syslog_live(monkeypatch, capsys, [_create_located_entry(_IMAGE_UUID, 0x10)])
+
+    assert "`" not in printed_lines[0]
+    assert "symbol" not in syslog_module.format_json_line(_create_located_entry(_IMAGE_UUID, 0x10))

@@ -52,6 +52,13 @@ pymobiledevice3 syslog live -m SpringBoard
 # Exclude syslog lines
 pymobiledevice3 syslog live -v unwanted_log
 
+# Name the function each line was logged from, in place of its image (a line which cannot be named gets
+# the offset in its image, as with --image-offset):
+#   wifid{-[CWFXPCRequestProxy __didFindMatching80211InterfaceForXPCRequest:]+0x230}[58] <DEBUG>: ...
+# Needs the symbols `developer fetch-symbols download` gets, or a symbolicator server (--symbol-server,
+# or the PYCRASHREPORT_SERVER environment variable)
+pymobiledevice3 syslog live --symbolicate
+
 # Stream the operations a sandbox denies. The system calls, Mach traps and MIG routines the kernel
 # logs as numbers are named, from the version of the kernel a stackshot tells (needs Developer Mode):
 #   Autobox: dasd(87) deny(1) syscall-mig 133 (io_service_get_matching_services_bin)
