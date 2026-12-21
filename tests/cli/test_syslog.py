@@ -17,6 +17,7 @@ from pymobiledevice3.services.os_trace import (
     SyslogEntry,
     SyslogLabel,
     SyslogLogLevel,
+    SyslogRecordType,
 )
 
 pytestmark = [pytest.mark.cli]
@@ -27,6 +28,7 @@ _FAKE_SERVICE_PROVIDER = cast(LockdownServiceProvider, object())
 class _FakeOsTraceService:
     last_pid = None
     last_stream_flags = None
+    last_message_filter = None
 
     def __init__(self, entries):
         self._entries = entries
@@ -34,6 +36,7 @@ class _FakeOsTraceService:
     async def syslog(self, pid=-1, stream_flags=OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT, **_kwargs):
         type(self).last_pid = pid
         type(self).last_stream_flags = stream_flags
+        type(self).last_message_filter = _kwargs.get("message_filter")
         for entry in self._entries:
             yield entry
 
@@ -440,6 +443,9 @@ def test_format_json_line_with_label():
         "mach_timestamp": 135126255336423432,
         "message": "hello",
         "label": {"subsystem": "com.foo.bar", "category": "cat"},
+        "type": "LOG_MESSAGE",
+        "activity_id": None,
+        "parent_activity_id": None,
     }
 
 
@@ -887,3 +893,48 @@ async def test_syslog_live_does_not_load_symbols_unless_asked(monkeypatch, capsy
 
     assert "`" not in printed_lines[0]
     assert "symbol" not in syslog_module.format_json_line(_create_located_entry(_IMAGE_UUID, 0x10))
+
+
+def _create_activity_entries() -> list[SyslogEntry]:
+    """The creation of an activity (whose tracepoint type, 1, sits where the level of a message is) and a message in it."""
+    creation = dataclasses.replace(
+        _create_syslog_entry_with_level("an activity", SyslogLogLevel.INFO),
+        type=SyslogRecordType.ACTIVITY_CREATE,
+        activity_id=0x1234,
+        parent_activity_id=0x1000,
+    )
+    message = dataclasses.replace(
+        _create_syslog_entry_with_level("a message", SyslogLogLevel.NOTICE), activity_id=0x1234
+    )
+    return [creation, message, _create_syslog_entry_with_level("out of any activity", SyslogLogLevel.NOTICE)]
+
+
+@pytest.mark.asyncio
+async def test_syslog_live_activities_prints_what_an_activity_entry_is_and_the_activity_of_each_entry(
+    monkeypatch, capsys
+):
+    # --no-info does not take the creation away: it has no level
+    printed_lines, _ = await _run_syslog_live(
+        monkeypatch, capsys, _create_activity_entries(), activities=True, no_info=True
+    )
+
+    assert printed_lines[0].endswith("<ACTIVITY_CREATE>: an activity [activity 0x1234 parent 0x1000]")
+    assert printed_lines[1].endswith("<NOTICE>: a message [activity 0x1234]")
+    assert printed_lines[2].endswith("<NOTICE>: out of any activity")
+    # log messages (4) and activities (1)
+    assert _FakeOsTraceService.last_message_filter == 5
+
+
+@pytest.mark.asyncio
+async def test_syslog_live_asks_for_no_activities_unless_told_to(monkeypatch, capsys):
+    printed_lines, _ = await _run_syslog_live(monkeypatch, capsys, _create_activity_entries()[1:])
+
+    assert printed_lines[0].endswith("<NOTICE>: a message")
+    assert _FakeOsTraceService.last_message_filter == 4
+
+
+def test_format_json_line_of_an_activity_entry():
+    record = json.loads(syslog_module.format_json_line(_create_activity_entries()[0]))
+
+    assert (record["type"], record["level"]) == ("ACTIVITY_CREATE", "ACTIVITY_CREATE")
+    assert (record["activity_id"], record["parent_activity_id"]) == (0x1234, 0x1000)

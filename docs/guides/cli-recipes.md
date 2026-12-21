@@ -52,6 +52,11 @@ pymobiledevice3 syslog live -m SpringBoard
 # Exclude syslog lines
 pymobiledevice3 syslog live -v unwanted_log
 
+# Also stream the activities (os_activity) the messages are logged in, and end every line with the id of
+# its activity, to follow one across processes:
+#   locationd{locationd}[81] <ACTIVITY_CREATE>: CL: Incoming message [activity 0x800000000005045b]
+pymobiledevice3 syslog live --activities
+
 # Name the function each line was logged from, in place of its image (a line which cannot be named gets
 # the offset in its image, as with --image-offset):
 #   wifid{-[CWFXPCRequestProxy __didFindMatching80211InterfaceForXPCRequest:]+0x230}[58] <DEBUG>: ...

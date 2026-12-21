@@ -104,7 +104,9 @@ def test_a_record_of_an_unknown_type_still_parses() -> None:
     record = bytearray(LOG_RECORD)
     record[_TYPE_OFFSET] = 0x40
     entry = parse_syslog_entry(bytes(record))
-    assert entry.message == "Processing events" and entry.label is None
+    # what its header ends with is not known, so neither are the strings after the image name
+    assert entry.filename == "/usr/libexec/runningboardd"
+    assert entry.message == "" and entry.label is None and not entry.is_activity
 
 
 class _Connection:
@@ -137,3 +139,56 @@ async def test_the_stream_asks_for_log_messages_only() -> None:
             assert entry.message == "Processing events"
 
     assert connection.request["MessageFilter"] == 4
+
+
+_TAIL_OFFSET = 109
+_HEADER_SIZE = 129
+_FILENAME_AND_IMAGE_NAME = b"/usr/libexec/locationd\x00" * 2
+
+
+def _record(record_type: SyslogRecordType, tail: bytes, strings: bytes) -> bytes:
+    """A record of another type, made of the header of the activity creation: only the tail and its strings differ."""
+    record = bytearray(RECORD[:_TAIL_OFFSET] + tail.ljust(_HEADER_SIZE - _TAIL_OFFSET, b"\x00"))
+    record[_TYPE_OFFSET : _TYPE_OFFSET + 4] = struct.pack("<I", record_type)
+    return bytes(record) + _FILENAME_AND_IMAGE_NAME + strings
+
+
+def test_an_activity_creation_is_named_after_its_activity() -> None:
+    entry = parse_syslog_entry(RECORD)
+
+    assert entry.type is SyslogRecordType.ACTIVITY_CREATE and entry.is_activity
+    assert entry.message == "CL: Incoming message"
+    assert entry.image_offset == 0x85C68
+    assert (entry.activity_id, entry.parent_activity_id) == (0x80000000000107AA, 0x8000000000010873)
+
+
+def test_a_log_message_tells_the_activity_it_was_logged_in() -> None:
+    entry = parse_syslog_entry(LOG_RECORD)
+
+    assert entry.type is SyslogRecordType.LOG_MESSAGE and not entry.is_activity
+    assert (entry.activity_id, entry.parent_activity_id) == (0x800000000005057A, 0)
+
+
+# The three below are laid out as diagnosticd's serializer writes them: no device sent one to check against
+
+
+def test_an_activity_user_action_is_named_after_its_action() -> None:
+    record = _record(SyslogRecordType.ACTIVITY_USERACTION, struct.pack("<HI", 7, 0x1234), b"tapped\x00")
+    entry = parse_syslog_entry(record)
+
+    assert entry.is_activity and entry.message == "tapped" and entry.image_offset == 0x1234
+    assert entry.image_name == "/usr/libexec/locationd"
+
+
+def test_an_activity_transition_has_no_name() -> None:
+    entry = parse_syslog_entry(_record(SyslogRecordType.ACTIVITY_TRANSITION, b"", b""))
+
+    assert entry.is_activity and entry.message == "" and entry.image_offset == 0
+
+
+def test_a_legacy_trace_message_leaves_its_payload_out() -> None:
+    record = _record(SyslogRecordType.TRACE_MESSAGE, struct.pack("<III", 6, 4, 0x1234), b"trace\x00bpli")
+    entry = parse_syslog_entry(record)
+
+    assert not entry.is_activity and entry.message == "trace" and entry.image_offset == 0x1234
+    assert entry.label is None
