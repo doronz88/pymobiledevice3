@@ -288,7 +288,8 @@ async def test_syslog_live_no_debug_suppresses_only_debug(monkeypatch, capsys):
     assert printed_lines[0].endswith("info line")
     assert printed_lines[1].endswith("notice line")
     assert printed_lines[2].endswith("error line")
-    assert _FakeOsTraceService.last_stream_flags == (OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT & ~OsActivityStreamFlag.DEBUG)
+    # the device sends info messages only along with the debug ones, so it is still asked for both
+    assert _FakeOsTraceService.last_stream_flags == OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT
 
 
 @pytest.mark.asyncio
@@ -309,7 +310,17 @@ async def test_syslog_live_no_info_suppresses_only_info(monkeypatch, capsys):
     assert len(printed_lines) == 2
     assert printed_lines[0].endswith("debug line")
     assert printed_lines[1].endswith("notice line")
-    assert _FakeOsTraceService.last_stream_flags == (OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT & ~OsActivityStreamFlag.INFO)
+    assert _FakeOsTraceService.last_stream_flags == OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT
+
+
+@pytest.mark.asyncio
+async def test_syslog_live_no_debug_and_no_info_ask_the_device_for_neither(monkeypatch, capsys):
+    entries = [_create_syslog_entry_with_level("notice line", SyslogLogLevel.NOTICE)]
+
+    printed_lines, _ = await _run_syslog_live(monkeypatch, capsys, entries, no_debug=True, no_info=True)
+
+    assert len(printed_lines) == 1
+    assert _FakeOsTraceService.last_stream_flags == (OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT & ~OsActivityStreamFlag.DEBUG)
 
 
 @pytest.mark.parametrize("color", [False, True])

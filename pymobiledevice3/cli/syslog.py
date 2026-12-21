@@ -249,10 +249,10 @@ async def syslog_live(
 
     should_color_output = output_format is SyslogFormat.TEXT and user_requested_colored_output()
     stream_flags = OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT
-    if no_debug:
+    if no_debug and no_info:
+        # DEBUG is the one level flag the relay reads, and the info messages come with it (see
+        # OsActivityStreamFlag): the device can hold a level back only when neither is wanted
         stream_flags &= ~OsActivityStreamFlag.DEBUG
-    if no_info:
-        stream_flags &= ~OsActivityStreamFlag.INFO
 
     async for syslog_entry in OsTraceService(lockdown=service_provider).syslog(pid=pid, stream_flags=stream_flags):
         if process_name and posixpath.basename(syslog_entry.filename) != process_name:
@@ -265,8 +265,6 @@ async def syslog_live(
             continue
 
         if no_info and syslog_entry.level == SyslogLogLevel.INFO:
-            # I don't really understand why INFO is retrieved when not requested, but this is imitating
-            # Console.app behavior
             continue
 
         if not _should_keep_label(syslog_entry.label, subsystem, category):
