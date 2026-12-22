@@ -7768,7 +7768,7 @@ For more information, please read:
 <p>The call stacks are symbolicated using the Xcode device support of the device, which
 <code>developer fetch-symbols download</code> creates. Kernel frames are symbolicated when given
 --kernelcache and --kernel-signatures. A symbolicator server given by --symbol-server
-symbolicates both, with neither on this host.</p>
+symbolicates what these do not, which is everything with neither on this host.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>pymobiledevice3 developer dvt core-profile-session stackshot [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
@@ -7822,7 +7822,7 @@ symbolicates both, with neither on this host.</p>
 </tr>
 <tr>
 <td><code>--symbol-server &lt;str&gt;</code></td>
-<td>URL of a symbolicator server (https://github.com/netanelc305/symbolicator-server), e.g. http://localhost:3993, to symbolicate user and kernel frames with the symbols it holds. Frames it does not name are left to the symbols of this host and to --kernelcache. [env var: PYCRASHREPORT_SERVER]</td>
+<td>URL of a symbolicator server (https://github.com/netanelc305/symbolicator-server), e.g. http://localhost:3993, to symbolicate the user and kernel frames which neither the symbols of this host nor --kernelcache do. [env var: PYCRASHREPORT_SERVER]</td>
 </tr>
 </tbody>
 </table>
