@@ -61,7 +61,8 @@ pymobiledevice3 syslog live --activities
 # offset in its image, as with --image-offset):
 #   wifid{CoreWiFi`-[CWFXPCRequestProxy __didFindMatching80211InterfaceForXPCRequest:]+0x230}[58] <DEBUG>: ...
 # Needs the symbols `developer fetch-symbols download` gets, or a symbolicator server (--symbol-server,
-# or the PYCRASHREPORT_SERVER environment variable)
+# or the PYCRASHREPORT_SERVER environment variable). C++ names are demangled, unless
+# APPLE_SYMBOLS_DEMANGLE=0 is set
 pymobiledevice3 syslog live --symbolicate
 
 # Stream the operations a sandbox denies. The system calls, Mach traps and MIG routines the kernel
