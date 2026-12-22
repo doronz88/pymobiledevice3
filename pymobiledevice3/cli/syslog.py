@@ -137,17 +137,18 @@ def _format_line_fields(
     log_level_color = log_level_colors.get(level, "white")  # a level unknown to us (newer iOS)
     image_name = posixpath.basename(syslog_entry.image_name)
     process_name = posixpath.basename(syslog_entry.filename)
-    # where the entry was logged from: a named function and an offset in it, else its image and an offset in it
-    location, offset = (image_name, syslog_entry.image_offset) if symbol is None else symbol
-    offset_str = f"+0x{offset:x}" if location and (image_offset or symbol is not None) else ""
+    image_offset_str = f"+0x{syslog_entry.image_offset:x}" if image_offset and image_name else ""
+    if symbol is not None:
+        # as lldb writes an address: image`function+offset
+        image_offset_str = f"`{symbol[0]}+0x{symbol[1]:x}"
 
     fields: list[tuple[str, Optional[str]]] = [
         (str(syslog_entry.timestamp), "green"),
         (" ", None),
         (process_name, "magenta"),
         ("{", None),
-        (location, "magenta"),
-        (offset_str, "blue"),
+        (image_name, "magenta"),
+        (image_offset_str, "blue"),
         ("}[", None),
         (str(syslog_entry.pid), "cyan"),
         ("] <", None),
@@ -557,7 +558,7 @@ async def cli_syslog_live(
         bool,
         typer.Option(
             "--symbolicate",
-            help="Name the function each entry was logged from, in place of its image (function+0x10; JSON gets "
+            help="Name the function each entry was logged from, after its image (image`function+0x10; JSON gets "
             "`symbol` and `symbol_offset`), with the Xcode device support of the device, which `developer "
             "fetch-symbols download` creates. An entry which cannot be named is printed as with --image-offset.",
         ),

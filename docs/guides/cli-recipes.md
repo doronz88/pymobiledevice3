@@ -57,9 +57,9 @@ pymobiledevice3 syslog live -v unwanted_log
 #   locationd{locationd}[81] <ACTIVITY_CREATE>: CL: Incoming message [activity 0x800000000005045b]
 pymobiledevice3 syslog live --activities
 
-# Name the function each line was logged from, in place of its image (a line which cannot be named gets
-# the offset in its image, as with --image-offset):
-#   wifid{-[CWFXPCRequestProxy __didFindMatching80211InterfaceForXPCRequest:]+0x230}[58] <DEBUG>: ...
+# Name the function each line was logged from, after its image (a line which cannot be named gets the
+# offset in its image, as with --image-offset):
+#   wifid{CoreWiFi`-[CWFXPCRequestProxy __didFindMatching80211InterfaceForXPCRequest:]+0x230}[58] <DEBUG>: ...
 # Needs the symbols `developer fetch-symbols download` gets, or a symbolicator server (--symbol-server,
 # or the PYCRASHREPORT_SERVER environment variable)
 pymobiledevice3 syslog live --symbolicate
