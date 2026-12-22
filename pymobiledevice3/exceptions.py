@@ -435,7 +435,7 @@ class DeveloperDiskImageNotFoundError(PyMobileDevice3Exception):
 
 
 class DeveloperDiskImagePlatformError(PyMobileDevice3Exception):
-    """The default DeveloperDiskImage is not for this device's platform."""
+    """There is no DeveloperDiskImage to download for this device's platform."""
 
 
 class DeveloperModeError(PyMobileDevice3Exception):

@@ -40,7 +40,8 @@ logger = logging.getLogger(__name__)
 LATEST_DDI_BUILD_ID = "27C47"
 #: The repository's ``main`` moves on to newer builds; its per-build tags never change, so a
 #: release keeps downloading the build it was pinned to.
-DDI_REPOSITORY_REF = f"ddi-{LATEST_DDI_BUILD_ID}"
+# ".1": the first tag of 27C47 lacks the DDIs of the other platforms. Drop it with the next build.
+DDI_REPOSITORY_REF = f"ddi-{LATEST_DDI_BUILD_ID}.1"
 
 
 class MobileImageMounterService(LockdownService):
@@ -756,8 +757,8 @@ async def auto_mount_personalized(
     :raises AlreadyMountedError: if a DDI is already there and `replace` is not set.
     :raises RSDRequiredError: when the cryptex is to be installed, or may have to be removed,
         without an RSD tunnel.
-    :raises DeveloperDiskImagePlatformError: when the cryptex is to be installed on a device that is
-        neither an iPhone nor an iPad.
+    :raises DeveloperDiskImagePlatformError: when the cryptex is to be installed on a device whose
+        platform has no known DDI.
     """
     if image is None:
         if not isinstance(lockdown, RemoteServiceDiscoveryService) and (
@@ -769,13 +770,11 @@ async def auto_mount_personalized(
         raise RSDRequiredError(lockdown.udid, lockdown.product_version)
 
     if image == PersonalizedDdi.CRYPTEX:
-        from pymobiledevice3.services.cryptexd import CryptexdService, fetch_cryptex_ddi, require_default_ddi_platform
+        from pymobiledevice3.services.cryptexd import CryptexdService, fetch_cryptex_ddi
 
         if replace:
-            # Checked before the mounted image goes: the device would refuse the one to replace it
-            require_default_ddi_platform(lockdown.product_type)
             # Downloaded before the mounted image goes, so a failed download costs nothing
-            fetch_cryptex_ddi()
+            fetch_cryptex_ddi(await CryptexdService(cast(RemoteServiceDiscoveryService, lockdown)).ddi_platform())
             await remove_personalized_ddi(lockdown)
         async with PersonalizedImageMounter(lockdown=lockdown) as mounter:
             await mounter.raise_if_cannot_mount()

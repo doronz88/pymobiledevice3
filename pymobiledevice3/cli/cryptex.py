@@ -55,7 +55,7 @@ async def cryptex_auto_install(
             file_okay=False,
             dir_okay=True,
             help="Unpacked DDI Restore directory holding the Cryptex1 assets, e.g. Xcode's own "
-            f"({XCODE_DDI_RESTORE_DIR}). Defaults to downloading and caching the DDI.",
+            f"({XCODE_DDI_RESTORE_DIR}). Defaults to downloading and caching the DDI of the device's platform.",
         ),
     ] = None,
 ) -> None:
