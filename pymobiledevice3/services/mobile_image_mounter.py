@@ -756,6 +756,8 @@ async def auto_mount_personalized(
     :raises AlreadyMountedError: if a DDI is already there and `replace` is not set.
     :raises RSDRequiredError: when the cryptex is to be installed, or may have to be removed,
         without an RSD tunnel.
+    :raises DeveloperDiskImagePlatformError: when the cryptex is to be installed on a device that is
+        neither an iPhone nor an iPad.
     """
     if image is None:
         if not isinstance(lockdown, RemoteServiceDiscoveryService) and (
@@ -767,9 +769,11 @@ async def auto_mount_personalized(
         raise RSDRequiredError(lockdown.udid, lockdown.product_version)
 
     if image == PersonalizedDdi.CRYPTEX:
-        from pymobiledevice3.services.cryptexd import CryptexdService, fetch_cryptex_ddi
+        from pymobiledevice3.services.cryptexd import CryptexdService, fetch_cryptex_ddi, require_default_ddi_platform
 
         if replace:
+            # Checked before the mounted image goes: the device would refuse the one to replace it
+            require_default_ddi_platform(lockdown.product_type)
             # Downloaded before the mounted image goes, so a failed download costs nothing
             fetch_cryptex_ddi()
             await remove_personalized_ddi(lockdown)

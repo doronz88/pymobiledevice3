@@ -11,6 +11,7 @@ from pymobiledevice3.exceptions import (
     AlreadyMountedError,
     ConnectionTerminatedError,
     CryptexdError,
+    DeveloperDiskImagePlatformError,
     DeviceFeatureNotSupportedError,
     DevicePathError,
 )
@@ -52,7 +53,10 @@ class FakeRsd:
     udid = "00008030-000215140A9A802E"
     product_version = "27.2"
 
-    def __init__(self, response: dict[str, Any], sent: list[dict[str, Any]]) -> None:
+    def __init__(
+        self, response: dict[str, Any], sent: list[dict[str, Any]], product_type: Optional[str] = "iPhone18,4"
+    ) -> None:
+        self.product_type = product_type
         self._response = response
         self._sent = sent
         self.connections: list[FakeConnection] = []
@@ -67,9 +71,11 @@ class FakeRsd:
         return connection
 
 
-def _service(response: dict[str, Any]) -> tuple[CryptexdService, list[dict[str, Any]]]:
+def _service(
+    response: dict[str, Any], product_type: Optional[str] = "iPhone18,4"
+) -> tuple[CryptexdService, list[dict[str, Any]]]:
     sent: list[dict[str, Any]] = []
-    service = CryptexdService(cast(RemoteServiceDiscoveryService, FakeRsd(response, sent)))
+    service = CryptexdService(cast(RemoteServiceDiscoveryService, FakeRsd(response, sent, product_type)))
     return service, sent
 
 
@@ -444,6 +450,62 @@ async def test_auto_install_ddi_replaces_an_installed_cryptex_that_is_not_mounte
     assert [request["routine"] for request in sent] == ["copy-installed", "uninstall"]
     assert str(sent[1]["argv"]["remote-cryptex-identifier"]) == DDI_CRYPTEX_IDENTIFIER
     assert "not mounted" in caplog.text
+
+
+class _ReachedImage(Exception):
+    pass
+
+
+def _stop_at_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    def load(restore_dir: Optional[Path] = None) -> Any:
+        raise _ReachedImage
+
+    monkeypatch.setattr(cryptexd, "load_cryptex1_assets", load)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("product_type", "names_tvos_image"), [("AppleTV14,1", True), ("Watch7,5", False), ("RealityDevice14,1", False)]
+)
+async def test_auto_install_ddi_refuses_the_default_image_off_ios(
+    monkeypatch: pytest.MonkeyPatch, product_type: str, names_tvos_image: bool
+) -> None:
+    # Regression (#2305): Apple signed the iOS image for an Apple TV, which then refused it with
+    # "invalid asset: ginf". Refused before the installed cryptex goes, too.
+    service, sent = _service(_INSTALLED_DDI_REPLY, product_type)
+    _image_mounter_reports(monkeypatch, mounted=False)
+    _stop_at_image(monkeypatch)
+
+    with pytest.raises(DeveloperDiskImagePlatformError, match=product_type) as exc_info:
+        await service.auto_install_ddi()
+
+    assert (str(cryptexd.XCODE_TVOS_DDI_RESTORE_DIR) in str(exc_info.value)) == names_tvos_image
+    assert [request["routine"] for request in sent] == ["copy-installed"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("product_type", "restore_dir"),
+    [("iPhone18,4", None), ("iPad16,3", None), (None, None), ("AppleTV14,1", Path("tvOS_DDI/Restore"))],
+)
+async def test_auto_install_ddi_takes_the_default_image_on_ios_and_any_given_one(
+    monkeypatch: pytest.MonkeyPatch, product_type: Optional[str], restore_dir: Optional[Path]
+) -> None:
+    service, _ = _service({"error": 0, "argv": {"remote-cryptex-array": []}}, product_type)
+    _image_mounter_reports(monkeypatch, mounted=False)
+    _stop_at_image(monkeypatch)
+
+    with pytest.raises(_ReachedImage):
+        await service.auto_install_ddi(restore_dir)
+
+
+@pytest.mark.asyncio
+async def test_auto_install_ddi_reports_a_mounted_image_on_an_apple_tv(monkeypatch: pytest.MonkeyPatch) -> None:
+    service, _ = _service(_INSTALLED_DDI_REPLY, "AppleTV14,1")
+    _image_mounter_reports(monkeypatch, mounted=True)
+
+    with pytest.raises(AlreadyMountedError):
+        await service.auto_install_ddi()
 
 
 @pytest.mark.asyncio
