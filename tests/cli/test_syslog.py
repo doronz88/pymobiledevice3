@@ -866,8 +866,8 @@ async def test_syslog_live_symbolicate_names_the_function_of_each_entry(monkeypa
 
     printed_lines, _ = await _run_syslog_live(monkeypatch, capsys, entries, symbolicate=True)
 
-    assert "{logger+0x10}" in printed_lines[0]
-    assert "{logger+0x100}" in printed_lines[1]
+    assert "{test-process`logger+0x10}" in printed_lines[0]
+    assert "{test-process`logger+0x100}" in printed_lines[1]
     # an image this host has no symbols of is printed as with --image-offset
     assert "{test-process+0x10}" in printed_lines[2]
 
@@ -878,7 +878,7 @@ async def test_syslog_live_symbolicate_is_matched_and_emitted_as_json(monkeypatc
     entries = [_create_located_entry(_IMAGE_UUID, 0x10), _create_located_entry(UUID(int=1), 0x10)]
 
     printed_lines, _ = await _run_syslog_live(
-        monkeypatch, capsys, entries, symbolicate=True, match=["{logger"], output_format=syslog_module.SyslogFormat.JSON
+        monkeypatch, capsys, entries, symbolicate=True, match=["`logger"], output_format=syslog_module.SyslogFormat.JSON
     )
 
     (record,) = [json.loads(line) for line in printed_lines]
