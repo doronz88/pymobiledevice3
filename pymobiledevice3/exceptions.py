@@ -434,6 +434,10 @@ class DeveloperDiskImageNotFoundError(PyMobileDevice3Exception):
     """Could not find a DeveloperDiskImage for this device's iOS version."""
 
 
+class DeveloperDiskImagePlatformError(PyMobileDevice3Exception):
+    """The default DeveloperDiskImage is not for this device's platform."""
+
+
 class DeveloperModeError(PyMobileDevice3Exception):
     """Failed to enable Developer Mode."""
 

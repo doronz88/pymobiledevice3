@@ -15,6 +15,7 @@ from pymobiledevice3.exceptions import (
     AlreadyMountedError,
     ConnectionTerminatedError,
     CryptexdError,
+    DeveloperDiskImagePlatformError,
     DeviceFeatureNotSupportedError,
 )
 from pymobiledevice3.remote.remote_service import RemoteService
@@ -202,6 +203,9 @@ FEATURE_READ_IDENTIFIERS = "ReadIdentifiers"
 #: Where Xcode unpacks ``CoreDevice/CandidateDDIs/iOS_DDI.dmg``, for hosts that have Xcode.
 XCODE_DDI_RESTORE_DIR = Path("/Library/Developer/DeveloperDiskImages/iOS_DDI/Restore")
 
+#: The same for an Apple TV, which refuses the iOS image: "invalid asset: ginf".
+XCODE_TVOS_DDI_RESTORE_DIR = Path("/Library/Developer/DeveloperDiskImages/tvOS_DDI/Restore")
+
 #: The one build identity that describes a cryptex, out of ~141 in the DDI's BuildManifest.
 CRYPTEX_VARIANT_SUFFIX = "Developer Disk Image Cryptex"
 
@@ -290,6 +294,21 @@ def require_ddi_cryptex_support(product_version: str, identifier: Optional[str])
         raise DeviceFeatureNotSupportedError(
             CryptexdService.SERVICE_NAME, FEATURE_DDI_CRYPTEX, identifier, product_version
         )
+
+
+def require_default_ddi_platform(product_type: Optional[str]) -> None:
+    """Raise if `fetch_cryptex_ddi`'s image, which is the iOS one, is not for this device.
+
+    :param product_type: the device's product type, e.g. ``AppleTV14,1``. An unknown one is let through.
+    :raises DeveloperDiskImagePlatformError: if the device is neither an iPhone nor an iPad.
+    """
+    if not product_type or product_type.startswith(("iPhone", "iPad")):
+        return
+    hint = f", e.g. Xcode's {XCODE_TVOS_DDI_RESTORE_DIR}" if product_type.startswith("AppleTV") else ""
+    raise DeveloperDiskImagePlatformError(
+        f"The default DeveloperDiskImage is for iPhone and iPad, not {product_type}. Install the one for its platform "
+        f"with `pymobiledevice3 cryptex auto-install --restore-dir`{hint}"
+    )
 
 
 def unwrap_nonce(blob: bytes) -> bytes:
@@ -570,7 +589,9 @@ class CryptexdService(RemoteService):
         image mounter.
 
         :param restore_dir: an unpacked DDI ``Restore`` directory; defaults to the cached download
-            from the DeveloperDiskImage repository, so no Xcode installation is required.
+            from the DeveloperDiskImage repository, so no Xcode installation is required. That is
+            the iOS image: any device but an iPhone or an iPad needs its own, e.g.
+            `XCODE_TVOS_DDI_RESTORE_DIR` for an Apple TV.
         :returns: the installed cryptex, as reported back by `copy_installed`.
         :raises AlreadyMountedError: if a Personalized image is already mounted, be it the DDI
             cryptex or one the image mounter mounted. A DDI cryptex that is installed but no
@@ -578,6 +599,8 @@ class CryptexdService(RemoteService):
         :raises CryptexdError: if the daemon rejected the image.
         :raises TSSError: if Apple refused to sign the personalization request.
         :raises DeviceFeatureNotSupportedError: below `DDI_CRYPTEX_MIN_VERSION`.
+        :raises DeveloperDiskImagePlatformError: without `restore_dir`, if the device is neither an
+            iPhone nor an iPad.
         """
         # Before asking Apple to sign anything the device cannot mount
         require_ddi_cryptex_support(self.rsd.product_version, self.rsd.udid)
@@ -589,6 +612,8 @@ class CryptexdService(RemoteService):
             )
         if mounted:
             raise AlreadyMountedError("A Personalized developer disk image is already mounted by the image mounter.")
+        if restore_dir is None:
+            require_default_ddi_platform(self.rsd.product_type)
         if already_installed is not None:
             # The image mounter can unmount a cryptex's image (`mounter umount-personalized`) while
             # cryptexd keeps the cryptex installed: nothing is at /System/Developer, yet installing

@@ -8,6 +8,7 @@ import pytest
 
 from pymobiledevice3.exceptions import (
     AlreadyMountedError,
+    DeveloperDiskImagePlatformError,
     NoSuchBuildIdentityError,
     NotMountedError,
     RSDRequiredError,
@@ -313,6 +314,34 @@ async def test_auto_mount_replaces_a_cryptex_ddi(monkeypatch: pytest.MonkeyPatch
     recorder.mounted = recorder.cryptex_installed = True
 
     await mobile_image_mounter.auto_mount(_rsd(["CryptexInstall"]), replace=True)
+
+    assert recorder.calls == ["download-cryptex", "uninstall-cryptex", "precheck", "cryptex"]
+
+
+@pytest.mark.asyncio
+async def test_auto_mount_keeps_the_ddi_it_cannot_replace_on_an_apple_tv(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The download is the iOS image (#2305): refused before the working tvOS one is removed
+    recorder = _AutoMountCalls(monkeypatch)
+    recorder.mounted = recorder.cryptex_installed = True
+    rsd = _rsd(["CryptexInstall"])
+    rsd.product_type = "AppleTV14,1"
+
+    with pytest.raises(DeveloperDiskImagePlatformError):
+        await mobile_image_mounter.auto_mount(rsd, replace=True)
+
+    assert recorder.calls == []
+    assert recorder.mounted
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("product_type", ["iPhone18,4", "iPad16,3", None])
+async def test_auto_mount_replaces_the_ddi_on_ios(monkeypatch: pytest.MonkeyPatch, product_type: Optional[str]) -> None:
+    recorder = _AutoMountCalls(monkeypatch)
+    recorder.mounted = recorder.cryptex_installed = True
+    rsd = _rsd(["CryptexInstall"])
+    rsd.product_type = product_type
+
+    await mobile_image_mounter.auto_mount(rsd, replace=True)
 
     assert recorder.calls == ["download-cryptex", "uninstall-cryptex", "precheck", "cryptex"]
 
