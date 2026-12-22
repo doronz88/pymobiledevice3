@@ -244,6 +244,9 @@ pymobiledevice3 cryptex auto-install
 
 # Use a local bundle instead of the download, e.g. Xcode's own
 pymobiledevice3 cryptex auto-install --restore-dir /Library/Developer/DeveloperDiskImages/iOS_DDI/Restore
+
+# The download is for iPhone and iPad; an Apple TV needs Xcode's tvOS image
+pymobiledevice3 cryptex auto-install --restore-dir /Library/Developer/DeveloperDiskImages/tvOS_DDI/Restore
 ```
 
 Overlap with `mounter`

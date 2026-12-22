@@ -8669,7 +8669,9 @@ class CryptexdService(RemoteService):
         image mounter.
 
         :param restore_dir: an unpacked DDI ``Restore`` directory; defaults to the cached download
-            from the DeveloperDiskImage repository, so no Xcode installation is required.
+            from the DeveloperDiskImage repository, so no Xcode installation is required. That is
+            the iOS image: any device but an iPhone or an iPad needs its own, e.g.
+            `XCODE_TVOS_DDI_RESTORE_DIR` for an Apple TV.
         :returns: the installed cryptex, as reported back by `copy_installed`.
         :raises AlreadyMountedError: if a Personalized image is already mounted, be it the DDI
             cryptex or one the image mounter mounted. A DDI cryptex that is installed but no
@@ -8677,6 +8679,8 @@ class CryptexdService(RemoteService):
         :raises CryptexdError: if the daemon rejected the image.
         :raises TSSError: if Apple refused to sign the personalization request.
         :raises DeviceFeatureNotSupportedError: below `DDI_CRYPTEX_MIN_VERSION`.
+        :raises DeveloperDiskImagePlatformError: without `restore_dir`, if the device is neither an
+            iPhone nor an iPad.
         """
         # Before asking Apple to sign anything the device cannot mount
         require_ddi_cryptex_support(self.rsd.product_version, self.rsd.udid)
@@ -8688,6 +8692,8 @@ class CryptexdService(RemoteService):
             )
         if mounted:
             raise AlreadyMountedError("A Personalized developer disk image is already mounted by the image mounter.")
+        if restore_dir is None:
+            require_default_ddi_platform(self.rsd.product_type)
         if already_installed is not None:
             # The image mounter can unmount a cryptex's image (`mounter umount-personalized`) while
             # cryptexd keeps the cryptex installed: nothing is at /System/Developer, yet installing
@@ -9083,9 +9089,9 @@ This is the cryptex equivalent of the image mounter's `auto-mount`: it assembles
 
 Parameters:
 
-| Name          | Type             | Description                                                                                                                                      | Default |
-| ------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| `restore_dir` | `Optional[Path]` | an unpacked DDI Restore directory; defaults to the cached download from the DeveloperDiskImage repository, so no Xcode installation is required. | `None`  |
+| Name          | Type             | Description                                                                                                                                                                                                                                                                 | Default |
+| ------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `restore_dir` | `Optional[Path]` | an unpacked DDI Restore directory; defaults to the cached download from the DeveloperDiskImage repository, so no Xcode installation is required. That is the iOS image: any device but an iPhone or an iPad needs its own, e.g. XCODE_TVOS_DDI_RESTORE_DIR for an Apple TV. | `None`  |
 
 Returns:
 
@@ -9095,12 +9101,13 @@ Returns:
 
 Raises:
 
-| Type                             | Description                                                                                                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `AlreadyMountedError`            | if a Personalized image is already mounted, be it the DDI cryptex or one the image mounter mounted. A DDI cryptex that is installed but no longer mounted is replaced instead. |
-| `CryptexdError`                  | if the daemon rejected the image.                                                                                                                                              |
-| `TSSError`                       | if Apple refused to sign the personalization request.                                                                                                                          |
-| `DeviceFeatureNotSupportedError` | below DDI_CRYPTEX_MIN_VERSION.                                                                                                                                                 |
+| Type                              | Description                                                                                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AlreadyMountedError`             | if a Personalized image is already mounted, be it the DDI cryptex or one the image mounter mounted. A DDI cryptex that is installed but no longer mounted is replaced instead. |
+| `CryptexdError`                   | if the daemon rejected the image.                                                                                                                                              |
+| `TSSError`                        | if Apple refused to sign the personalization request.                                                                                                                          |
+| `DeviceFeatureNotSupportedError`  | below DDI_CRYPTEX_MIN_VERSION.                                                                                                                                                 |
+| `DeveloperDiskImagePlatformError` | without restore_dir, if the device is neither an iPhone nor an iPad.                                                                                                           |
 
 Source code in `pymobiledevice3/services/cryptexd.py`
 
@@ -9115,7 +9122,9 @@ async def auto_install_ddi(self, restore_dir: Optional[Path] = None) -> Installe
     image mounter.
 
     :param restore_dir: an unpacked DDI ``Restore`` directory; defaults to the cached download
-        from the DeveloperDiskImage repository, so no Xcode installation is required.
+        from the DeveloperDiskImage repository, so no Xcode installation is required. That is
+        the iOS image: any device but an iPhone or an iPad needs its own, e.g.
+        `XCODE_TVOS_DDI_RESTORE_DIR` for an Apple TV.
     :returns: the installed cryptex, as reported back by `copy_installed`.
     :raises AlreadyMountedError: if a Personalized image is already mounted, be it the DDI
         cryptex or one the image mounter mounted. A DDI cryptex that is installed but no
@@ -9123,6 +9132,8 @@ async def auto_install_ddi(self, restore_dir: Optional[Path] = None) -> Installe
     :raises CryptexdError: if the daemon rejected the image.
     :raises TSSError: if Apple refused to sign the personalization request.
     :raises DeviceFeatureNotSupportedError: below `DDI_CRYPTEX_MIN_VERSION`.
+    :raises DeveloperDiskImagePlatformError: without `restore_dir`, if the device is neither an
+        iPhone nor an iPad.
     """
     # Before asking Apple to sign anything the device cannot mount
     require_ddi_cryptex_support(self.rsd.product_version, self.rsd.udid)
@@ -9134,6 +9145,8 @@ async def auto_install_ddi(self, restore_dir: Optional[Path] = None) -> Installe
         )
     if mounted:
         raise AlreadyMountedError("A Personalized developer disk image is already mounted by the image mounter.")
+    if restore_dir is None:
+        require_default_ddi_platform(self.rsd.product_type)
     if already_installed is not None:
         # The image mounter can unmount a cryptex's image (`mounter umount-personalized`) while
         # cryptexd keeps the cryptex installed: nothing is at /System/Developer, yet installing
