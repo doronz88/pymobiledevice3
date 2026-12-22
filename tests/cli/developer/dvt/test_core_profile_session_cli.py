@@ -532,10 +532,10 @@ def test_live_callstack_symbols_ask_the_server_only_without_host_symbols(
         assert not asked
         assert caplog.messages == [f"Symbolicating with the symbols at {tmp_path}"]
     else:
-        assert cast(Any, loaded).sources == [server, host]
+        assert cast(Any, loaded).sources == [host, server]
         assert asked == [("http://server", "iPhone15,2", "20A362")]
         assert caplog.messages == [
-            f"Symbolicating with the symbol server http://server, then the symbols at {tmp_path}"
+            f"Symbolicating with the symbols at {tmp_path}, then the symbol server http://server"
         ]
 
 

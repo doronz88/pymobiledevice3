@@ -89,9 +89,9 @@ pymobiledevice3 crash parse-latest --match '^panic-full' \
     --kernelcache kernelcache.release.iphone17 --kernel-signatures symbolicator/kernel
 
 # Or name the frames with a https://github.com/netanelc305/symbolicator-server which scanned the
-# IPSW of the device, with neither its device support nor its kernelcache on this host. Frames the
-# server does not name are left to the symbols of this host. `export PYCRASHREPORT_SERVER=URL`
-# gives the server once, to these commands and to `parse` of the crash shell
+# IPSW of the device, with neither its device support nor its kernelcache on this host. The symbols of
+# this host go first: the server is asked only for what they do not name. `export
+# PYCRASHREPORT_SERVER=URL` gives the server once, to these commands and to `parse` of the crash shell
 pymobiledevice3 crash parse-latest --match '^panic-full' --symbol-server http://localhost:3993
 
 # Also list every thread of some processes of the panic (by name or pid), or of all of them.
