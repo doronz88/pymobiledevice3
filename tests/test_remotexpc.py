@@ -767,6 +767,42 @@ async def test_receive_response_reassembles_split_frames_and_skips_empty_replies
 
 
 @pytest.mark.asyncio
+async def test_receive_response_parses_a_split_reply_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regression (#2304): every frame re-parsed all the data before it, so a 30 MB screenshot took seconds
+    reply = create_xpc_wrapper({"image": bytes(100_000)})
+    parsed_sizes: list[int] = []
+    parse = XpcWrapper.parse
+
+    def recording_parse(data: Any) -> XpcWrapper:
+        parsed_sizes.append(len(data))
+        return parse(data)
+
+    monkeypatch.setattr(XpcWrapper, "parse", recording_parse)
+    chunks = [reply[i : i + 1000] for i in range(0, len(reply), 1000)]
+
+    assert await _replaying_connection(chunks).receive_response() == {"image": bytes(100_000)}
+    assert parsed_sizes == [len(reply)]
+
+
+@pytest.mark.asyncio
+async def test_receive_response_resumes_a_reply_after_a_cancelled_wait() -> None:
+    reply = create_xpc_wrapper({"answer": "yes"})
+    frames: asyncio.Queue[bytes] = asyncio.Queue()
+
+    async def receive_next_data_frame(self):
+        return DataFrame(1, data=await frames.get())
+
+    connection = RemoteXPCConnection(("localhost", 0))
+    connection._receive_next_data_frame = MethodType(receive_next_data_frame, connection)
+    frames.put_nowait(reply[:30])
+    with pytest.raises(asyncio.TimeoutError):
+        await asyncio.wait_for(connection.receive_response(), 0.05)
+
+    frames.put_nowait(reply[30:])
+    assert await connection.receive_response() == {"answer": "yes"}
+
+
+@pytest.mark.asyncio
 async def test_receive_response_rejects_a_non_dictionary_reply():
     with pytest.raises(ProtocolError):
         frame = XpcWrapper(payload=XpcObject(XpcMessageType.STRING, "not a dict")).build()

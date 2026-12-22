@@ -11,7 +11,6 @@ from collections import deque
 from collections.abc import AsyncIterable
 from typing import Any, Callable, Optional, Union, cast
 
-from bytestruct import TruncatedDataError
 from hyperframe.frame import (
     DataFrame,
     Frame,
@@ -39,6 +38,7 @@ from pymobiledevice3.remote.xpc_message import (
     XpcMessageType,
     XpcUInt64Type,
     XpcWrapper,
+    XpcWrapperHeader,
     create_xpc_wrapper,
     decode_xpc_object,
 )
@@ -219,7 +219,7 @@ resp = await client.send_receive_request({"Command": "DoSomething"})
 
 class RemoteXPCConnection:
     def __init__(self, address: tuple[str, int], open_connection: Optional[Callable[..., Any]] = None):
-        self._previous_frame_data = b""
+        self._previous_frame_data = bytearray()
         self.address = address
         # ``asyncio.open_connection``-compatible dialer. Defaults to the stdlib function; the
         # userspace tunnel injects one that relays device-bound connections through its in-process
@@ -427,12 +427,17 @@ class RemoteXPCConnection:
     async def receive_response(self) -> dict[str, Any]:
         while True:
             frame = await self._receive_next_data_frame()
-            try:
-                xpc_wrapper = XpcWrapper.parse(self._previous_frame_data + frame.data)
-                self._previous_frame_data = b""
-            except TruncatedDataError:
-                self._previous_frame_data += frame.data
+            message, self._previous_frame_data = self._previous_frame_data, bytearray()
+            message += frame.data
+            # Parsed only once complete: parsing copies the message, which adds up over a reply of many frames
+            header_size = XpcWrapperHeader.SIZE
+            if (
+                len(message) < header_size
+                or len(message) < header_size + XpcWrapperHeader.parse(message[:header_size]).size
+            ):
+                self._previous_frame_data = message
                 continue
+            xpc_wrapper = XpcWrapper.parse(message)
             if xpc_wrapper.flags & XpcFlags.FILE_TX_STREAM_REQUEST:
                 self._announced_file_streams.add(frame.stream_id)
             payload = xpc_wrapper.payload
