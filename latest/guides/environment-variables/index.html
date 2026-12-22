@@ -872,6 +872,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#network" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Network
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#advanced" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2711,6 +2722,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#network" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Network
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#advanced" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2758,7 +2780,8 @@
 
 
 <h1 id="environment-variables">Environment variables<a class="headerlink" href="#environment-variables" title="Permanent link">&para;</a></h1>
-<p>Every <code>pymobiledevice3</code> environment variable, what it sets, and where it is explained in depth.
+<p>Every environment variable which affects <code>pymobiledevice3</code>, those of the libraries it uses included:
+what it sets, and where it is explained in depth.
 Each one is a default: where a matching command-line option exists, the option always wins.</p>
 <p>Set a variable for the current shell session like this:</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">macOS / Linux</label><label for="__tabbed_1_2">Windows (PowerShell)</label></div>
@@ -2890,7 +2913,17 @@ their variables; <code>--remotepairing</code> may be combined only with <code>--
 <tr>
 <td><code>PYCRASHREPORT_SERVER</code></td>
 <td>URL, e.g. <code>http://localhost:3993</code></td>
-<td>Default for <code>--symbol-server</code> of <code>crash parse</code>, <code>crash parse-latest</code>, and <code>developer dvt core-profile-session stackshot</code> and <code>callstacks-live</code>, and for <code>parse</code> of the crash shell: name frames with the symbols a <a href="https://github.com/netanelc305/symbolicator-server">symbolicator-server</a> holds, before those of this host. Shared with the <code>pycrashreport</code> command.</td>
+<td>Default for <code>--symbol-server</code> of <code>crash parse</code>, <code>crash parse-latest</code>, <code>syslog live</code> (with <code>--symbolicate</code>), and <code>developer dvt core-profile-session stackshot</code> and <code>callstacks-live</code>, and for <code>parse</code> of the crash shell: the <a href="https://github.com/netanelc305/symbolicator-server">symbolicator-server</a> to ask for what the symbols of this host do not name. <code>syslog live</code> and <code>callstacks-live</code> ask it only when this host does not have the shared cache of the device. Shared with the <code>pycrashreport</code> command.</td>
+</tr>
+<tr>
+<td><code>APPLE_SYMBOLS_DEMANGLE</code></td>
+<td><code>0</code>, <code>false</code>, <code>no</code> or <code>off</code></td>
+<td>Print C++ names as the symbol tables hold them (<code>_ZN3Foo3barEi</code>) instead of demangled (<code>Foo::bar(int)</code>), in every command which symbolicates. Shared with the <code>pycrashreport</code> command and the <code>apple-symbols</code> library.</td>
+</tr>
+<tr>
+<td><code>XDG_CACHE_HOME</code></td>
+<td>directory</td>
+<td>The indexes of symbol folders and kernelcaches are kept in <code>$XDG_CACHE_HOME/apple-symbols</code> (<code>~/.cache/apple-symbols</code> when unset), on every platform. They can be deleted at any time.</td>
 </tr>
 </tbody>
 </table>
@@ -2908,6 +2941,40 @@ their variables; <code>--remotepairing</code> may be combined only with <code>--
 <td><code>NO_COLOR</code></td>
 <td>any non-empty value</td>
 <td>Disables colored output and logs, like <code>--no-color</code> (see <a href="https://no-color.org">no-color.org</a>).</td>
+</tr>
+<tr>
+<td><code>FORCE_COLOR</code></td>
+<td>any non-empty value</td>
+<td>Colors the logs and the <code>--help</code> output even when they do not go to a terminal. <code>NO_COLOR</code> wins over it for the logs.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="network">Network<a class="headerlink" href="#network" title="Permanent link">&para;</a></h2>
+<p>These are the standard variables of the HTTP library, for what is downloaded from or asked of a server: firmware,
+restore signing, activation, developer disk images.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Value</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HTTPS_PROXY</code>, <code>HTTP_PROXY</code>, <code>ALL_PROXY</code></td>
+<td>proxy URL</td>
+<td>Send HTTP(S) requests through a proxy. Traffic with the device itself is not affected.</td>
+</tr>
+<tr>
+<td><code>NO_PROXY</code></td>
+<td>comma-separated hosts</td>
+<td>Hosts to reach directly. With <code>HTTP_PROXY</code> set, include <code>127.0.0.1</code>, which is where <code>tunneld</code> is asked for its tunnels.</td>
+</tr>
+<tr>
+<td><code>REQUESTS_CA_BUNDLE</code>, <code>CURL_CA_BUNDLE</code></td>
+<td>file or directory</td>
+<td>The certificate authorities to trust instead of the bundled ones.</td>
 </tr>
 </tbody>
 </table>
@@ -2958,6 +3025,10 @@ effect is not a surprise.</p>
 <tr>
 <td><code>TERM</code></td>
 <td>Passed through to the shell <code>developer debugserver</code> spawns; defaults to <code>xterm-256color</code>.</td>
+</tr>
+<tr>
+<td><code>PYMOBILEDEVICE3_FORCE_TUNNEL</code></td>
+<td>Internal: set by pymobiledevice3 itself when it runs a command again because it turned out to need a tunnel. To choose a transport, use the variables of <a href="#transport-ios-17-tunnels">Transport</a>.</td>
 </tr>
 <tr>
 <td><code>_PYMOBILEDEVICE3_COMPLETE</code></td>
