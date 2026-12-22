@@ -164,6 +164,8 @@ build-backend = "setuptools.build_meta"
 [tool.pyright]
 include = ["pymobiledevice3", "tests"]
 pythonVersion = "3.9"
+# Checked as on macOS whatever the host is, so that CI need not wait for a macOS runner.
+pythonPlatform = "Darwin"
 typeCheckingMode = "standard"
 # Bug-revealing strict-mode rules adopted incrementally on top of standard.
 reportUnnecessaryComparison = "error"
