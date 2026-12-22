@@ -388,7 +388,7 @@ class OsTraceService(LockdownService):
     async def syslog(
         self,
         pid: int = -1,
-        message_filter: int = OS_TRACE_RELAY_MESSAGE_FILTER_ALL,
+        message_filter: int = OS_TRACE_RELAY_MESSAGE_FILTER_LOG,
         stream_flags: int = OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT,
     ) -> typing.AsyncGenerator[SyslogEntry, None]:
         """
@@ -400,8 +400,10 @@ class OsTraceService(LockdownService):
 
         :param pid: Restrict the stream to a single process by pid; ``-1`` (the default) streams
             entries from all processes.
-        :param message_filter: Bitmask selecting which message levels to receive; defaults to
-            `OS_TRACE_RELAY_MESSAGE_FILTER_ALL` (all levels).
+        :param message_filter: Bitmask selecting which kinds of entries to receive; defaults to
+            `OS_TRACE_RELAY_MESSAGE_FILTER_LOG` (log messages). With `OS_TRACE_RELAY_MESSAGE_FILTER_ACTIVITY`
+            the stream also carries the activities (with `OS_TRACE_RELAY_MESSAGE_FILTER_ALL`, the legacy
+            trace messages too), each yielded as an entry which says so in its `SyslogEntry.type`.
         :param stream_flags: Bitmask of `OsActivityStreamFlag` values controlling stream
             contents and decoding; defaults to `OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT`.
         :yields: Each decoded log entry as it arrives.
@@ -615,7 +617,7 @@ async def collect(
 ### syslog
 
 ```
-syslog(pid: int = -1, message_filter: int = OS_TRACE_RELAY_MESSAGE_FILTER_ALL, stream_flags: int = OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT) -> typing.AsyncGenerator[SyslogEntry, None]
+syslog(pid: int = -1, message_filter: int = OS_TRACE_RELAY_MESSAGE_FILTER_LOG, stream_flags: int = OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT) -> typing.AsyncGenerator[SyslogEntry, None]
 ```
 
 Stream live syslog entries from the device.
@@ -626,11 +628,11 @@ Starts an activity stream on the device and yields each incoming record, parsed 
 
 Parameters:
 
-| Name             | Type  | Description                                                                                                                       | Default                               |
-| ---------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `pid`            | `int` | Restrict the stream to a single process by pid; -1 (the default) streams entries from all processes.                              | `-1`                                  |
-| `message_filter` | `int` | Bitmask selecting which message levels to receive; defaults to OS_TRACE_RELAY_MESSAGE_FILTER_ALL (all levels).                    | `OS_TRACE_RELAY_MESSAGE_FILTER_ALL`   |
-| `stream_flags`   | `int` | Bitmask of OsActivityStreamFlag values controlling stream contents and decoding; defaults to OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT. | `OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT` |
+| Name             | Type  | Description                                                                                                                                                                                                                                                                                                                                    | Default                               |
+| ---------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `pid`            | `int` | Restrict the stream to a single process by pid; -1 (the default) streams entries from all processes.                                                                                                                                                                                                                                           | `-1`                                  |
+| `message_filter` | `int` | Bitmask selecting which kinds of entries to receive; defaults to OS_TRACE_RELAY_MESSAGE_FILTER_LOG (log messages). With OS_TRACE_RELAY_MESSAGE_FILTER_ACTIVITY the stream also carries the activities (with OS_TRACE_RELAY_MESSAGE_FILTER_ALL, the legacy trace messages too), each yielded as an entry which says so in its SyslogEntry.type. | `OS_TRACE_RELAY_MESSAGE_FILTER_LOG`   |
+| `stream_flags`   | `int` | Bitmask of OsActivityStreamFlag values controlling stream contents and decoding; defaults to OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT.                                                                                                                                                                                                              | `OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT` |
 
 Raises:
 
@@ -644,7 +646,7 @@ Source code in `pymobiledevice3/services/os_trace.py`
 async def syslog(
     self,
     pid: int = -1,
-    message_filter: int = OS_TRACE_RELAY_MESSAGE_FILTER_ALL,
+    message_filter: int = OS_TRACE_RELAY_MESSAGE_FILTER_LOG,
     stream_flags: int = OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT,
 ) -> typing.AsyncGenerator[SyslogEntry, None]:
     """
@@ -656,8 +658,10 @@ async def syslog(
 
     :param pid: Restrict the stream to a single process by pid; ``-1`` (the default) streams
         entries from all processes.
-    :param message_filter: Bitmask selecting which message levels to receive; defaults to
-        `OS_TRACE_RELAY_MESSAGE_FILTER_ALL` (all levels).
+    :param message_filter: Bitmask selecting which kinds of entries to receive; defaults to
+        `OS_TRACE_RELAY_MESSAGE_FILTER_LOG` (log messages). With `OS_TRACE_RELAY_MESSAGE_FILTER_ACTIVITY`
+        the stream also carries the activities (with `OS_TRACE_RELAY_MESSAGE_FILTER_ALL`, the legacy
+        trace messages too), each yielded as an entry which says so in its `SyslogEntry.type`.
     :param stream_flags: Bitmask of `OsActivityStreamFlag` values controlling stream
         contents and decoding; defaults to `OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT`.
     :yields: Each decoded log entry as it arrives.

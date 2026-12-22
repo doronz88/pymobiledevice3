@@ -2814,6 +2814,22 @@
 <td><code>--format &lt;text\|json&gt;</code></td>
 <td>Output format. 'json' emits one JSON object per line (NDJSON). Filters match against the rendered text line in both formats. [default: text]</td>
 </tr>
+<tr>
+<td><code>--activities</code></td>
+<td>Also stream the activities (os_activity) the log messages are logged in: each creation, transition and user action is printed with what it is in place of a level and the name of the activity as its message. Every entry then ends with the id of its activity ([activity 0x...]), so the lines of one activity can be matched.</td>
+</tr>
+<tr>
+<td><code>--symbolicate</code></td>
+<td>Name the function each entry was logged from, in place of its image (function+0x10; JSON gets <code>symbol</code> and <code>symbol_offset</code>), with the Xcode device support of the device, which <code>developer fetch-symbols download</code> creates. An entry which cannot be named is printed as with --image-offset.</td>
+</tr>
+<tr>
+<td><code>--symbols &lt;dir&gt;</code></td>
+<td>Directory of symbols to symbolicate with (as created by <code>developer fetch-symbols download</code>), instead of the Xcode device support of the device. Implies --symbolicate.</td>
+</tr>
+<tr>
+<td><code>--symbol-server &lt;str&gt;</code></td>
+<td>URL of a symbolicator server (https://github.com/netanelc305/symbolicator-server), e.g. http://localhost:3993, for --symbolicate to use when this host has no symbols of the device. [env var: PYCRASHREPORT_SERVER]</td>
+</tr>
 </tbody>
 </table>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
