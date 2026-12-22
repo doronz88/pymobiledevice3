@@ -43,6 +43,9 @@ LATEST_DDI_BUILD_ID = "27C47"
 # ".1": the first tag of 27C47 lacks the DDIs of the other platforms. Drop it with the next build.
 DDI_REPOSITORY_REF = f"ddi-{LATEST_DDI_BUILD_ID}.1"
 
+#: Product type prefix -> Xcode's name for the platform whose PersonalizedDMG lists the device; iOS otherwise.
+PERSONALIZED_DDI_PLATFORMS = {"AppleTV": "tvOS", "Watch": "watchOS", "RealityDevice": "xrOS"}
+
 
 class MobileImageMounterService(LockdownService):
     """
@@ -649,7 +652,7 @@ def _download_developer_disk_image(version: str, image_path: Path, signature: Pa
     signature.write_bytes(developer_disk_image.signature)
 
 
-def fetch_personalized_ddi() -> tuple[Path, Path, Path]:
+def fetch_personalized_ddi(product_type: Optional[str] = None) -> tuple[Path, Path, Path]:
     """
     Return the cached Personalized DeveloperDiskImage, downloading it if needed.
 
@@ -657,9 +660,13 @@ def fetch_personalized_ddi() -> tuple[Path, Path, Path]:
     the DeveloperDiskImage repository (at `DDI_REPOSITORY_REF`) when missing or when the cached
     build id does not match `LATEST_DDI_BUILD_ID`.
 
+    :param product_type: the device's product type, e.g. ``AppleTV14,1``, which decides the platform.
     :returns: paths to the image, its ``BuildManifest.plist`` and its trust cache.
     """
-    local_path = get_home_folder() / "Xcode_iOS_DDI_Personalized"
+    platform = next(
+        (p for prefix, p in PERSONALIZED_DDI_PLATFORMS.items() if (product_type or "").startswith(prefix)), "iOS"
+    )
+    local_path = get_home_folder() / f"Xcode_{platform}_DDI_Personalized"
     local_path.mkdir(parents=True, exist_ok=True)
 
     image = local_path / "Image.dmg"
@@ -672,7 +679,7 @@ def fetch_personalized_ddi() -> tuple[Path, Path, Path]:
     ):
         # download the Personalized image from our repository
         repo = DeveloperDiskImageRepository.create(ref=DDI_REPOSITORY_REF)
-        personalized_image = repo.get_personalized_disk_image()
+        personalized_image = repo.get_personalized_disk_image(platform)
 
         image.write_bytes(personalized_image.image)
         build_manifest.write_bytes(personalized_image.build_manifest)
@@ -781,7 +788,7 @@ async def auto_mount_personalized(
         await CryptexdService(cast(RemoteServiceDiscoveryService, lockdown)).auto_install_ddi()
         return
 
-    dmg, build_manifest, trustcache = fetch_personalized_ddi()
+    dmg, build_manifest, trustcache = fetch_personalized_ddi(lockdown.product_type)
     if replace:
         # Checked before the mounted image goes: an image that does not list this device would
         # otherwise fail to mount only after it, leaving the device with none

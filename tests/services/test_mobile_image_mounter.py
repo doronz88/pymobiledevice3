@@ -167,7 +167,7 @@ class _AutoMountCalls:
             self.calls.append("download-cryptex")
             return Path()
 
-        def fetch_personalized_ddi() -> tuple[Path, Path, Path]:
+        def fetch_personalized_ddi(product_type: Optional[str]) -> tuple[Path, Path, Path]:
             self.calls.append("download-personalized")
             return Path(), build_manifest, Path()
 
@@ -224,7 +224,8 @@ UDID = "00008030-000215140A9A802E"
 
 def _usb_lockdown(product_version: str) -> LockdownServiceProvider:
     """A plain-lockdown provider: only what auto_mount reads before choosing an image."""
-    return cast(LockdownServiceProvider, SimpleNamespace(product_version=product_version, udid=UDID))
+    device = SimpleNamespace(product_version=product_version, product_type="iPhone18,4", udid=UDID)
+    return cast(LockdownServiceProvider, device)
 
 
 @pytest.mark.asyncio
@@ -605,7 +606,19 @@ async def test_auto_mount_developer_downloads_into_the_home_cache_not_an_install
     assert downloads == [mobile_image_mounter._developer_disk_image_path(tmp_path / "Xcode.app", "99.9")]
 
 
-def test_fetch_personalized_ddi_downloads_the_pinned_build_tag(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("product_type", "platform"),
+    [
+        (None, "iOS"),
+        ("iPad16,3", "iOS"),
+        ("AppleTV14,1", "tvOS"),
+        ("Watch7,5", "watchOS"),
+        ("RealityDevice14,1", "xrOS"),
+    ],
+)
+def test_fetch_personalized_ddi_downloads_the_pinned_build_tag(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, product_type: Optional[str], platform: str
+) -> None:
     """The repository's main branch moves on to newer builds, so a release reads its build's tag."""
     build_id = mobile_image_mounter.LATEST_DDI_BUILD_ID
     refs: list[str] = []
@@ -616,15 +629,16 @@ def test_fetch_personalized_ddi_downloads_the_pinned_build_tag(monkeypatch: pyte
             refs.append(ref)
             return cls()
 
-        def get_personalized_disk_image(self) -> SimpleNamespace:
+        def get_personalized_disk_image(self, requested: str) -> SimpleNamespace:
+            assert requested == platform
             manifest = plistlib.dumps({"ProductBuildVersion": build_id})
             return SimpleNamespace(image=b"image", build_manifest=manifest, trustcache=b"trustcache")
 
     monkeypatch.setattr(mobile_image_mounter, "DeveloperDiskImageRepository", FakeRepository)
     monkeypatch.setattr(mobile_image_mounter, "get_home_folder", lambda: tmp_path)
 
-    image, _, trustcache = mobile_image_mounter.fetch_personalized_ddi()
-    mobile_image_mounter.fetch_personalized_ddi()
+    image, _, trustcache = mobile_image_mounter.fetch_personalized_ddi(product_type)
+    mobile_image_mounter.fetch_personalized_ddi(product_type)
 
     assert refs == [mobile_image_mounter.DDI_REPOSITORY_REF], (
         "one download, from the tag; the second call reuses the cache"
