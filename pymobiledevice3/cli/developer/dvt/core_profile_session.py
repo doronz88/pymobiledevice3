@@ -17,9 +17,11 @@ from typing import Annotated, Any, Optional, cast
 
 import typer
 from apple_symbols import (
+    DeviceSupportSymbols,
     ImageSymbols,
     KernelSymbols,
     KernelSymbolSource,
+    SharedCacheSymbols,
     UserlandSymbolSource,
     find_device_support_symbols,
     load_device_symbols,
@@ -511,6 +513,8 @@ def load_live_symbols(
         or build_version is None
         or (host_symbols is not None and host_symbols.has_shared_cache_images)
     ):
+        if host_symbols is not None:
+            logger.info(f"Symbolicating with {_describe_host_symbols(host_symbols)}")
         return host_symbols
     try:
         client = symbol_server_client.connect(symbol_server)
@@ -518,9 +522,21 @@ def load_live_symbols(
     except (SymbolServerError, SymbolicatorException) as e:
         logger.error(f"Asking the symbol server {symbol_server} failed: {e}")
         raise typer.Exit(1) from e
+    sources = [
+        *([f"the symbol server {symbol_server}"] if server_symbols is not None else []),
+        *([_describe_host_symbols(host_symbols)] if host_symbols is not None else []),
+    ]
+    if sources:
+        logger.info(f"Symbolicating with {', then '.join(sources)}")
     if server_symbols is None or host_symbols is None:
         return server_symbols or host_symbols
     return UserlandSymbolChain([server_symbols, host_symbols])
+
+
+def _describe_host_symbols(symbols: ImageSymbols) -> str:
+    if isinstance(symbols, SharedCacheSymbols):
+        return f"the dyld shared cache {symbols.cache}"
+    return f"the symbols at {symbols.root}" if isinstance(symbols, DeviceSupportSymbols) else "the symbols of this host"
 
 
 def _load_host_stackshot_symbols(
