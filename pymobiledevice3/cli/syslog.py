@@ -1,3 +1,4 @@
+import asyncio
 import dataclasses
 import fnmatch
 import json
@@ -9,10 +10,14 @@ from contextlib import nullcontext
 from enum import Enum
 from pathlib import Path
 from typing import Annotated, Optional, TextIO
+from uuid import UUID
 
 import typer
+from apple_symbols import UserlandSymbolSource
 from ipsw_parser.sandbox import Violation, find_release_of_kernel, parse_violation
 from packaging.version import Version
+from pycrashreport.crash_report import SERVER_ENVVAR
+from symbolicator_server.exceptions import SymbolicatorException
 from typer_injector import InjectingTyper
 from typing_extensions import assert_never
 
@@ -21,6 +26,7 @@ from pymobiledevice3.cli.cli_common import (
     async_command,
     user_requested_colored_output,
 )
+from pymobiledevice3.cli.developer.dvt.core_profile_session import load_live_symbols
 from pymobiledevice3.exceptions import RSDRequiredError
 from pymobiledevice3.lockdown import LockdownClient
 from pymobiledevice3.lockdown_service_provider import LockdownServiceProvider
@@ -28,6 +34,8 @@ from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscove
 from pymobiledevice3.services.dvt.instruments.core_profile_session_tap import CoreProfileSessionTap
 from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
 from pymobiledevice3.services.os_trace import (
+    OS_TRACE_RELAY_MESSAGE_FILTER_ACTIVITY,
+    OS_TRACE_RELAY_MESSAGE_FILTER_LOG,
     OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT,
     OsActivityStreamFlag,
     OsTraceService,
@@ -51,7 +59,26 @@ class SyslogFormat(str, Enum):
     JSON = "json"
 
 
-def format_json_line(syslog_entry: SyslogEntry) -> str:
+Symbol = tuple[str, int]  # a function and an offset in it
+
+
+def logging_function(symbols: UserlandSymbolSource, syslog_entry: SyslogEntry) -> Optional[Symbol]:
+    """Name the function an entry was logged from."""
+    image = symbols.image_by_uuid(str(syslog_entry.image_uuid))
+    if image is None or not syslog_entry.image_offset:
+        return None
+    # The offset is where the call which logged returns to. Like a frame of a call stack, it is looked up one
+    # byte back, in the call itself: the next instruction may be of another function.
+    symbol = symbols.symbolicate(image, image.vmaddr + syslog_entry.image_offset - 1)
+    return None if symbol is None else (symbol[0], symbol[1] + 1)
+
+
+def _level_name(syslog_entry: SyslogEntry) -> str:
+    """The level of a message; of an activity entry, which has none, what it is."""
+    return syslog_entry.type.name if syslog_entry.is_activity else syslog_entry.level.name
+
+
+def format_json_line(syslog_entry: SyslogEntry, symbol: Optional[Symbol] = None) -> str:
     label: Optional[dict[str, str]] = None
     if syslog_entry.label is not None:
         label = {"subsystem": syslog_entry.label.subsystem, "category": syslog_entry.label.category}
@@ -61,7 +88,7 @@ def format_json_line(syslog_entry: SyslogEntry) -> str:
             "procid": syslog_entry.procid,
             "thread_id": syslog_entry.thread_id,
             "timestamp": syslog_entry.timestamp.isoformat(),
-            "level": syslog_entry.level.name,
+            "level": _level_name(syslog_entry),
             "image_name": syslog_entry.image_name,
             "image_offset": syslog_entry.image_offset,
             "image_uuid": str(syslog_entry.image_uuid) if syslog_entry.image_uuid else None,
@@ -70,6 +97,10 @@ def format_json_line(syslog_entry: SyslogEntry) -> str:
             "mach_timestamp": syslog_entry.mach_timestamp,
             "message": syslog_entry.message,
             "label": label,
+            "type": syslog_entry.type.name,
+            "activity_id": syslog_entry.activity_id,
+            "parent_activity_id": syslog_entry.parent_activity_id,
+            **({} if symbol is None else {"symbol": symbol[0], "symbol_offset": symbol[1]}),
         },
         ensure_ascii=False,
     )
@@ -85,7 +116,12 @@ async def syslog_live_old(service_provider: ServiceProviderDep) -> None:
 
 
 def _format_line_fields(
-    syslog_entry: SyslogEntry, *, include_label: bool, image_offset: bool
+    syslog_entry: SyslogEntry,
+    *,
+    include_label: bool,
+    image_offset: bool,
+    symbol: Optional[Symbol] = None,
+    activities: bool = False,
 ) -> list[tuple[str, Optional[str]]]:
     """Split the rendered line into ``(text, color)`` fields; the separators between them have no color."""
     log_level_colors = {
@@ -97,19 +133,21 @@ def _format_line_fields(
         SyslogLogLevel.USER_ACTION.name: "white",
     }
 
-    level = syslog_entry.level.name
+    level = _level_name(syslog_entry)
     log_level_color = log_level_colors.get(level, "white")  # a level unknown to us (newer iOS)
     image_name = posixpath.basename(syslog_entry.image_name)
     process_name = posixpath.basename(syslog_entry.filename)
-    image_offset_str = f"+0x{syslog_entry.image_offset:x}" if image_offset and image_name else ""
+    # where the entry was logged from: a named function and an offset in it, else its image and an offset in it
+    location, offset = (image_name, syslog_entry.image_offset) if symbol is None else symbol
+    offset_str = f"+0x{offset:x}" if location and (image_offset or symbol is not None) else ""
 
     fields: list[tuple[str, Optional[str]]] = [
         (str(syslog_entry.timestamp), "green"),
         (" ", None),
         (process_name, "magenta"),
         ("{", None),
-        (image_name, "magenta"),
-        (image_offset_str, "blue"),
+        (location, "magenta"),
+        (offset_str, "blue"),
         ("}[", None),
         (str(syslog_entry.pid), "cyan"),
         ("] <", None),
@@ -123,6 +161,13 @@ def _format_line_fields(
         if syslog_entry.label is not None:
             label = f"[{syslog_entry.label.subsystem}][{syslog_entry.label.category}]"
         fields += [(" ", None), (label, "cyan")]
+
+    if activities and syslog_entry.activity_id:
+        # Of an activity entry, the activity it is about; of a message, the one it was logged in
+        activity = f"[activity 0x{syslog_entry.activity_id:x}"
+        if syslog_entry.parent_activity_id:
+            activity += f" parent 0x{syslog_entry.parent_activity_id:x}"
+        fields += [(" ", None), (activity + "]", "cyan")]
 
     return fields
 
@@ -149,8 +194,18 @@ def _style_fields(fields: list[tuple[str, Optional[str]]], highlights: list[tupl
     return "".join(chunks)
 
 
-def format_line(syslog_entry: SyslogEntry, *, include_label: bool, image_offset: bool, color: bool) -> str:
-    fields = _format_line_fields(syslog_entry, include_label=include_label, image_offset=image_offset)
+def format_line(
+    syslog_entry: SyslogEntry,
+    *,
+    include_label: bool,
+    image_offset: bool,
+    color: bool,
+    symbol: Optional[Symbol] = None,
+    activities: bool = False,
+) -> str:
+    fields = _format_line_fields(
+        syslog_entry, include_label=include_label, image_offset=image_offset, symbol=symbol, activities=activities
+    )
     if color:
         return _style_fields(fields, highlights=[])
     return "".join(text for text, _ in fields)
@@ -239,6 +294,10 @@ async def syslog_live(
     image_offset: bool = False,
     start_after: Optional[str] = None,
     output_format: SyslogFormat = SyslogFormat.TEXT,
+    symbolicate: bool = False,
+    symbols: Optional[Path] = None,
+    symbol_server: Optional[str] = None,
+    activities: bool = False,
 ) -> None:
     match_regex = [re.compile(r, re.DOTALL) for r in regex]
     match_regex += [re.compile(r, re.IGNORECASE | re.DOTALL) for r in insensitive_regex]
@@ -249,28 +308,52 @@ async def syslog_live(
 
     should_color_output = output_format is SyslogFormat.TEXT and user_requested_colored_output()
     stream_flags = OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT
-    if no_debug:
+    if no_debug and no_info:
+        # DEBUG is the one level flag the relay reads, and the info messages come with it (see
+        # OsActivityStreamFlag): the device can hold a level back only when neither is wanted
         stream_flags &= ~OsActivityStreamFlag.DEBUG
-    if no_info:
-        stream_flags &= ~OsActivityStreamFlag.INFO
 
-    async for syslog_entry in OsTraceService(lockdown=service_provider).syslog(pid=pid, stream_flags=stream_flags):
+    symbol_source = load_live_symbols(service_provider, symbols, symbol_server) if symbolicate else None
+    # an entry which cannot be named still tells where it was logged from
+    image_offset = image_offset or symbolicate
+    read_images: set[Optional[UUID]] = set()
+
+    message_filter = OS_TRACE_RELAY_MESSAGE_FILTER_LOG
+    if activities:
+        message_filter |= OS_TRACE_RELAY_MESSAGE_FILTER_ACTIVITY
+
+    async for syslog_entry in OsTraceService(lockdown=service_provider).syslog(
+        pid=pid, message_filter=message_filter, stream_flags=stream_flags
+    ):
         if process_name and posixpath.basename(syslog_entry.filename) != process_name:
             continue
 
         if pid != -1 and syslog_entry.pid != pid:
             continue
 
-        if no_debug and syslog_entry.level == SyslogLogLevel.DEBUG:
+        # An activity entry has no level: what is in its place says what happened to the activity
+        if no_debug and not syslog_entry.is_activity and syslog_entry.level == SyslogLogLevel.DEBUG:
             continue
 
-        if no_info and syslog_entry.level == SyslogLogLevel.INFO:
-            # I don't really understand why INFO is retrieved when not requested, but this is imitating
-            # Console.app behavior
+        if no_info and not syslog_entry.is_activity and syslog_entry.level == SyslogLogLevel.INFO:
             continue
 
         if not _should_keep_label(syslog_entry.label, subsystem, category):
             continue
+
+        symbol = None
+        if symbol_source is not None:
+            try:
+                if syslog_entry.image_uuid in read_images:
+                    symbol = logging_function(symbol_source, syslog_entry)
+                else:
+                    # The first lookup in an image reads its symbols, or asks the server for them: off the
+                    # event loop, which the stream (and a userspace tunnel under it) runs on
+                    symbol = await asyncio.to_thread(logging_function, symbol_source, syslog_entry)
+                    read_images.add(syslog_entry.image_uuid)
+            except SymbolicatorException as e:
+                logger.error(f"Asking the symbol server {symbol_server} failed: {e}")
+                raise typer.Exit(1) from e
 
         # Filters always run against the plain rendered line, so a given set of flags
         # selects the same entries regardless of output format.
@@ -279,6 +362,8 @@ async def syslog_live(
             include_label=include_label,
             image_offset=image_offset,
             color=False,
+            symbol=symbol,
+            activities=activities,
         )
 
         if not started:
@@ -294,13 +379,19 @@ async def syslog_live(
             continue
 
         if output_format is SyslogFormat.JSON:
-            _emit_line(format_json_line(syslog_entry), out)
+            _emit_line(format_json_line(syslog_entry, symbol), out)
 
         elif output_format is SyslogFormat.TEXT:
             if should_color_output:
                 # Highlights are found on the plain line, where the offsets line up with the fields.
                 styled_line = _style_fields(
-                    _format_line_fields(syslog_entry, include_label=include_label, image_offset=image_offset),
+                    _format_line_fields(
+                        syslog_entry,
+                        include_label=include_label,
+                        image_offset=image_offset,
+                        symbol=symbol,
+                        activities=activities,
+                    ),
                     _highlight_spans(line, match, match_insensitive, match_regex),
                 )
             else:
@@ -452,6 +543,42 @@ async def cli_syslog_live(
             case_sensitive=False,
         ),
     ] = SyslogFormat.TEXT,
+    activities: Annotated[
+        bool,
+        typer.Option(
+            "--activities",
+            help="Also stream the activities (os_activity) the log messages are logged in: each creation, "
+            "transition and user action is printed with what it is in place of a level and the name of the "
+            "activity as its message. Every entry then ends with the id of its activity ([activity 0x...]), "
+            "so the lines of one activity can be matched.",
+        ),
+    ] = False,
+    symbolicate: Annotated[
+        bool,
+        typer.Option(
+            "--symbolicate",
+            help="Name the function each entry was logged from, in place of its image (function+0x10; JSON gets "
+            "`symbol` and `symbol_offset`), with the Xcode device support of the device, which `developer "
+            "fetch-symbols download` creates. An entry which cannot be named is printed as with --image-offset.",
+        ),
+    ] = False,
+    symbols: Annotated[
+        Optional[Path],
+        typer.Option(
+            exists=True,
+            file_okay=False,
+            help="Directory of symbols to symbolicate with (as created by `developer fetch-symbols download`), "
+            "instead of the Xcode device support of the device. Implies --symbolicate.",
+        ),
+    ] = None,
+    symbol_server: Annotated[
+        Optional[str],
+        typer.Option(
+            envvar=SERVER_ENVVAR,
+            help="URL of a symbolicator server (https://github.com/netanelc305/symbolicator-server), e.g. "
+            "http://localhost:3993, for --symbolicate to use when this host has no symbols of the device.",
+        ),
+    ] = None,
 ) -> None:
     """Stream the device's live system log with filtering and coloring; runs until Ctrl+C."""
 
@@ -475,6 +602,10 @@ async def cli_syslog_live(
             image_offset,
             start_after,
             output_format,
+            symbolicate or symbols is not None,
+            symbols,
+            symbol_server,
+            activities,
         )
 
 

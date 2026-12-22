@@ -30,6 +30,13 @@ class OsActivityStreamFlag(IntEnum):
     and are OR'd together to form the ``StreamFlags`` value passed to `syslog`.
 
     Based on: https://github.com/limneos/oslog/blob/master/ActivityStreamAPI.h
+
+    What a flag does to an ``os_trace_relay`` stream is decided by ``diagnosticd``, which serves the relay.
+    Source of truth: the diagnosticd of iOS 27.4 (24D5036h). Its ``set_up_activity`` keeps the low six bits of
+    ``StreamFlags`` (``& 0x3F``), and its stream dispatch reads one of them, `DEBUG` (a debug tracepoint goes to
+    a client with ``flags & 0x20``, an info one to a client with ``flags & 0x120``). LoggingSupport's
+    ``os_activity_stream_for_pid`` only hands the flags to diagnosticd, so the others have no effect there
+    either: they are names from the header.
     """
 
     PROCESS_ONLY = 0x00000001
@@ -37,8 +44,10 @@ class OsActivityStreamFlag(IntEnum):
     PAYLOAD = 0x00000004
     HISTORICAL = 0x00000008
     CALLSTACK = 0x00000010
+    # debug *and* info messages: every process is told to emit both while the stream is open
     DEBUG = 0x00000020
     NO_SENSITIVE = 0x00000080
+    # info messages without debug ones, for a stream opened on the device itself: the relay drops this bit
     INFO = 0x00000100
     PROMISCUOUS = 0x00000200
 
@@ -65,7 +74,27 @@ class OsActivityStreamType(IntEnum):
     STATEDUMP_EVENT = 0x0A00
 
 
+class SyslogRecordType(OpenIntEnum):
+    """
+    Type of a record of the relay's stream: what the relay makes of the `OsActivityStreamType` of an entry.
+
+    Source of truth: ``convert_stream_types`` in the diagnosticd of iOS 27.4 (24D5036h). An entry of any other
+    type (a signpost, a statedump) is not written to the stream.
+    """
+
+    ACTIVITY_CREATE = 0x02
+    TRACE_MESSAGE = 0x04
+    LOG_MESSAGE = 0x08
+    ACTIVITY_USERACTION = 0x10
+    ACTIVITY_TRANSITION = 0x20
+
+
+# ``MessageFilter`` selects the entries to stream by the namespace of their tracepoint: 1 activities, 2 legacy
+# trace messages, 4 log messages, 8 signposts (which the relay then has no record type for). 0 selects all.
+# Source of truth: the stream dispatch in the diagnosticd of iOS 27.4 (24D5036h).
 OS_TRACE_RELAY_MESSAGE_FILTER_ALL = 0xFFFF
+OS_TRACE_RELAY_MESSAGE_FILTER_ACTIVITY = 0x1
+OS_TRACE_RELAY_MESSAGE_FILTER_LOG = 0x4
 
 # Sniffed from Console.app when enabling both info and debug messages
 OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT = (
@@ -83,7 +112,8 @@ class SyslogLogLevel(OpenIntEnum):
     INFO = 0x01
     DEBUG = 0x02
 
-    # deducted from console-app
+    # Not a level: the tracepoint type of an activity user action, which sits where a log record has its
+    # level. The level of an activity entry says what happened to the activity, see `SyslogEntry.level`.
     USER_ACTION = 0x03
     ERROR = 0x10
     FAULT = 0x11
@@ -100,7 +130,7 @@ class SyslogLabel:
 @dataclasses.dataclass
 class SyslogEntry:
     """
-    A single decoded log line from the device's activity stream.
+    A single decoded entry of the device's activity stream: a log line, unless `type` says otherwise.
 
     Produced by `parse_syslog_entry` and yielded by `syslog`.
     Bundles the emitting process and thread, the entry's timestamp and severity, the
@@ -109,6 +139,8 @@ class SyslogEntry:
 
     pid: int
     timestamp: datetime
+    # The type of the tracepoint. A severity only in a log or a trace message: in an activity entry it says
+    # what happened to the activity (1 created, 2 transition, 3 user action), which `type` tells by name.
     level: SyslogLogLevel
     image_name: str
     image_offset: int
@@ -125,33 +157,94 @@ class SyslogEntry:
     process_image_uuid: typing.Optional[uuid.UUID] = None
     # when the entry was logged, in mach ticks: the same value as the row's `time` in `ActivityTraceTap`
     mach_timestamp: typing.Optional[int] = None
+    # What the entry is. Of an activity, `message` is the name (none for a transition).
+    type: SyslogRecordType = SyslogRecordType.LOG_MESSAGE
+    # The activity the entry was logged in (0: none), or the one an activity entry is about, and its parent
+    activity_id: typing.Optional[int] = None
+    parent_activity_id: typing.Optional[int] = None
+
+    @property
+    def is_activity(self) -> bool:
+        """Whether the entry is of an activity (its creation, a transition, a user action), not a message."""
+        return self.type in (
+            SyslogRecordType.ACTIVITY_CREATE,
+            SyslogRecordType.ACTIVITY_USERACTION,
+            SyslogRecordType.ACTIVITY_TRANSITION,
+        )
 
 
 @dataclasses.dataclass
 class _SyslogRecordHeader(BinaryStruct, byte_order="<"):
-    """Fixed-size header of a binary os_trace_relay syslog record; the variable-length strings follow it."""
+    """
+    Fixed-size header of a binary os_trace_relay record; the variable-length strings follow it.
 
-    _unknown0: typing.Annotated[bytes, Bytes(9)]
+    Source of truth: ``serialize_and_send_stream_entry`` in the diagnosticd of iOS 27.4 (24D5036h), which
+    writes it, checked against the records a device on that build sends. Every type of record has this header;
+    its last 20 bytes (`tail`) are laid out by the type, see the ``_*RecordTail`` structs. The strings are the
+    filename and the image name, then those the tail gives the sizes of.
+    """
+
+    version: u8  # 2
+    type: typing.Annotated[SyslogRecordType, u32]
+    header_size: u32  # 129
     pid: u32
     procid: u64
     process_image_uuid: uuid_t  # the process' main executable
-    _unknown1: typing.Annotated[bytes, Bytes(18)]
-    seconds: u32
-    _unknown2: u32
+    filename_size: u16
+    activity_id: u64
+    parent_activity_id: u64
+    # when the relay sent the record (its ``gettimeofday()``), not when it was logged: that is `mach_timestamp`
+    seconds: u64
     microseconds: u32
-    _unknown3: u8
-    level: typing.Annotated[SyslogLogLevel, u8]
-    _unknown4: typing.Annotated[bytes, Bytes(6)]
+    # the firehose tracepoint id, in its four parts
+    trace_namespace: u8  # 2 activity, 3 trace, 4 log
+    level: typing.Annotated[SyslogLogLevel, u8]  # the tracepoint type: a level only in a log or trace record
+    trace_flags: u16
+    trace_code: u32
     mach_timestamp: u64
     thread_id: u64
     image_uuid: uuid_t  # the sender image
     image_name_size: u16
-    message_size: u16
-    _unknown5: u16
+    tail: typing.Annotated[bytes, Bytes(20)]
+
+
+@dataclasses.dataclass
+class _LogRecordTail(BinaryStruct, byte_order="<"):
+    """Tail of a log message, followed by the message, the subsystem and the category. Checked on a device."""
+
+    message_size: u32
     sender_image_offset: u32
     subsystem_size: u32
     category_size: u32
-    _unknown6: u32
+
+
+@dataclasses.dataclass
+class _ActivityCreateRecordTail(BinaryStruct, byte_order="<"):
+    """Tail of an activity creation, followed by the name of the activity. Checked on a device."""
+
+    name_size: u16
+    creator_activity_id: u64
+    sender_image_offset: u32
+
+
+@dataclasses.dataclass
+class _ActivityUserActionRecordTail(BinaryStruct, byte_order="<"):
+    """Tail of an activity user action, followed by the name of the action. As the serializer reads only."""
+
+    name_size: u16
+    sender_image_offset: u32
+
+
+@dataclasses.dataclass
+class _TraceRecordTail(BinaryStruct, byte_order="<"):
+    """
+    Tail of a legacy trace message, followed by the message and its payload, a binary plist. As the
+    serializer reads only. An activity transition has no tail and no string of its own.
+    """
+
+    message_size: u32
+    payload_size: u32
+    sender_image_offset: u32
 
 
 def parse_syslog_entry(data: bytes) -> SyslogEntry:
@@ -159,31 +252,45 @@ def parse_syslog_entry(data: bytes) -> SyslogEntry:
     Decode one binary syslog record from the os_trace_relay activity stream into a
     `SyslogEntry`.
 
-    The fixed-size header is followed by the NUL-terminated filename, then the image name, message and
-    optional subsystem/category label, each sized by a header field (sizes include a trailing NUL). The
-    label is only populated when both subsystem and category are present in the record.
+    The fixed-size header is followed by the filename, then the image name, the message (of an activity,
+    its name) and, in a log message, the optional subsystem/category label, each sized by a header field
+    (sizes include a trailing NUL). The label is only populated when both subsystem and category are present
+    in the record.
 
     :param data: The raw bytes of a single record (the payload following the stream's length prefix).
-    :returns: The parsed log entry.
+    :returns: The parsed entry.
     """
     header = _SyslogRecordHeader.parse(data)
+    message_size = image_offset = subsystem_size = category_size = 0
+    if header.type == SyslogRecordType.LOG_MESSAGE:
+        log = _LogRecordTail.parse(header.tail)
+        message_size, image_offset = log.message_size, log.sender_image_offset
+        subsystem_size, category_size = log.subsystem_size, log.category_size
+    elif header.type == SyslogRecordType.ACTIVITY_CREATE:
+        created = _ActivityCreateRecordTail.parse(header.tail)
+        message_size, image_offset = created.name_size, created.sender_image_offset
+    elif header.type == SyslogRecordType.ACTIVITY_USERACTION:
+        action = _ActivityUserActionRecordTail.parse(header.tail)
+        message_size, image_offset = action.name_size, action.sender_image_offset
+    elif header.type == SyslogRecordType.TRACE_MESSAGE:
+        trace = _TraceRecordTail.parse(header.tail)
+        message_size, image_offset = trace.message_size, trace.sender_image_offset
 
     def take(offset: int, size: int) -> str:
         return try_decode(data[offset : offset + size - 1], errors="replace")
 
     offset = _SyslogRecordHeader.SIZE
-    filename_end = data.find(b"\x00", offset)
-    filename = try_decode(data[offset:filename_end], errors="replace")
-    offset = filename_end + 1
+    filename = take(offset, header.filename_size)
+    offset += header.filename_size
     image_name = take(offset, header.image_name_size)
     offset += header.image_name_size
-    message = take(offset, header.message_size)
-    offset += header.message_size
+    message = take(offset, message_size)
+    offset += message_size
 
     label = None
-    if header.subsystem_size > 0 and header.category_size > 0:
-        subsystem = take(offset, header.subsystem_size)
-        category = take(offset + header.subsystem_size, header.category_size)
+    if subsystem_size > 0 and category_size > 0:
+        subsystem = take(offset, subsystem_size)
+        category = take(offset + subsystem_size, category_size)
         label = SyslogLabel(subsystem=subsystem, category=category)
 
     return SyslogEntry(
@@ -191,7 +298,7 @@ def parse_syslog_entry(data: bytes) -> SyslogEntry:
         timestamp=datetime.fromtimestamp(header.seconds + (header.microseconds / 1000000)),
         level=header.level,
         image_name=image_name,
-        image_offset=header.sender_image_offset,
+        image_offset=image_offset,
         filename=filename,
         message=message,
         label=label,
@@ -200,6 +307,9 @@ def parse_syslog_entry(data: bytes) -> SyslogEntry:
         image_uuid=header.image_uuid,
         process_image_uuid=header.process_image_uuid,
         mach_timestamp=header.mach_timestamp,
+        type=header.type,
+        activity_id=header.activity_id,
+        parent_activity_id=header.parent_activity_id,
     )
 
 
@@ -337,7 +447,7 @@ class OsTraceService(LockdownService):
     async def syslog(
         self,
         pid: int = -1,
-        message_filter: int = OS_TRACE_RELAY_MESSAGE_FILTER_ALL,
+        message_filter: int = OS_TRACE_RELAY_MESSAGE_FILTER_LOG,
         stream_flags: int = OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT,
     ) -> typing.AsyncGenerator[SyslogEntry, None]:
         """
@@ -349,8 +459,10 @@ class OsTraceService(LockdownService):
 
         :param pid: Restrict the stream to a single process by pid; ``-1`` (the default) streams
             entries from all processes.
-        :param message_filter: Bitmask selecting which message levels to receive; defaults to
-            `OS_TRACE_RELAY_MESSAGE_FILTER_ALL` (all levels).
+        :param message_filter: Bitmask selecting which kinds of entries to receive; defaults to
+            `OS_TRACE_RELAY_MESSAGE_FILTER_LOG` (log messages). With `OS_TRACE_RELAY_MESSAGE_FILTER_ACTIVITY`
+            the stream also carries the activities (with `OS_TRACE_RELAY_MESSAGE_FILTER_ALL`, the legacy
+            trace messages too), each yielded as an entry which says so in its `SyslogEntry.type`.
         :param stream_flags: Bitmask of `OsActivityStreamFlag` values controlling stream
             contents and decoding; defaults to `OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT`.
         :yields: Each decoded log entry as it arrives.

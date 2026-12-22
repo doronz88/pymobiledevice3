@@ -487,7 +487,7 @@ def test_callstacks_live_names_frames_by_the_stackshot(
     monkeypatch.setattr(core_profile_session, "DvtProvider", FakeContext)
     monkeypatch.setattr(core_profile_session, "CoreProfileSessionTap", FakeCoreProfileSessionTap)
     monkeypatch.setattr(core_profile_session, "PyKdebugParser", FakeParser)
-    monkeypatch.setattr(core_profile_session, "_load_live_callstack_symbols", lambda *_: None)
+    monkeypatch.setattr(core_profile_session, "load_live_symbols", lambda *_: None)
     monkeypatch.setattr(core_profile_session, "user_requested_colored_output", lambda: False)
 
     core_profile_session.callstacks_live_profile_session(
@@ -519,8 +519,8 @@ def test_live_callstack_symbols_ask_the_server_only_without_host_symbols(
     monkeypatch.setattr(core_profile_session.symbol_server_client, "connect", lambda url: url)
     monkeypatch.setattr(core_profile_session.symbol_server_client, "userland_symbols", userland_symbols)
 
-    assert core_profile_session._load_live_callstack_symbols(provider, None, None) is host
-    loaded = core_profile_session._load_live_callstack_symbols(provider, None, "http://server")
+    assert core_profile_session.load_live_symbols(provider, None, None) is host
+    loaded = core_profile_session.load_live_symbols(provider, None, "http://server")
     if host_has_shared_cache:
         assert loaded is host
         assert not asked
