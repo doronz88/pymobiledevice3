@@ -5,7 +5,8 @@ search:
 
 # Environment variables
 
-Every `pymobiledevice3` environment variable, what it sets, and where it is explained in depth.
+Every environment variable which affects `pymobiledevice3`, those of the libraries it uses included:
+what it sets, and where it is explained in depth.
 Each one is a default: where a matching command-line option exists, the option always wins.
 
 Set a variable for the current shell session like this:
@@ -65,13 +66,27 @@ export PYMOBILEDEVICE3_DEFAULT_FALLBACK=native
 
 | Variable | Value | Effect |
 | --- | --- | --- |
-| `PYCRASHREPORT_SERVER` | URL, e.g. `http://localhost:3993` | Default for `--symbol-server` of `crash parse`, `crash parse-latest`, and `developer dvt core-profile-session stackshot` and `callstacks-live`, and for `parse` of the crash shell: name frames with the symbols a [symbolicator-server](https://github.com/netanelc305/symbolicator-server) holds, before those of this host. Shared with the `pycrashreport` command. |
+| `PYCRASHREPORT_SERVER` | URL, e.g. `http://localhost:3993` | Default for `--symbol-server` of `crash parse`, `crash parse-latest`, `syslog live` (with `--symbolicate`), and `developer dvt core-profile-session stackshot` and `callstacks-live`, and for `parse` of the crash shell: the [symbolicator-server](https://github.com/netanelc305/symbolicator-server) to ask for what the symbols of this host do not name. `syslog live` and `callstacks-live` ask it only when this host does not have the shared cache of the device. Shared with the `pycrashreport` command. |
+| `APPLE_SYMBOLS_DEMANGLE` | `0`, `false`, `no` or `off` | Print C++ names as the symbol tables hold them (`_ZN3Foo3barEi`) instead of demangled (`Foo::bar(int)`), in every command which symbolicates. Shared with the `pycrashreport` command and the `apple-symbols` library. |
+| `XDG_CACHE_HOME` | directory | The indexes of symbol folders and kernelcaches are kept in `$XDG_CACHE_HOME/apple-symbols` (`~/.cache/apple-symbols` when unset), on every platform. They can be deleted at any time. |
 
 ## Output
 
 | Variable | Value | Effect |
 | --- | --- | --- |
 | `NO_COLOR` | any non-empty value | Disables colored output and logs, like `--no-color` (see [no-color.org](https://no-color.org)). |
+| `FORCE_COLOR` | any non-empty value | Colors the logs and the `--help` output even when they do not go to a terminal. `NO_COLOR` wins over it for the logs. |
+
+## Network
+
+These are the standard variables of the HTTP library, for what is downloaded from or asked of a server: firmware,
+restore signing, activation, developer disk images.
+
+| Variable | Value | Effect |
+| --- | --- | --- |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` | proxy URL | Send HTTP(S) requests through a proxy. Traffic with the device itself is not affected. |
+| `NO_PROXY` | comma-separated hosts | Hosts to reach directly. With `HTTP_PROXY` set, include `127.0.0.1`, which is where `tunneld` is asked for its tunnels. |
+| `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE` | file or directory | The certificate authorities to trust instead of the bundled ones. |
 
 ## Advanced
 
@@ -91,4 +106,5 @@ effect is not a surprise.
 | `XDG_DATA_HOME` | Linux only: fresh installations keep pymobiledevice3's files under `$XDG_DATA_HOME/pymobiledevice3` (`~/.local/share/pymobiledevice3` when unset), per the XDG Base Directory Specification. An existing `~/.pymobiledevice3` keeps being used. Note that plain `sudo` (`env_reset`) strips this variable, so a sudo run falls back to `~/.local/share` of the invoking user — use `sudo -E` (or `env_keep`) if your `XDG_DATA_HOME` points elsewhere and the sudo run should match. |
 | `ALLUSERSPROFILE` | Windows only: where Apple's `Lockdown` pair records are looked up (`%ALLUSERSPROFILE%\Apple\Lockdown`). |
 | `TERM` | Passed through to the shell `developer debugserver` spawns; defaults to `xterm-256color`. |
+| `PYMOBILEDEVICE3_FORCE_TUNNEL` | Internal: set by pymobiledevice3 itself when it runs a command again because it turned out to need a tunnel. To choose a transport, use the variables of [Transport](#transport-ios-17-tunnels). |
 | `_PYMOBILEDEVICE3_COMPLETE` | Set by the shell-completion scripts (`--install-completion`). Its presence makes commands skip connecting to the device. |

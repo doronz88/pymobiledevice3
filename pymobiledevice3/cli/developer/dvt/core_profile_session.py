@@ -17,9 +17,11 @@ from typing import Annotated, Any, Optional, cast
 
 import typer
 from apple_symbols import (
+    DeviceSupportSymbols,
     ImageSymbols,
     KernelSymbols,
     KernelSymbolSource,
+    SharedCacheSymbols,
     UserlandSymbolSource,
     find_device_support_symbols,
     load_device_symbols,
@@ -458,46 +460,63 @@ def format_stackshot(processes: list[StackshotProcess], colored: bool = False) -
     return "\n".join(lines)
 
 
-def _load_server_stackshot_symbols(
-    service_provider: LockdownServiceProvider, symbol_server: Optional[str], stackshot: Mapping[str, Any]
+def _load_stackshot_symbols(
+    service_provider: LockdownServiceProvider,
+    stackshot: Mapping[str, Any],
+    symbols: Optional[Path],
+    kernelcache: Optional[Path],
+    signatures: Optional[Path],
+    symbol_server: Optional[str],
 ) -> tuple[Optional[UserlandSymbolSource], Optional[KernelSymbolSource]]:
-    """Get what a symbol server names the user and the kernel frames of a stackshot with."""
+    """
+    Get what names the user and the kernel frames of a stackshot: the symbols of this host first, then the
+    symbol server, which is asked only for what they do not name.
+    """
+    host = _load_host_stackshot_symbols(service_provider, symbols, quiet=symbol_server is not None)
+    host_kernel = _load_host_stackshot_kernel_symbols(kernelcache, signatures, stackshot)
     product_type = service_provider.product_type
     build_version = service_provider.product_build_version
     if symbol_server is None or product_type is None or build_version is None:
-        return None, None
-    try:
+        return host, host_kernel
+    # Resolved once with symbols which only note what they are asked, so the server is asked for all of it in
+    # one request. Otherwise it is asked for every image of the build, and for every function of each image a
+    # frame is in. It is not connected to unless there is something to ask.
+    query = RemoteQuery(cast(Any, None), product_type, build_version)
+    resolve_stackshot(stackshot, _chain(host, query.userland), _chain_kernel(host_kernel, query.kernel))
+    if not query.userland.noted and not query.kernel.noted:
+        return host, host_kernel
+    if query.kernel.noted and host_kernel is not None:
         # A stackshot does not tell which kernelcache the device runs: the server takes the one of the build
-        # which holds the kernel images of its frames
-        query = RemoteQuery(symbol_server_client.connect(symbol_server), product_type, build_version)
-        # Resolved once with symbols which only note what they are asked, so the server is asked for all of
-        # it in one request. Otherwise it is asked for every image of the build, and for every function of
-        # each image a frame is in.
-        resolve_stackshot(stackshot, query.userland, query.kernel)
-        return symbol_server_client.fetch(query)
+        # which holds its kernel images, those this host names included
+        for image_uuid in kernel_image_uuids(stackshot):
+            query.kernel.image_by_uuid(image_uuid)
+    try:
+        query.client = symbol_server_client.connect(symbol_server)
+        server, server_kernel = symbol_server_client.fetch(query)
     except SymbolServerError as e:
         logger.error(str(e))
         raise typer.Exit(1) from e
+    return _chain(host, server), _chain_kernel(host_kernel, server_kernel)
 
 
-def _load_stackshot_symbols(
-    service_provider: LockdownServiceProvider,
-    symbols: Optional[Path],
-    server_symbols: Optional[UserlandSymbolSource] = None,
+def _chain(
+    first: Optional[UserlandSymbolSource], second: Optional[UserlandSymbolSource]
 ) -> Optional[UserlandSymbolSource]:
-    """Get what names user frames: the symbol server first, then the symbols of this host."""
-    host_symbols = _load_host_stackshot_symbols(service_provider, symbols, quiet=server_symbols is not None)
-    if server_symbols is None or host_symbols is None:
-        return server_symbols or host_symbols
-    return UserlandSymbolChain([server_symbols, host_symbols])
+    return first or second if first is None or second is None else UserlandSymbolChain([first, second])
+
+
+def _chain_kernel(
+    first: Optional[KernelSymbolSource], second: Optional[KernelSymbolSource]
+) -> Optional[KernelSymbolSource]:
+    return first or second if first is None or second is None else KernelSymbolChain([first, second])
 
 
 def load_live_symbols(
     service_provider: LockdownServiceProvider, symbols: Optional[Path], symbol_server: Optional[str]
 ) -> Optional[UserlandSymbolSource]:
     """
-    Get what names the addresses of a live stream (call stacks, log entries): the symbols of this host, the
-    symbol server only without them.
+    Get what names the addresses of a live stream (call stacks, log entries): the symbols of this host, then
+    the symbol server unless they hold the shared cache.
 
     Unlike a stackshot, a live stream cannot ask the server for all of its addresses in one request: the server
     is asked for every function of an image the first time an address is in it.
@@ -511,6 +530,8 @@ def load_live_symbols(
         or build_version is None
         or (host_symbols is not None and host_symbols.has_shared_cache_images)
     ):
+        if host_symbols is not None:
+            logger.info(f"Symbolicating with {_describe_host_symbols(host_symbols)}")
         return host_symbols
     try:
         client = symbol_server_client.connect(symbol_server)
@@ -518,9 +539,19 @@ def load_live_symbols(
     except (SymbolServerError, SymbolicatorException) as e:
         logger.error(f"Asking the symbol server {symbol_server} failed: {e}")
         raise typer.Exit(1) from e
-    if server_symbols is None or host_symbols is None:
-        return server_symbols or host_symbols
-    return UserlandSymbolChain([server_symbols, host_symbols])
+    sources = [
+        *([_describe_host_symbols(host_symbols)] if host_symbols is not None else []),
+        *([f"the symbol server {symbol_server}"] if server_symbols is not None else []),
+    ]
+    if sources:
+        logger.info(f"Symbolicating with {', then '.join(sources)}")
+    return _chain(host_symbols, server_symbols)
+
+
+def _describe_host_symbols(symbols: ImageSymbols) -> str:
+    if isinstance(symbols, SharedCacheSymbols):
+        return f"the dyld shared cache {symbols.cache}"
+    return f"the symbols at {symbols.root}" if isinstance(symbols, DeviceSupportSymbols) else "the symbols of this host"
 
 
 def _load_host_stackshot_symbols(
@@ -555,19 +586,6 @@ def _load_host_stackshot_symbols(
     return loaded_symbols
 
 
-def _load_stackshot_kernel_symbols(
-    kernelcache: Optional[Path],
-    signatures: Optional[Path],
-    stackshot: Mapping[str, Any],
-    server_symbols: Optional[KernelSymbolSource] = None,
-) -> Optional[KernelSymbolSource]:
-    """Get what names kernel frames: the symbol server first, then the kernelcache of this host."""
-    host_symbols = _load_host_stackshot_kernel_symbols(kernelcache, signatures, stackshot)
-    if server_symbols is None or host_symbols is None:
-        return server_symbols or host_symbols
-    return KernelSymbolChain([server_symbols, host_symbols])
-
-
 def _load_host_stackshot_kernel_symbols(
     kernelcache: Optional[Path], signatures: Optional[Path], stackshot: Mapping[str, Any]
 ) -> Optional[KernelSymbols]:
@@ -584,7 +602,8 @@ def _load_host_stackshot_kernel_symbols(
             f"{kernelcache} is not the kernelcache the device runs, so kernel frames are not symbolicated. "
             f"Use the one of the firmware the device has installed."
         )
-    elif not kernel_symbols.has_symbols:
+        return None
+    if not kernel_symbols.has_symbols:
         logger.warning(
             f"{kernelcache} holds no symbols, so kernel frames only get the name of their image. "
             f"Pass --kernel-signatures to symbolicate them."
@@ -641,8 +660,8 @@ async def stackshot(
         typer.Option(
             envvar=SERVER_ENVVAR,
             help="URL of a symbolicator server (https://github.com/netanelc305/symbolicator-server), e.g. "
-            "http://localhost:3993, to symbolicate user and kernel frames with the symbols it holds. Frames it "
-            "does not name are left to the symbols of this host and to --kernelcache.",
+            "http://localhost:3993, to symbolicate the user and kernel frames which neither the symbols of this "
+            "host nor --kernelcache do.",
         ),
     ] = None,
 ) -> None:
@@ -652,7 +671,7 @@ async def stackshot(
     The call stacks are symbolicated using the Xcode device support of the device, which
     `developer fetch-symbols download` creates. Kernel frames are symbolicated when given
     --kernelcache and --kernel-signatures. A symbolicator server given by --symbol-server
-    symbolicates both, with neither on this host.
+    symbolicates what these do not, which is everything with neither on this host.
     """
     if kernel_signatures is not None and kernelcache is None:
         raise typer.BadParameter("--kernel-signatures requires --kernelcache")
@@ -693,12 +712,10 @@ async def stackshot(
         print_json(data)
         return
 
-    server_symbols, server_kernel_symbols = _load_server_stackshot_symbols(service_provider, symbol_server, data)
-    processes = resolve_stackshot(
-        data,
-        _load_stackshot_symbols(service_provider, symbols, server_symbols),
-        _load_stackshot_kernel_symbols(kernelcache, kernel_signatures, data, server_kernel_symbols),
+    user_symbols, kernel_symbols = _load_stackshot_symbols(
+        service_provider, data, symbols, kernelcache, kernel_signatures, symbol_server
     )
+    processes = resolve_stackshot(data, user_symbols, kernel_symbols)
     if process is not None:
         processes = [p for p in processes if process in (str(p.pid), p.name)]
     print(format_stackshot(processes, colored=user_requested_colored_output()))

@@ -266,13 +266,15 @@ def test_stackshot_symbolicates_with_a_symbol_server(
     assert "fetch-symbols download" not in caplog.text
 
 
-def test_stackshot_leaves_what_the_symbol_server_does_not_name_to_this_host(
+@pytest.mark.parametrize("host_start", [0x180000018, 0x180000000])
+def test_stackshot_asks_the_symbol_server_only_for_what_this_host_does_not_name(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
     symbol_server: list[tuple[object, ...]],
     tmp_path: Path,
+    host_start: int,
 ) -> None:
-    host_image = SymbolImage("/usr/lib/libbar.dylib", "66666666-7777-8888-9999-aaaaaaaaaaaa", 0x180000018, 0x100)
+    host_image = SymbolImage("/usr/lib/libbar.dylib", "66666666-7777-8888-9999-aaaaaaaaaaaa", host_start, 0x100)
 
     class HostSymbols(_ServerSymbols):
         def __init__(self) -> None:
@@ -286,8 +288,14 @@ def test_stackshot_leaves_what_the_symbol_server_does_not_name_to_this_host(
     core_profile_session.stackshot(service_provider=SERVICE_PROVIDER, symbols=tmp_path, symbol_server=SERVER)
 
     out = capsys.readouterr().out
-    assert "      0  libfoo.dylib  foo + 0x10" in out
-    assert "      0  libbar.dylib  bar + 0x8" in out
+    assert f"      0  libbar.dylib  bar + 0x{0x180000020 - host_start:x}" in out
+    if host_start == 0x180000000:
+        # this host names both frames
+        assert "      0  libbar.dylib  bar + 0x10" in out
+        assert not symbol_server
+    else:
+        assert "      0  libfoo.dylib  foo + 0x10" in out
+        assert symbol_server == [(SERVER,), (SERVER, "iPhone15,2", "20A362", [0x180000010], {})]
 
 
 def test_stackshot_exits_nonzero_when_the_symbol_server_cannot_be_reached(monkeypatch: pytest.MonkeyPatch) -> None:

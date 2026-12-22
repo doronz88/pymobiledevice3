@@ -79,8 +79,8 @@ SymbolServerOption = Annotated[
     typer.Option(
         envvar=SERVER_ENVVAR,
         help="URL of a symbolicator server (https://github.com/netanelc305/symbolicator-server), e.g. "
-        "http://localhost:3993, to name frames with the symbols it holds. Frames it does not name are left to "
-        "the Xcode device support of this host and to --kernelcache.",
+        "http://localhost:3993, to name the frames which neither the Xcode device support of this host nor "
+        "--kernelcache does.",
     ),
 ]
 
@@ -160,7 +160,7 @@ async def crash_parse(
     Userland frames the report left unnamed, such as the user stacks of a panic report, are named
     using the Xcode device support of the device the report came from, which
     `developer fetch-symbols download` creates. Kernel frames are named given --kernelcache.
-    --symbol-server asks a symbolicator server for both first.
+    --symbol-server asks a symbolicator server for the frames these leave unnamed.
     --process, --all and --running list the threads of the processes of a panic or a stackshot
     report (`stacks-*.ips`), --process and --all the call trees of a spindump report
     (`*.diskwrites_resource-*.ips` and the like), and --all every thread of a crash.
