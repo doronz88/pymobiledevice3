@@ -456,7 +456,10 @@ def _address_json(address: SocketAddress) -> Optional[str]:
 @cli.command("netstat")
 @async_command
 async def netstat(service_provider: ServiceProviderDep, output_format: OutputFormatOption = OutputFormat.TEXT) -> None:
-    """Stream new network connections as they are detected, until interrupted (Ctrl+C)."""
+    """Stream new network connections as they are detected, until interrupted (Ctrl+C).
+
+    In JSON output, "pid" is -2 unless the connection belongs to a debuggable app; use `pcap` for other processes.
+    """
     async with DvtProvider(service_provider) as dvt, NetworkMonitor(dvt) as monitor:
         async for event in monitor:
             if isinstance(event, ConnectionDetectionEvent):
