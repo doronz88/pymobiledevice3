@@ -8669,7 +8669,8 @@ class CryptexdService(RemoteService):
         image mounter.
 
         :param restore_dir: an unpacked DDI ``Restore`` directory; defaults to the cached download
-            from the DeveloperDiskImage repository, so no Xcode installation is required.
+            of the device's platform from the DeveloperDiskImage repository, so no Xcode installation
+            is required.
         :returns: the installed cryptex, as reported back by `copy_installed`.
         :raises AlreadyMountedError: if a Personalized image is already mounted, be it the DDI
             cryptex or one the image mounter mounted. A DDI cryptex that is installed but no
@@ -8677,6 +8678,8 @@ class CryptexdService(RemoteService):
         :raises CryptexdError: if the daemon rejected the image.
         :raises TSSError: if Apple refused to sign the personalization request.
         :raises DeviceFeatureNotSupportedError: below `DDI_CRYPTEX_MIN_VERSION`.
+        :raises DeveloperDiskImagePlatformError: without `restore_dir`, if there is no DDI for the
+            device's platform.
         """
         # Before asking Apple to sign anything the device cannot mount
         require_ddi_cryptex_support(self.rsd.product_version, self.rsd.udid)
@@ -8688,6 +8691,9 @@ class CryptexdService(RemoteService):
             )
         if mounted:
             raise AlreadyMountedError("A Personalized developer disk image is already mounted by the image mounter.")
+        if restore_dir is None:
+            # Before the installed cryptex goes, so a failed download costs nothing
+            restore_dir = fetch_cryptex_ddi(await self.ddi_platform())
         if already_installed is not None:
             # The image mounter can unmount a cryptex's image (`mounter umount-personalized`) while
             # cryptexd keeps the cryptex installed: nothing is at /System/Developer, yet installing
@@ -8718,8 +8724,26 @@ class CryptexdService(RemoteService):
         )
         ddi = await self._installed_ddi()
         if ddi is None:
-            raise CryptexdError(f"install reported success but {DDI_CRYPTEX_IDENTIFIER} is not installed")
+            raise CryptexdError("install reported success but no DeveloperDiskImage cryptex is installed")
         return ddi
+
+    async def ddi_platform(self) -> str:
+        """Return the platform whose DeveloperDiskImage this device takes, one of `DDI_PLATFORMS`' values.
+
+        :raises DeveloperDiskImagePlatformError: if the device's product class is not a known one.
+        """
+        identifiers = await self.read_personalization_identifiers()
+        if "img4_chip_clas" not in identifiers:
+            # Not seen on any device so far; the iOS DDI is what every device got before
+            return "iOS"
+        product_class = int(identifiers["img4_chip_clas"])
+        platform = DDI_PLATFORMS.get(product_class)
+        if platform is None:
+            raise DeveloperDiskImagePlatformError(
+                f"No DeveloperDiskImage is known for {self.rsd.product_type} (product class {product_class:#x}). Install "
+                "the one for its platform with `pymobiledevice3 cryptex auto-install --restore-dir`"
+            )
+        return platform
 
     async def _ddi_mounted_by_image_mounter(self) -> bool:
         """Whether the image mounter reports a Personalized image mounted at ``/System/Developer``.
@@ -8747,7 +8771,8 @@ class CryptexdService(RemoteService):
     async def _installed_ddi(self) -> Optional[InstalledCryptex]:
         """Return the installed DeveloperDiskImage cryptex, or ``None`` if there is none."""
         installed = await self.copy_installed()
-        return next((cryptex for cryptex in installed if cryptex.identifier == DDI_CRYPTEX_IDENTIFIER), None)
+        identifiers = (DDI_CRYPTEX_IDENTIFIER, WATCHOS_DDI_CRYPTEX_IDENTIFIER)
+        return next((cryptex for cryptex in installed if cryptex.identifier in identifiers), None)
 
     async def read_personalization_identifiers(self) -> dict[str, Any]:
         """
@@ -9083,9 +9108,9 @@ This is the cryptex equivalent of the image mounter's `auto-mount`: it assembles
 
 Parameters:
 
-| Name          | Type             | Description                                                                                                                                      | Default |
-| ------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| `restore_dir` | `Optional[Path]` | an unpacked DDI Restore directory; defaults to the cached download from the DeveloperDiskImage repository, so no Xcode installation is required. | `None`  |
+| Name          | Type             | Description                                                                                                                                                               | Default |
+| ------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `restore_dir` | `Optional[Path]` | an unpacked DDI Restore directory; defaults to the cached download of the device's platform from the DeveloperDiskImage repository, so no Xcode installation is required. | `None`  |
 
 Returns:
 
@@ -9095,12 +9120,13 @@ Returns:
 
 Raises:
 
-| Type                             | Description                                                                                                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `AlreadyMountedError`            | if a Personalized image is already mounted, be it the DDI cryptex or one the image mounter mounted. A DDI cryptex that is installed but no longer mounted is replaced instead. |
-| `CryptexdError`                  | if the daemon rejected the image.                                                                                                                                              |
-| `TSSError`                       | if Apple refused to sign the personalization request.                                                                                                                          |
-| `DeviceFeatureNotSupportedError` | below DDI_CRYPTEX_MIN_VERSION.                                                                                                                                                 |
+| Type                              | Description                                                                                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AlreadyMountedError`             | if a Personalized image is already mounted, be it the DDI cryptex or one the image mounter mounted. A DDI cryptex that is installed but no longer mounted is replaced instead. |
+| `CryptexdError`                   | if the daemon rejected the image.                                                                                                                                              |
+| `TSSError`                        | if Apple refused to sign the personalization request.                                                                                                                          |
+| `DeviceFeatureNotSupportedError`  | below DDI_CRYPTEX_MIN_VERSION.                                                                                                                                                 |
+| `DeveloperDiskImagePlatformError` | without restore_dir, if there is no DDI for the device's platform.                                                                                                             |
 
 Source code in `pymobiledevice3/services/cryptexd.py`
 
@@ -9115,7 +9141,8 @@ async def auto_install_ddi(self, restore_dir: Optional[Path] = None) -> Installe
     image mounter.
 
     :param restore_dir: an unpacked DDI ``Restore`` directory; defaults to the cached download
-        from the DeveloperDiskImage repository, so no Xcode installation is required.
+        of the device's platform from the DeveloperDiskImage repository, so no Xcode installation
+        is required.
     :returns: the installed cryptex, as reported back by `copy_installed`.
     :raises AlreadyMountedError: if a Personalized image is already mounted, be it the DDI
         cryptex or one the image mounter mounted. A DDI cryptex that is installed but no
@@ -9123,6 +9150,8 @@ async def auto_install_ddi(self, restore_dir: Optional[Path] = None) -> Installe
     :raises CryptexdError: if the daemon rejected the image.
     :raises TSSError: if Apple refused to sign the personalization request.
     :raises DeviceFeatureNotSupportedError: below `DDI_CRYPTEX_MIN_VERSION`.
+    :raises DeveloperDiskImagePlatformError: without `restore_dir`, if there is no DDI for the
+        device's platform.
     """
     # Before asking Apple to sign anything the device cannot mount
     require_ddi_cryptex_support(self.rsd.product_version, self.rsd.udid)
@@ -9134,6 +9163,9 @@ async def auto_install_ddi(self, restore_dir: Optional[Path] = None) -> Installe
         )
     if mounted:
         raise AlreadyMountedError("A Personalized developer disk image is already mounted by the image mounter.")
+    if restore_dir is None:
+        # Before the installed cryptex goes, so a failed download costs nothing
+        restore_dir = fetch_cryptex_ddi(await self.ddi_platform())
     if already_installed is not None:
         # The image mounter can unmount a cryptex's image (`mounter umount-personalized`) while
         # cryptexd keeps the cryptex installed: nothing is at /System/Developer, yet installing
@@ -9164,8 +9196,44 @@ async def auto_install_ddi(self, restore_dir: Optional[Path] = None) -> Installe
     )
     ddi = await self._installed_ddi()
     if ddi is None:
-        raise CryptexdError(f"install reported success but {DDI_CRYPTEX_IDENTIFIER} is not installed")
+        raise CryptexdError("install reported success but no DeveloperDiskImage cryptex is installed")
     return ddi
+```
+
+### ddi_platform
+
+```
+ddi_platform() -> str
+```
+
+Return the platform whose DeveloperDiskImage this device takes, one of `DDI_PLATFORMS`' values.
+
+Raises:
+
+| Type                              | Description                                       |
+| --------------------------------- | ------------------------------------------------- |
+| `DeveloperDiskImagePlatformError` | if the device's product class is not a known one. |
+
+Source code in `pymobiledevice3/services/cryptexd.py`
+
+```
+async def ddi_platform(self) -> str:
+    """Return the platform whose DeveloperDiskImage this device takes, one of `DDI_PLATFORMS`' values.
+
+    :raises DeveloperDiskImagePlatformError: if the device's product class is not a known one.
+    """
+    identifiers = await self.read_personalization_identifiers()
+    if "img4_chip_clas" not in identifiers:
+        # Not seen on any device so far; the iOS DDI is what every device got before
+        return "iOS"
+    product_class = int(identifiers["img4_chip_clas"])
+    platform = DDI_PLATFORMS.get(product_class)
+    if platform is None:
+        raise DeveloperDiskImagePlatformError(
+            f"No DeveloperDiskImage is known for {self.rsd.product_type} (product class {product_class:#x}). Install "
+            "the one for its platform with `pymobiledevice3 cryptex auto-install --restore-dir`"
+        )
+    return platform
 ```
 
 ### uninstall_ddi
@@ -9412,7 +9480,7 @@ async def uninstall(self, identifier: str, version: Optional[str] = None) -> Non
 ## pymobiledevice3.services.cryptexd.fetch_cryptex_ddi
 
 ```
-fetch_cryptex_ddi() -> Path
+fetch_cryptex_ddi(platform: str = 'iOS') -> Path
 ```
 
 Return a cached Cryptex1 DDI `Restore` directory, downloading it if needed.
@@ -9420,6 +9488,12 @@ Return a cached Cryptex1 DDI `Restore` directory, downloading it if needed.
 The cryptex assets are downloaded from the DeveloperDiskImage repository and cached under the home folder, exactly as `fetch_personalized_ddi` does for the image mounter, so installing a DDI over `cryptexd` needs no Xcode and works on any host. The cache is refreshed when it is missing or when its build id does not match `LATEST_DDI_BUILD_ID`.
 
 Each payload is written to the relative path the downloaded `BuildManifest.plist` declares for it, which makes the cache a `Restore` directory `load_cryptex1_assets` reads directly. A path that would leave the cache directory raises `DevicePathError` before anything is written.
+
+Parameters:
+
+| Name       | Type  | Description                                                           | Default |
+| ---------- | ----- | --------------------------------------------------------------------- | ------- |
+| `platform` | `str` | Xcode's name for the device's platform, one of DDI_PLATFORMS' values. | `'iOS'` |
 
 Returns:
 
@@ -9430,7 +9504,7 @@ Returns:
 Source code in `pymobiledevice3/services/cryptexd.py`
 
 ```
-def fetch_cryptex_ddi() -> Path:
+def fetch_cryptex_ddi(platform: str = "iOS") -> Path:
     """
     Return a cached Cryptex1 DDI ``Restore`` directory, downloading it if needed.
 
@@ -9443,9 +9517,10 @@ def fetch_cryptex_ddi() -> Path:
     for it, which makes the cache a `Restore` directory `load_cryptex1_assets` reads directly. A
     path that would leave the cache directory raises `DevicePathError` before anything is written.
 
+    :param platform: Xcode's name for the device's platform, one of `DDI_PLATFORMS`' values.
     :returns: path to the cached ``Restore`` directory.
     """
-    local_path = get_home_folder() / "Xcode_iOS_DDI_Cryptex"
+    local_path = get_home_folder() / f"Xcode_{platform}_DDI_Cryptex"
     local_path.mkdir(parents=True, exist_ok=True)
     build_manifest = local_path / "BuildManifest.plist"
 
@@ -9453,8 +9528,8 @@ def fetch_cryptex_ddi() -> Path:
         not build_manifest.exists()
         or plistlib.loads(build_manifest.read_bytes()).get("ProductBuildVersion") != LATEST_DDI_BUILD_ID
     ):
-        logger.info("Downloading the Cryptex1 DeveloperDiskImage")
-        cryptex_image = DeveloperDiskImageRepository.create(ref=DDI_REPOSITORY_REF).get_cryptex_disk_image()
+        logger.info(f"Downloading the {platform} Cryptex1 DeveloperDiskImage")
+        cryptex_image = DeveloperDiskImageRepository.create(ref=DDI_REPOSITORY_REF).get_cryptex_disk_image(platform)
 
         identity = _cryptex_build_identity(plistlib.loads(cryptex_image.build_manifest), build_manifest)
         # The manifest is downloaded data: check every destination before writing anything, and
