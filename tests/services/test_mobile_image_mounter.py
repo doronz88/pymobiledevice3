@@ -131,6 +131,8 @@ class _AutoMountCalls:
         self.cryptex_installed = False
         #: whether the PersonalizedDMG's build manifest lists the device
         self.personalized_dmg_fits = True
+        #: the platform whose cryptex DDI the device takes, or None for an unknown one
+        self.platform: Optional[str] = "iOS"
         manifest = plistlib.dumps({"BuildIdentities": [{"ApBoardID": "0x0E", "ApChipID": "0x8150"}]})
         build_manifest = cast(Path, SimpleNamespace(read_bytes=lambda: manifest))
 
@@ -155,11 +157,17 @@ class _AutoMountCalls:
             self.cryptex_installed = self.mounted = False
             return InstalledCryptex(DDI_CRYPTEX_IDENTIFIER, "1")
 
-        def fetch_cryptex_ddi() -> Path:
+        async def ddi_platform(cryptexd: Any) -> str:
+            if self.platform is None:
+                raise DeveloperDiskImagePlatformError
+            return self.platform
+
+        def fetch_cryptex_ddi(platform: str) -> Path:
+            assert platform == self.platform
             self.calls.append("download-cryptex")
             return Path()
 
-        def fetch_personalized_ddi() -> tuple[Path, Path, Path]:
+        def fetch_personalized_ddi(product_type: Optional[str]) -> tuple[Path, Path, Path]:
             self.calls.append("download-personalized")
             return Path(), build_manifest, Path()
 
@@ -187,6 +195,7 @@ class _AutoMountCalls:
         )
         monkeypatch.setattr(CryptexdService, "auto_install_ddi", auto_install_ddi)
         monkeypatch.setattr(CryptexdService, "uninstall_ddi", uninstall_ddi)
+        monkeypatch.setattr(CryptexdService, "ddi_platform", ddi_platform)
         monkeypatch.setattr(cryptexd, "fetch_cryptex_ddi", fetch_cryptex_ddi)
         monkeypatch.setattr(mobile_image_mounter, "fetch_personalized_ddi", fetch_personalized_ddi)
 
@@ -215,7 +224,8 @@ UDID = "00008030-000215140A9A802E"
 
 def _usb_lockdown(product_version: str) -> LockdownServiceProvider:
     """A plain-lockdown provider: only what auto_mount reads before choosing an image."""
-    return cast(LockdownServiceProvider, SimpleNamespace(product_version=product_version, udid=UDID))
+    device = SimpleNamespace(product_version=product_version, product_type="iPhone18,4", udid=UDID)
+    return cast(LockdownServiceProvider, device)
 
 
 @pytest.mark.asyncio
@@ -319,29 +329,26 @@ async def test_auto_mount_replaces_a_cryptex_ddi(monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.asyncio
-async def test_auto_mount_keeps_the_ddi_it_cannot_replace_on_an_apple_tv(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The download is the iOS image (#2305): refused before the working tvOS one is removed
+async def test_auto_mount_keeps_a_ddi_it_cannot_replace(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Refused before the working DDI is removed, or the device would be left with none
     recorder = _AutoMountCalls(monkeypatch)
     recorder.mounted = recorder.cryptex_installed = True
-    rsd = _rsd(["CryptexInstall"])
-    rsd.product_type = "AppleTV14,1"
+    recorder.platform = None
 
     with pytest.raises(DeveloperDiskImagePlatformError):
-        await mobile_image_mounter.auto_mount(rsd, replace=True)
+        await mobile_image_mounter.auto_mount(_rsd(["CryptexInstall"]), replace=True)
 
     assert recorder.calls == []
     assert recorder.mounted
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("product_type", ["iPhone18,4", "iPad16,3", None])
-async def test_auto_mount_replaces_the_ddi_on_ios(monkeypatch: pytest.MonkeyPatch, product_type: Optional[str]) -> None:
+async def test_auto_mount_replaces_the_ddi_of_an_apple_tv(monkeypatch: pytest.MonkeyPatch) -> None:
     recorder = _AutoMountCalls(monkeypatch)
     recorder.mounted = recorder.cryptex_installed = True
-    rsd = _rsd(["CryptexInstall"])
-    rsd.product_type = product_type
+    recorder.platform = "tvOS"
 
-    await mobile_image_mounter.auto_mount(rsd, replace=True)
+    await mobile_image_mounter.auto_mount(_rsd(["CryptexInstall"]), replace=True)
 
     assert recorder.calls == ["download-cryptex", "uninstall-cryptex", "precheck", "cryptex"]
 
@@ -599,7 +606,19 @@ async def test_auto_mount_developer_downloads_into_the_home_cache_not_an_install
     assert downloads == [mobile_image_mounter._developer_disk_image_path(tmp_path / "Xcode.app", "99.9")]
 
 
-def test_fetch_personalized_ddi_downloads_the_pinned_build_tag(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("product_type", "platform"),
+    [
+        (None, "iOS"),
+        ("iPad16,3", "iOS"),
+        ("AppleTV14,1", "tvOS"),
+        ("Watch7,5", "watchOS"),
+        ("RealityDevice14,1", "xrOS"),
+    ],
+)
+def test_fetch_personalized_ddi_downloads_the_pinned_build_tag(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, product_type: Optional[str], platform: str
+) -> None:
     """The repository's main branch moves on to newer builds, so a release reads its build's tag."""
     build_id = mobile_image_mounter.LATEST_DDI_BUILD_ID
     refs: list[str] = []
@@ -610,17 +629,20 @@ def test_fetch_personalized_ddi_downloads_the_pinned_build_tag(monkeypatch: pyte
             refs.append(ref)
             return cls()
 
-        def get_personalized_disk_image(self) -> SimpleNamespace:
+        def get_personalized_disk_image(self, requested: str) -> SimpleNamespace:
+            assert requested == platform
             manifest = plistlib.dumps({"ProductBuildVersion": build_id})
             return SimpleNamespace(image=b"image", build_manifest=manifest, trustcache=b"trustcache")
 
     monkeypatch.setattr(mobile_image_mounter, "DeveloperDiskImageRepository", FakeRepository)
     monkeypatch.setattr(mobile_image_mounter, "get_home_folder", lambda: tmp_path)
 
-    image, _, trustcache = mobile_image_mounter.fetch_personalized_ddi()
-    mobile_image_mounter.fetch_personalized_ddi()
+    image, _, trustcache = mobile_image_mounter.fetch_personalized_ddi(product_type)
+    mobile_image_mounter.fetch_personalized_ddi(product_type)
 
-    assert refs == [f"ddi-{build_id}"], "one download, from the tag; the second call reuses the cache"
+    assert refs == [mobile_image_mounter.DDI_REPOSITORY_REF], (
+        "one download, from the tag; the second call reuses the cache"
+    )
     assert (image.read_bytes(), trustcache.read_bytes()) == (b"image", b"trustcache")
 
 

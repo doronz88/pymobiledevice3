@@ -25,7 +25,7 @@ from pymobiledevice3.services.cryptexd import (
     load_cryptex1_assets,
     unwrap_nonce,
 )
-from pymobiledevice3.services.mobile_image_mounter import LATEST_DDI_BUILD_ID
+from pymobiledevice3.services.mobile_image_mounter import DDI_REPOSITORY_REF, LATEST_DDI_BUILD_ID
 
 
 class FakeConnection:
@@ -443,12 +443,13 @@ async def test_auto_install_ddi_replaces_an_installed_cryptex_that_is_not_mounte
         raise ReachedPersonalization
 
     monkeypatch.setattr(cryptexd, "load_cryptex1_assets", stop_at_personalization)
+    monkeypatch.setattr(cryptexd, "fetch_cryptex_ddi", lambda platform: Path(platform))
 
     with caplog.at_level(logging.WARNING), pytest.raises(ReachedPersonalization):
         await service.auto_install_ddi()
 
-    assert [request["routine"] for request in sent] == ["copy-installed", "uninstall"]
-    assert str(sent[1]["argv"]["remote-cryptex-identifier"]) == DDI_CRYPTEX_IDENTIFIER
+    assert [request["routine"] for request in sent] == ["copy-installed", "read-personalization-id", "uninstall"]
+    assert str(sent[2]["argv"]["remote-cryptex-identifier"]) == DDI_CRYPTEX_IDENTIFIER
     assert "not mounted" in caplog.text
 
 
@@ -456,47 +457,87 @@ class _ReachedImage(Exception):
     pass
 
 
-def _stop_at_image(monkeypatch: pytest.MonkeyPatch) -> None:
-    def load(restore_dir: Optional[Path] = None) -> Any:
-        raise _ReachedImage
+def _reports(monkeypatch: pytest.MonkeyPatch, identifiers: dict[str, Any]) -> list[str]:
+    """Make the device report `identifiers`; returns the platform of each download."""
+    downloads: list[str] = []
 
+    async def read_personalization_identifiers(_: CryptexdService) -> dict[str, Any]:
+        return identifiers
+
+    def fetch_cryptex_ddi(platform: str) -> Path:
+        downloads.append(platform)
+        return Path(platform)
+
+    def load(restore_dir: Optional[Path] = None) -> Any:
+        raise _ReachedImage(restore_dir)
+
+    monkeypatch.setattr(CryptexdService, "read_personalization_identifiers", read_personalization_identifiers)
+    monkeypatch.setattr(cryptexd, "fetch_cryptex_ddi", fetch_cryptex_ddi)
     monkeypatch.setattr(cryptexd, "load_cryptex1_assets", load)
+    return downloads
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("product_type", "names_tvos_image"), [("AppleTV14,1", True), ("Watch7,5", False), ("RealityDevice14,1", False)]
+    ("identifiers", "platform"),
+    [
+        ({"img4_chip_clas": 0xF2}, "iOS"),
+        ({"img4_chip_clas": 0xF3}, "watchOS"),
+        ({"img4_chip_clas": 0xF4}, "tvOS"),
+        ({"img4_chip_clas": 0xF5}, "xrOS"),
+        ({}, "iOS"),
+    ],
 )
-async def test_auto_install_ddi_refuses_the_default_image_off_ios(
-    monkeypatch: pytest.MonkeyPatch, product_type: str, names_tvos_image: bool
+async def test_auto_install_ddi_downloads_the_image_of_the_device_platform(
+    monkeypatch: pytest.MonkeyPatch, identifiers: dict[str, Any], platform: str
 ) -> None:
     # Regression (#2305): Apple signed the iOS image for an Apple TV, which then refused it with
-    # "invalid asset: ginf". Refused before the installed cryptex goes, too.
-    service, sent = _service(_INSTALLED_DDI_REPLY, product_type)
+    # "invalid asset: ginf"
+    service, _ = _service({"error": 0, "argv": {"remote-cryptex-array": []}})
     _image_mounter_reports(monkeypatch, mounted=False)
-    _stop_at_image(monkeypatch)
+    downloads = _reports(monkeypatch, identifiers)
 
-    with pytest.raises(DeveloperDiskImagePlatformError, match=product_type) as exc_info:
+    with pytest.raises(_ReachedImage, match=platform):
         await service.auto_install_ddi()
 
-    assert (str(cryptexd.XCODE_TVOS_DDI_RESTORE_DIR) in str(exc_info.value)) == names_tvos_image
+    assert downloads == [platform]
+
+
+@pytest.mark.asyncio
+async def test_auto_install_ddi_refuses_an_unknown_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Refused before the installed cryptex goes
+    service, sent = _service(_INSTALLED_DDI_REPLY, "Toaster1,1")
+    _image_mounter_reports(monkeypatch, mounted=False)
+    downloads = _reports(monkeypatch, {"img4_chip_clas": 0xFF})
+
+    with pytest.raises(DeveloperDiskImagePlatformError, match=r"Toaster1,1.*0xff"):
+        await service.auto_install_ddi()
+
+    assert downloads == []
     assert [request["routine"] for request in sent] == ["copy-installed"]
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("product_type", "restore_dir"),
-    [("iPhone18,4", None), ("iPad16,3", None), (None, None), ("AppleTV14,1", Path("tvOS_DDI/Restore"))],
-)
-async def test_auto_install_ddi_takes_the_default_image_on_ios_and_any_given_one(
-    monkeypatch: pytest.MonkeyPatch, product_type: Optional[str], restore_dir: Optional[Path]
-) -> None:
-    service, _ = _service({"error": 0, "argv": {"remote-cryptex-array": []}}, product_type)
+async def test_auto_install_ddi_takes_any_given_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    service, _ = _service({"error": 0, "argv": {"remote-cryptex-array": []}})
     _image_mounter_reports(monkeypatch, mounted=False)
-    _stop_at_image(monkeypatch)
+    downloads = _reports(monkeypatch, {"img4_chip_clas": 0xFF})
 
-    with pytest.raises(_ReachedImage):
-        await service.auto_install_ddi(restore_dir)
+    with pytest.raises(_ReachedImage, match="given"):
+        await service.auto_install_ddi(Path("given"))
+
+    assert downloads == []
+
+
+@pytest.mark.asyncio
+async def test_uninstall_ddi_removes_the_watchos_cryptex() -> None:
+    # An Apple Watch's DDI has an identifier of its own
+    identifier = cryptexd.WATCHOS_DDI_CRYPTEX_IDENTIFIER
+    entry = {"remote-cryptex-identifier": identifier, "remote-cryptex-version": "1.0"}
+    service, sent = _service({"error": 0, "argv": {"remote-cryptex-array": [entry]}})
+
+    assert await service.uninstall_ddi() == InstalledCryptex(identifier, "1.0")
+    assert sent[1]["argv"] == {"remote-cryptex-identifier": identifier}
 
 
 @pytest.mark.asyncio
@@ -658,7 +699,8 @@ def _fake_repository(
         def create(cls, ref: str) -> "FakeRepository":
             return cls(ref)
 
-        def get_cryptex_disk_image(self) -> FakeCryptexImage:
+        def get_cryptex_disk_image(self, platform: str) -> FakeCryptexImage:
+            assert platform == "iOS"
             downloads.append(self.ref)
             return FakeCryptexImage((bundle / "BuildManifest.plist").read_bytes())
 
@@ -673,7 +715,7 @@ def test_fetch_cryptex_ddi_downloads_into_a_readable_restore_directory(tmp_path:
     restore = cryptexd.fetch_cryptex_ddi()
 
     # From the build's own tag: the repository's main branch moves on to newer builds.
-    assert downloads == [f"ddi-{LATEST_DDI_BUILD_ID}"]
+    assert downloads == [DDI_REPOSITORY_REF]
     # Payloads land where the downloaded manifest says they do, so this is a usable Restore dir.
     assets = load_cryptex1_assets(restore)
     assert assets.image == b"Cryptex1,GenericDmg"
@@ -813,3 +855,7 @@ async def test_auto_install_ddi_refuses_an_unsupported_ios_before_contacting_any
         await service.auto_install_ddi()
 
     assert connection.request == {}
+
+
+def test_the_ddi_tag_is_one_of_the_expected_build() -> None:
+    assert DDI_REPOSITORY_REF.startswith(f"ddi-{LATEST_DDI_BUILD_ID}")
