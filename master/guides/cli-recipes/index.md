@@ -237,16 +237,13 @@ iOS installs the DeveloperDiskImage as a cryptex only from 26.4. Below it, `cryp
 
 It refuses to run while a DeveloperDiskImage is already present, whichever front-end put it there: remove a cryptex with `cryptex uninstall com.apple.MobileAsset.DDI`, or a `PersonalizedDMG` with `mounter umount-personalized`.
 
-Also like `mounter auto-mount`, it downloads the DDI it needs and caches it under `~/.pymobiledevice3` (`$XDG_DATA_HOME/pymobiledevice3` on new Linux installs), so no Xcode installation is required and it works on any host:
+Also like `mounter auto-mount`, it downloads the DDI it needs and caches it under `~/.pymobiledevice3` (`$XDG_DATA_HOME/pymobiledevice3` on new Linux installs), so no Xcode installation is required and it works on any host. It picks the DDI of the device's platform: iOS (iPhone and iPad), tvOS (Apple TV and HomePod), watchOS or visionOS:
 
 ```
 pymobiledevice3 cryptex auto-install
 
 # Use a local bundle instead of the download, e.g. Xcode's own
 pymobiledevice3 cryptex auto-install --restore-dir /Library/Developer/DeveloperDiskImages/iOS_DDI/Restore
-
-# The download is for iPhone and iPad; an Apple TV needs Xcode's tvOS image
-pymobiledevice3 cryptex auto-install --restore-dir /Library/Developer/DeveloperDiskImages/tvOS_DDI/Restore
 ```
 
 Overlap with `mounter`

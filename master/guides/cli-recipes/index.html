@@ -3291,14 +3291,12 @@ remove a cryptex with <code>cryptex uninstall com.apple.MobileAsset.DDI</code>, 
 <code>mounter umount-personalized</code>.</p>
 <p>Also like <code>mounter auto-mount</code>, it downloads the DDI it needs and caches it under
 <code>~/.pymobiledevice3</code> (<code>$XDG_DATA_HOME/pymobiledevice3</code> on new Linux installs), so no Xcode
-installation is required and it works on any host:</p>
+installation is required and it works on any host. It picks the DDI of the device's platform: iOS
+(iPhone and iPad), tvOS (Apple TV and HomePod), watchOS or visionOS:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pymobiledevice3<span class="w"> </span>cryptex<span class="w"> </span>auto-install
 <a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
 <a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="c1"># Use a local bundle instead of the download, e.g. Xcode's own</span>
 <a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>pymobiledevice3<span class="w"> </span>cryptex<span class="w"> </span>auto-install<span class="w"> </span>--restore-dir<span class="w"> </span>/Library/Developer/DeveloperDiskImages/iOS_DDI/Restore
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="c1"># The download is for iPhone and iPad; an Apple TV needs Xcode's tvOS image</span>
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>pymobiledevice3<span class="w"> </span>cryptex<span class="w"> </span>auto-install<span class="w"> </span>--restore-dir<span class="w"> </span>/Library/Developer/DeveloperDiskImages/tvOS_DDI/Restore
 </code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Overlap with <code>mounter</code></p>
