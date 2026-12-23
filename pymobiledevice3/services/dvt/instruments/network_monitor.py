@@ -70,7 +70,12 @@ class InterfaceDetectionEvent:
 
 @dataclass
 class ConnectionDetectionEvent:
-    """A newly detected socket connection with its endpoints, owning process and buffer state."""
+    """
+    A newly detected socket connection with its endpoints, owning process and buffer state.
+
+    ``pid`` is -2 unless the device lets its DTServiceHub open the owning process, which it does for debuggable
+    apps (signed with ``get-task-allow``). Use `PcapdService` for the process of any other connection.
+    """
 
     local_address: SocketAddress
     remote_address: SocketAddress
