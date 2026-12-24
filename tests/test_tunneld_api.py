@@ -33,6 +33,21 @@ async def test_create_rsds_skips_a_tunnel_that_resets_the_handshake(caplog):
         await server.wait_closed()
 
 
+@pytest.mark.parametrize(
+    "origin,bridge,bridged",
+    [(None, None, False), ("http://lab-1:49151", None, True), ("http://lab-1:49151", False, False)],
+)
+async def test_local_tunneld_bridges_only_federated_tunnels(monkeypatch, origin, bridge, bridged):
+    # An upstream's tunnel interface is on another host, so a loopback tunneld must relay to it.
+    rsd = Mock(return_value=Mock(connect=AsyncMock()))
+    monkeypatch.setattr(tunneld_api, "RemoteServiceDiscoveryService", rsd)
+    entry = {"tunnel-address": "fd00::1", "tunnel-port": 1, "interface": "utun-test", "origin": origin}
+
+    await _create_rsds_from_tunnels({"UDID": [entry]}, ("127.0.0.1", 49151), bridge)
+
+    assert (rsd.call_args.kwargs["open_connection"] is not None) is bridged
+
+
 @pytest.mark.asyncio
 async def test_device_by_udid_lists_tunneld_off_the_event_loop(monkeypatch):
     # The listing is a blocking HTTP request: it must not stall the event loop.

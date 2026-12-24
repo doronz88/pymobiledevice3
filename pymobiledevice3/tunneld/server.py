@@ -62,7 +62,7 @@ from pymobiledevice3.remote.tunnel_service import (
     get_remote_pairing_tunnel_services,
 )
 from pymobiledevice3.remote.utils import get_rsds, stop_remoted
-from pymobiledevice3.tunneld.api import TUNNELD_DEFAULT_ADDRESS
+from pymobiledevice3.tunneld.api import TUNNELD_DEFAULT_ADDRESS, is_loopback
 from pymobiledevice3.utils import asyncio_print_traceback
 from pymobiledevice3.utils import current_task_name as _current_task_name
 
@@ -100,7 +100,11 @@ WS_CLOSE_CONNECT_FAILED = 4502
 WS_CLOSE_UNSUPPORTED_DATA = 1003
 WS_CLOSE_TRY_AGAIN_LATER = 1013
 
-_UPSTREAM_FETCH_TIMEOUT = 2.0
+# Total time the first tunneld of a federation gives an upstream to answer; each further hop gets
+# proportionally less, so a tunneld gives up on a dead upstream before its own caller gives up on it.
+# Half of it is for connecting, so a powered-off host is given up on sooner than a slow one. Must stay
+# below the client's own LIST_TUNNELS_TIMEOUT.
+_UPSTREAM_FETCH_TIMEOUT = 4.0
 
 # Every federated listing request carries the number of upstream hops it may still traverse.
 # Without it, tunnelds that register each other (A -> B -> A) recurse until the fetch timeouts
@@ -113,6 +117,11 @@ UPSTREAM_MAX_HOPS = 4
 # How long a resolved "which upstream serves this UDID" answer is reused. A device session opens
 # many service connections; re-listing every upstream for each one would add a round trip apiece.
 _UPSTREAM_OWNER_TTL = 5.0
+
+# Consecutive failures after which requests stop waiting for an upstream (one may be a lost packet),
+# and how often it is then checked in the background until it answers again.
+_UPSTREAM_MAX_FAILURES = 2
+_UPSTREAM_PROBE_INTERVAL = 5.0
 
 
 def normalize_upstream_url(url: str) -> str:
@@ -154,13 +163,64 @@ def _tunnel_entry_key(entry: dict[str, Any]) -> tuple[Any, Any, Any]:
     return entry.get("tunnel-address"), entry.get("tunnel-port"), entry.get("interface")
 
 
-def _fetch_upstream(url: str, hops_remaining: int) -> dict[str, Any]:
-    """Fetch a tunneld listing from an upstream URL. Called in a worker thread
-    via asyncio.to_thread; raises on any error so the caller can skip the
-    upstream silently."""
-    resp = requests.get(url, timeout=_UPSTREAM_FETCH_TIMEOUT, headers={UPSTREAM_HOPS_HEADER: str(hops_remaining)})
-    resp.raise_for_status()
-    return resp.json()
+async def _fetch_upstream(url: str, hops_remaining: int) -> dict[str, Any]:
+    """Fetch a tunneld listing from an upstream URL, spending one of the ``hops_remaining`` this
+    instance was given. Raises on any error, for the caller to skip the upstream."""
+    # clamped, as the budget comes from a request header
+    hops_remaining = min(hops_remaining, UPSTREAM_MAX_HOPS)
+    timeout = _UPSTREAM_FETCH_TIMEOUT * hops_remaining / UPSTREAM_MAX_HOPS
+
+    def fetch() -> dict[str, Any]:
+        resp = requests.get(
+            url, timeout=(timeout / 2, timeout), headers={UPSTREAM_HOPS_HEADER: str(hops_remaining - 1)}
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+    # requests' timeout does not cover the name lookup, which takes 5s for a powered-off .local host
+    return await asyncio.wait_for(asyncio.to_thread(fetch), timeout)
+
+
+def _sent_by_foreign_page(scope: Any) -> bool:
+    """Whether a browser sent this request on behalf of a web page tunneld did not serve.
+
+    Browsers let any page open a websocket to, or fire a GET at, any address they can reach.
+    Requests without browser headers always pass: tunneld is reached by whatever name or address
+    routes to it, so the Host alone proves nothing.
+    """
+    headers: dict[bytes, str] = {name: value.decode("latin-1").lower() for name, value in scope["headers"]}
+    if headers.get(b"sec-fetch-site") in ("cross-site", "same-site"):
+        return True
+    origin = headers.get(b"origin")
+    if origin is None:
+        return False
+    host = headers.get(b"host", "")
+    try:
+        if urllib.parse.urlsplit(origin).netloc != host:
+            return True
+        hostname = urllib.parse.urlsplit(f"//{host}").hostname or ""
+    except ValueError:
+        return True
+    # DNS rebinding: a page whose own name was pointed at this machine's loopback matches its Host
+    server = scope.get("server")
+    return server is not None and is_loopback(server[0]) and not is_loopback(hostname)
+
+
+class _ForeignPageCheck:
+    """ASGI middleware refusing HTTP requests and websocket handshakes sent by foreign web pages."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] in ("http", "websocket") and _sent_by_foreign_page(scope):
+            logger.warning(f"refusing {scope['path']} request sent by a foreign web page")
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+            else:
+                await fastapi.Response(status_code=403)(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 async def _close_quietly(websocket: fastapi.WebSocket, code: int = 1000, reason: Optional[str] = None) -> None:
@@ -817,6 +877,9 @@ class TunneldRunner:
             self._tunneld_core.start()
             yield
             logger.info("Closing tunneld tasks...")
+            for probe in self._upstream_probes.values():
+                probe.cancel()
+            await asyncio.gather(*self._upstream_probes.values(), return_exceptions=True)
             await self._tunneld_core.close()
 
         self.host = host
@@ -825,7 +888,11 @@ class TunneldRunner:
         self._connect_bridge_count = 0
         # udid -> (expiry, upstream url), see _find_upstream_owner
         self._upstream_owners: dict[str, tuple[float, str]] = {}
+        # Both keyed by (upstream url, hop budget), as a smaller budget also means a shorter deadline
+        self._upstream_failures: dict[tuple[str, int], int] = {}
+        self._upstream_probes: dict[tuple[str, int], asyncio.Task[None]] = {}
         self._app = FastAPI(lifespan=lifespan)
+        self._app.add_middleware(_ForeignPageCheck)
         self._tunneld_core = TunneldCore(
             protocol=protocol,
             wifi_monitor=wifi_monitor,
@@ -859,30 +926,26 @@ class TunneldRunner:
                     "origin": None,
                 })
 
-            upstream_urls = list(self._tunneld_core.upstream_urls)
-            if upstream_urls and hops_remaining > 0:
-                results = await asyncio.gather(
-                    *(asyncio.to_thread(_fetch_upstream, url, hops_remaining - 1) for url in upstream_urls),
-                    return_exceptions=True,
-                )
-                for url, result in zip(upstream_urls, results):
-                    if isinstance(result, BaseException):
-                        logger.debug(f"upstream tunneld {url} unreachable: {result!r}")
-                        continue
-                    for udid, entries in (result or {}).items():
-                        merged = tunnels.setdefault(udid, [])
-                        # a cycle (or two upstreams federating a third) reports the same tunnel
-                        # through more than one path; list every tunnel once
-                        known = {_tunnel_entry_key(entry) for entry in merged}
-                        for entry in entries:
-                            key = _tunnel_entry_key(entry)
-                            if key in known:
-                                continue
-                            known.add(key)
-                            # tag with the hop that reported it, overwriting what that upstream
-                            # said about its own origin: this URL is the one a client can act on,
-                            # and it is the next hop this instance's /connect would relay to
-                            merged.append({**entry, "origin": url})
+            now = time.monotonic()
+            self._upstream_owners = {key: owner for key, owner in self._upstream_owners.items() if owner[0] > now}
+            for url, listing in await self._query_upstreams(hops_remaining):
+                for udid, entries in listing.items():
+                    merged = tunnels.setdefault(udid, [])
+                    # a cycle (or two upstreams federating a third) reports the same tunnel
+                    # through more than one path; list every tunnel once
+                    known = {_tunnel_entry_key(entry) for entry in merged}
+                    for entry in entries:
+                        key = _tunnel_entry_key(entry)
+                        if key in known:
+                            continue
+                        known.add(key)
+                        # tag with the hop that reported it, overwriting what that upstream
+                        # said about its own origin: this URL is the one a client can act on,
+                        # and it is the next hop this instance's /connect would relay to
+                        merged.append({**entry, "origin": url})
+                        # the client's next request is likely a /connect to one of these
+                        owner_key = f"{udid}@{entry.get('tunnel-address')}"
+                        self._upstream_owners[owner_key] = (time.monotonic() + _UPSTREAM_OWNER_TTL, url)
             return tunnels
 
         @self._app.get("/upstream")
@@ -1123,6 +1186,46 @@ class TunneldRunner:
                 await writer.wait_closed()
             await _close_quietly(websocket)
 
+    async def _query_upstreams(self, hops_remaining: int) -> list[tuple[str, dict[str, Any]]]:
+        """The listing of every registered upstream that answers, skipping those known to be down."""
+        hops_remaining = min(hops_remaining, UPSTREAM_MAX_HOPS)
+        if hops_remaining <= 0:
+            return []
+        urls = [
+            url
+            for url in sorted(self._tunneld_core.upstream_urls)
+            if (url, hops_remaining) not in self._upstream_probes
+        ]
+        results = await asyncio.gather(*(_fetch_upstream(url, hops_remaining) for url in urls), return_exceptions=True)
+        listings: list[tuple[str, dict[str, Any]]] = []
+        for url, result in zip(urls, results):
+            key = (url, hops_remaining)
+            if not isinstance(result, BaseException):
+                self._upstream_failures.pop(key, None)
+                listings.append((url, result or {}))
+                continue
+            logger.debug(f"upstream tunneld {url} unreachable: {result!r}")
+            self._upstream_failures[key] = self._upstream_failures.get(key, 0) + 1
+            if self._upstream_failures[key] >= _UPSTREAM_MAX_FAILURES and key not in self._upstream_probes:
+                logger.warning(f"upstream tunneld {url} is not answering, leaving it out until it does: {result!r}")
+                self._upstream_probes[key] = asyncio.create_task(
+                    self._probe_upstream(url, hops_remaining), name=f"probe-upstream-{url}"
+                )
+        return listings
+
+    async def _probe_upstream(self, url: str, hops_remaining: int) -> None:
+        """Wait until an upstream answers again, or is unregistered."""
+        try:
+            while url in self._tunneld_core.upstream_urls:
+                await asyncio.sleep(_UPSTREAM_PROBE_INTERVAL)
+                with suppress(Exception):
+                    await _fetch_upstream(url, hops_remaining)
+                    logger.info(f"upstream tunneld {url} answers again")
+                    return
+        finally:
+            self._upstream_failures.pop((url, hops_remaining), None)
+            del self._upstream_probes[(url, hops_remaining)]
+
     async def _find_upstream_owner(
         self, udid: str, hops_remaining: int, address: Optional[str] = None
     ) -> Optional[str]:
@@ -1133,25 +1236,16 @@ class TunneldRunner:
         briefly, because a single device session opens many service connections."""
         if hops_remaining <= 0:
             return None
-        urls = sorted(self._tunneld_core.upstream_urls)
-        if not urls:
-            return None
         now = time.monotonic()
         cache_key = f"{udid}@{address}" if address is not None else udid
         cached = self._upstream_owners.get(cache_key)
         if cached is not None and cached[0] > now:
             return cached[1]
-        results = await asyncio.gather(
-            *(asyncio.to_thread(_fetch_upstream, url, hops_remaining - 1) for url in urls),
-            return_exceptions=True,
-        )
+        listings = await self._query_upstreams(hops_remaining)
         # Linux usbmuxd may report a UDID without its dashes (see TunneldCore.get_tunnel)
         wanted = udid.replace("-", "")
-        for url, result in zip(urls, results):
-            if isinstance(result, BaseException):
-                logger.debug(f"upstream tunneld {url} unreachable: {result!r}")
-                continue
-            for served, entries in (result or {}).items():
+        for url, listing in listings:
+            for served, entries in listing.items():
                 if served.replace("-", "") != wanted:
                     continue
                 if address is not None and not any(entry.get("tunnel-address") == address for entry in entries):

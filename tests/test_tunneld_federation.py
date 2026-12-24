@@ -1,4 +1,5 @@
 import asyncio
+import http.server
 import socket
 import socketserver
 import subprocess
@@ -13,7 +14,12 @@ import pytest
 import requests
 
 from pymobiledevice3.tunneld.api import TunneldConnectDialer
-from pymobiledevice3.tunneld.server import WS_CLOSE_CONNECT_FAILED, WS_CLOSE_NO_TUNNEL, normalize_upstream_url
+from pymobiledevice3.tunneld.server import (
+    WS_CLOSE_CONNECT_FAILED,
+    WS_CLOSE_NO_TUNNEL,
+    _sent_by_foreign_page,
+    normalize_upstream_url,
+)
 from pymobiledevice3.tunneld.ws_bridge import connect as ws_connect
 
 UDID_A = "00008120-000000000000000A"
@@ -373,3 +379,82 @@ async def test_connect_still_serves_its_own_tunnel_by_address(echo_port: int) ->
         for proc in procs:
             proc.kill()
             proc.wait(timeout=10)
+
+
+def test_hung_upstream_does_not_hide_the_tunneld_behind_it(aggregator: tuple[int, int]) -> None:
+    """The aggregator must outwait its upstream's own wait for a host that never answers."""
+    port_a, port_b = aggregator
+    with socket.create_server(("127.0.0.1", 0)) as hung:
+        requests.post(
+            f"http://127.0.0.1:{port_b}/upstream", json={"url": f"127.0.0.1:{hung.getsockname()[1]}"}, timeout=10
+        )
+        assert set(_list_tunnels(port_a)) == {UDID_B}
+
+
+@pytest.mark.parametrize(
+    "server,headers,foreign",
+    [
+        # clients outside a browser, by whatever name or address routes here
+        ("127.0.0.1", {"host": "127.0.0.1:49151"}, False),
+        ("127.0.0.1", {"host": "lab.example.com"}, False),
+        ("10.1.0.5", {"host": "10.1.0.5:49151"}, False),
+        ("10.1.0.5", {"host": "front.lab.example.com:49151"}, False),
+        # a page tunneld served, and an address typed into the browser
+        ("10.1.0.5", {"host": "front:49151", "origin": "http://front:49151"}, False),
+        ("127.0.0.1", {"host": "localhost:49151", "origin": "http://localhost:49151"}, False),
+        ("127.0.0.1", {"host": "localhost:49151", "sec-fetch-site": "none"}, False),
+        # other pages
+        ("127.0.0.1", {"host": "127.0.0.1:49151", "origin": "http://evil.example"}, True),
+        ("10.1.0.5", {"host": "front:49151", "origin": "http://evil.example"}, True),
+        ("127.0.0.1", {"host": "127.0.0.1:49151", "origin": "null"}, True),
+        ("127.0.0.1", {"host": "127.0.0.1:49151", "origin": "http://["}, True),
+        ("127.0.0.1", {"host": "127.0.0.1:49151", "sec-fetch-site": "cross-site"}, True),
+        # DNS rebinding
+        ("127.0.0.1", {"host": "evil.example:49151", "origin": "http://evil.example:49151"}, True),
+    ],
+)
+def test_sent_by_foreign_page(server: str, headers: dict[str, str], foreign: bool) -> None:
+    raw = [(name.encode(), value.encode()) for name, value in headers.items()]
+    assert _sent_by_foreign_page({"server": (server, 49151), "headers": raw}) is foreign
+
+
+async def test_foreign_page_is_refused(aggregator: tuple[int, int]) -> None:
+    port_a, _ = aggregator
+    resp = requests.get(f"http://127.0.0.1:{port_a}", headers={"Origin": "http://evil.example"}, timeout=10)
+    assert resp.status_code == 403
+    with pytest.raises(ConnectionError, match="HTTP 403"):
+        await ws_connect("127.0.0.1", port_a, UDID_B, extra_headers=[(b"Origin", b"http://evil.example")])
+
+
+def test_failing_upstream_is_skipped_until_it_answers() -> None:
+    """Requests must not keep waiting for a powered-off host, nor need a restart once it is back."""
+    healthy = False
+    requested = 0
+
+    class Upstream(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            nonlocal requested
+            requested += 1
+            self.send_response(200 if healthy else 500)
+            self.end_headers()
+            self.wfile.write(b'{"BACK": [{"tunnel-address": "fd00::1", "tunnel-port": 1, "interface": "x"}]}')
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Upstream) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        proc, port = _spawn_tunneld(UDID_A, upstreams=[f"127.0.0.1:{server.server_address[1]}"])
+        try:
+            for _ in range(4):
+                assert set(_list_tunnels(port)) == {UDID_A}
+            assert requested == 2
+            healthy = True
+            deadline = time.monotonic() + 20
+            while set(_list_tunnels(port)) != {UDID_A, "BACK"}:
+                assert time.monotonic() < deadline, "the upstream answers again but is still left out"
+                time.sleep(0.2)
+        finally:
+            proc.kill()
+            proc.wait(timeout=10)
+            server.shutdown()
