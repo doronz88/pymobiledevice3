@@ -117,6 +117,15 @@ pass a UDID):
 pymobiledevice3 developer dvt ls / --tunnel ''
 ```
 
+To make `tunneld` the **default** fallback — so commands route to it automatically without passing
+`--tunnel`, restoring the pre-userspace-default behavior — set
+`PYMOBILEDEVICE3_DEFAULT_FALLBACK=tunneld`:
+
+```shell
+export PYMOBILEDEVICE3_DEFAULT_FALLBACK=tunneld
+pymobiledevice3 developer dvt ls /
+```
+
 `tunneld` binds `127.0.0.1:49151` by default. To relocate it, pass `--host`/`--port`; the
 `--tunnel` value accepts the matching `UDID:PORT` suffix (the UDID part may be empty).
 
@@ -148,18 +157,19 @@ pymobiledevice3 developer dvt ls / --tunnel 'UDID@lab-mac:49151'
 
 Library consumers get the same via `get_tunneld_devices(('lab-mac', 49151))` /
 `get_tunneld_device_by_udid(...)` — connections are bridged automatically whenever the `tunneld`
-host is non-loopback, and the `bridge=True` parameter forces it for addresses that only look local
-(e.g. an SSH port-forward such as `ssh -L 49151:127.0.0.1:49151 lab-mac`, where the `@` form does
-the same on the CLI: `--tunnel UDID@127.0.0.1`).
+host is non-loopback or the device is
+[federated from another `tunneld`](#federation-fronting-several-hosts-with-one-tunneld), and the
+`bridge=True` parameter forces it for addresses that only look local (e.g. an SSH port-forward such
+as `ssh -L 49151:127.0.0.1:49151 lab-mac`, where the `@` form does the same on the CLI: `--tunnel UDID@127.0.0.1`).
 
 !!! warning
     Like the rest of the `tunneld` HTTP API, `/connect` is unauthenticated — anyone able to reach
     the listener gains access to the services exposed over the tunnel, so only bind non-loopback
     addresses on trusted networks.
 
-### Fronting several hosts with one tunneld
+### Federation: fronting several hosts with one tunneld
 
-A `tunneld` can federate others with `--upstream` (repeatable, also `POST /upstream` at runtime).
+A `tunneld` can federate others with `--upstream` (repeatable, or [at runtime](#managing-upstreams-at-runtime)).
 Their devices appear in its `GET /` listing, and a `/connect` for a device it does not serve itself
 is relayed to the upstream that owns it — so a client needs a route to the front `tunneld` alone,
 with no VPN and no route to each host's tunnel interface:
@@ -193,14 +203,26 @@ the relay and address it directly, which saves a hop.
     paths is listed once. Relaying costs an extra hop through the front instance's event loop —
     negligible for control traffic, measurable on bulk transfers such as DDI mounts.
 
-To make `tunneld` the **default** fallback — so commands route to it automatically without passing
-`--tunnel`, restoring the pre-userspace-default behavior — set
-`PYMOBILEDEVICE3_DEFAULT_FALLBACK=tunneld`:
+#### Managing upstreams at runtime
 
 ```shell
-export PYMOBILEDEVICE3_DEFAULT_FALLBACK=tunneld
-pymobiledevice3 developer dvt ls /
+curl http://front:49151/upstream                                             # list
+curl -X POST http://front:49151/upstream --json '{"url": "lab-3:49151"}'     # add
+curl -X DELETE http://front:49151/upstream --json '{"url": "lab-3:49151"}'   # remove
 ```
+
+Upstreams added this way are forgotten when `tunneld` restarts; use `--upstream` for permanent ones.
+Only the listing and `/connect` are federated: `/start-tunnel`, `/cancel`, `/clear_tunnels` and
+`/shutdown` act on the instance you call.
+
+#### Troubleshooting federation
+
+- **A device is missing from the front's listing.** An upstream that does not answer within 2 seconds
+  is left out, logged only at debug level. From the front host, run `curl http://lab-1:49151/` to
+  check that the upstream is reachable and lists the device.
+- **`/connect` closes with `4404`.** No tunnel for that device was found, locally or on any upstream.
+- **`/connect` closes with `4502`.** The tunnel or the upstream was found, but connecting to it
+  failed; the close reason names the address.
 
 ## Starting a tunnel manually
 
