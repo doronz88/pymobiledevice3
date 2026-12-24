@@ -164,7 +164,7 @@ async def get_tunneld_devices(
         the tunnel interface directly — required when that interface is unreachable from this
         process (tunneld on another host, a different docker network stack, or behind an SSH
         port-forward). ``None`` bridges automatically when ``tunneld_address`` is a non-loopback
-        TCP host.
+        TCP host, and for tunnels federated from an upstream tunneld.
     :returns: a connected `RemoteServiceDiscoveryService`
         for every tunnel that could be reached; tunnels that fail to connect are skipped.
     :raises TunneldConnectionError: if the ``tunneld`` instance cannot be reached.
@@ -230,13 +230,14 @@ async def get_tunneld_tunnels(
 async def _create_rsds_from_tunnels(
     tunnels: dict[str, list[dict[str, Any]]], tunneld_address: TunneldAddress, bridge: Optional[bool] = None
 ) -> list[RemoteServiceDiscoveryService]:
-    if bridge is None:
-        bridge = _bridge_by_default(tunneld_address)
+    if bridge is None and _bridge_by_default(tunneld_address):
+        bridge = True
     rsds: list[RemoteServiceDiscoveryService] = []
     for udid, details in tunnels.items():
         for tunnel_details in details:
             open_connection = None
-            if bridge:
+            # a federated tunnel lives on the upstream's host, unreachable even from a local tunneld's
+            if bridge or (bridge is None and tunnel_details.get("origin") is not None):
                 dialer = TunneldConnectDialer(tunneld_address, udid, tunnel_details["tunnel-address"])
                 open_connection = dialer.dial
             rsd = RemoteServiceDiscoveryService(
