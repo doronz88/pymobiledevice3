@@ -127,6 +127,9 @@ _HEVC_NAL_VPS = 32
 _HEVC_NAL_SPS = 33
 _HEVC_NAL_PPS = 34
 
+# How long a requested IDR gets to arrive before it may be requested again (as in serve-web).
+_MIN_KEYFRAME_REQUEST_INTERVAL_SECS = 0.7
+
 
 # RFB encoding identifiers
 _ENC_RAW = 0
@@ -816,8 +819,9 @@ class VncStreamServer:
 
     def _fire_decoder_refresh(self, now: float, *, reason: str) -> None:
         """Arm the decoder-rebuild + PLI sequence. The recv loop will
-        close the transcoder when the IDR arrives."""
-        if self._refresh_pending:
+        close the transcoder when the IDR arrives. An unanswered request
+        never blocks the next one: the PLI or its IDR may have been lost."""
+        if self._refresh_pending and now - self._last_refresh_t < _MIN_KEYFRAME_REQUEST_INTERVAL_SECS:
             return  # already armed; let the IDR land first
         self._refresh_pending = True
         pli_task = asyncio.create_task(self._send_rtcp_pli())
