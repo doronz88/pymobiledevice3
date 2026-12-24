@@ -87,6 +87,8 @@ from pymobiledevice3.remote.core_device.rtp import (
     rtp_payload,
 )
 from pymobiledevice3.remote.core_device.screen_stream import (
+    _MAX_STALL_RESTARTS,
+    _STALL_RESTART_COOLDOWN_SECS,
     UdpMediaTransport,
     depacketize_hevc,
     is_key_nal,
@@ -129,6 +131,10 @@ _HEVC_NAL_PPS = 34
 
 # How long a requested IDR gets to arrive before it may be requested again (as in serve-web).
 _MIN_KEYFRAME_REQUEST_INTERVAL_SECS = 0.7
+# While frames keep arriving without the requested IDR: how often to request it again, and how
+# many times before restarting the video session, which opens with an IDR (as in serve-web).
+_KEYFRAME_RETRY_INTERVAL_SECS = 1.0
+_MAX_KEYFRAME_RETRIES = 2
 
 
 # RFB encoding identifiers
@@ -484,6 +490,9 @@ class VncStreamServer:
         # While True, stop feeding deltas and rebuild the transcoder on the
         # next IDR (so no more state accumulates while waiting for it).
         self._refresh_pending = False
+        self._keyframe_retries = 0
+        self._last_restart_t = float("-inf")
+        self._consecutive_restarts = 0
 
         # Sticky keyframe-required state: set on a decode error, cleared only
         # when a fresh IDR has been fed AND a clean frame decoded after it, so
@@ -678,10 +687,11 @@ class VncStreamServer:
                     # transcoder's LTRP table is suspected stale, so we
                     # close it and let the bootstrap branch below build
                     # a fresh one from this very IDR.
-                    if self._refresh_pending and au_is_key and self._transcoder is not None:
-                        with contextlib.suppress(Exception):
-                            self._transcoder.close()
-                        self._transcoder = None
+                    if self._refresh_pending and au_is_key:
+                        if self._transcoder is not None:
+                            with contextlib.suppress(Exception):
+                                self._transcoder.close()
+                            self._transcoder = None
                         self._refresh_pending = False
                         # Drop the RPS DPB shadow with the decoder: a rebuilt
                         # VT only has the next IDR's POC in its DPB, so keeping
@@ -760,6 +770,7 @@ class VncStreamServer:
                         # pre-IDR P-frames in VT's queue don't
                         # re-trigger ``_on_decode_error``.
                         if au_is_key:
+                            self._consecutive_restarts = 0
                             self._idr_observed_at = loop.time()
                             if self._keyframe_required:
                                 self._idr_observed = True
@@ -823,6 +834,8 @@ class VncStreamServer:
         never blocks the next one: the PLI or its IDR may have been lost."""
         if self._refresh_pending and now - self._last_refresh_t < _MIN_KEYFRAME_REQUEST_INTERVAL_SECS:
             return  # already armed; let the IDR land first
+        if not self._refresh_pending:
+            self._keyframe_retries = 0
         self._refresh_pending = True
         pli_task = asyncio.create_task(self._send_rtcp_pli())
         self._pli_tasks.add(pli_task)
@@ -835,6 +848,39 @@ class VncStreamServer:
             len(self._clients),
             window_bps,
         )
+
+    async def _recover_keyframe(self, now: float) -> bool:
+        """Request a missing IDR again and, when the encoder keeps ignoring that, restart the
+        video session. True if it acted. A screen that sends no frames is idle, not stuck."""
+        if self._active_transport is not None:
+            waiting = self._refresh_pending or self._transcoder is None
+            if not (waiting and self._au_byte_window):
+                return False
+            if now - self._last_refresh_t < _KEYFRAME_RETRY_INTERVAL_SECS:
+                return False
+            if self._keyframe_retries < _MAX_KEYFRAME_RETRIES:
+                self._fire_decoder_refresh(now, reason="keyframe-retry")
+                self._keyframe_retries += 1
+                return True
+        # No IDR despite the retries, or an earlier (re)start failed. Restarting too often
+        # wedges the device's daemon, hence the cooldown and the limit.
+        if (
+            now - self._last_restart_t < _STALL_RESTART_COOLDOWN_SECS
+            or self._consecutive_restarts >= _MAX_STALL_RESTARTS
+        ):
+            return False
+        self._last_restart_t = now
+        self._consecutive_restarts += 1
+        logger.warning(
+            "no keyframe from the device (attempt %d/%d) - restarting the video stream",
+            self._consecutive_restarts,
+            _MAX_STALL_RESTARTS,
+        )
+        try:
+            await self._switch_video()
+        except Exception:
+            logger.warning("video stream restart failed", exc_info=True)
+        return True
 
     async def _decoder_refresh_loop(self) -> None:
         """Watch the RTP byte rate as a motion signal and periodically request
@@ -873,9 +919,13 @@ class VncStreamServer:
                 return
             if not self._clients:
                 continue
-            if self._transcoder is None or self._rtcp_dest is None:
+            if self._rtcp_dest is None or self._video_lock.locked():
                 continue
             now = loop.time()
+            while self._au_byte_window and self._au_byte_window[0][0] < now - 1.0:
+                self._au_byte_window.popleft()
+            if await self._recover_keyframe(now) or self._transcoder is None:
+                continue
             # Sticky re-arm: highest priority -- if the decoder is
             # still in keyframe_required after a previous refresh
             # cleared `_refresh_pending`, keep firing PLI on the
@@ -903,8 +953,6 @@ class VncStreamServer:
                 else:
                     self._fire_decoder_refresh(now, reason="re-arm")
                     continue
-            while self._au_byte_window and self._au_byte_window[0][0] < now - 1.0:
-                self._au_byte_window.popleft()
             window_bytes = sum(s for _, s in self._au_byte_window)
             currently_active = window_bytes >= motion_threshold_bps
             if self._motion_active and not currently_active:
@@ -1205,6 +1253,7 @@ class VncStreamServer:
                 return
             await self._handshake(client)
             self._clients.add(client)
+            self._consecutive_restarts = 0  # someone is watching again: worth another try
             # Force a decoder rebuild for this client. The VT decoder
             # may have been accumulating stale LTRP state for the
             # entire time the server has been running before this
@@ -1672,7 +1721,7 @@ class VncStreamServer:
             self._video_svc = None
 
     async def _switch_video(self) -> None:
-        """Restart the video stream on the newly selected display, with a fresh decoder."""
+        """Restart the video stream on the selected display, with a fresh decoder."""
         async with self._video_lock:
             await self._stop_video()
             await self._stop_hid()
@@ -1681,6 +1730,7 @@ class VncStreamServer:
             self._idr_observed = False
             self._rps_tracker.reset()
             self._latest_raw = None
+            self._au_byte_window.clear()
             await self._start_video()
 
     def _present_latest(self) -> None:
