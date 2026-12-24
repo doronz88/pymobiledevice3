@@ -168,6 +168,30 @@ as `ssh -L 49151:127.0.0.1:49151 lab-mac`, where the `@` form does the same on t
     addresses on trusted networks. Requests a browser sends on behalf of another website are refused,
     but that does not replace a trusted network.
 
+### From a virtual machine (Tart)
+
+A macOS or Linux guest, such as a [Tart](https://tart.run) VM running CI jobs, can use the devices
+attached to its host with no USB passthrough: `tunneld` runs on the host, and the guest needs only
+`pymobiledevice3`, with no root, `usbmuxd` or pair record of its own.
+
+```shell
+# on the host
+sudo pymobiledevice3 remote tunneld --host 0.0.0.0
+
+# in the guest: with Tart's default NAT network, the host is the default gateway
+export PYMOBILEDEVICE3_TUNNEL="UDID@$(netstat -nr | awk '/default/{print $2; exit}')"
+pymobiledevice3 developer dvt ls /
+```
+
+`--net-softnet` isolates the guest from the host, so `tunneld` cannot be reached that way. The
+variable applies to every command that takes `--tunnel`; commands that only speak to `usbmuxd`, such
+as `usbmux list`, still see no device in the guest.
+
+To let VMs on any host use every device in a lab, point them at the front of a
+[federation](#federation-fronting-several-hosts-with-one-tunneld) instead of their own host:
+`UDID@front`. Two jobs can then pick the same device, and `tunneld` does not reserve devices, so
+leave that to the CI scheduler.
+
 ### Federation: fronting several hosts with one tunneld
 
 A `tunneld` can federate others with `--upstream` (repeatable, or [at runtime](#managing-upstreams-at-runtime)).
