@@ -140,17 +140,20 @@ class TunneldConnectDialer:
             upstream.close()
 
 
+def is_loopback(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host.lower() == "localhost"
+
+
 def _bridge_by_default(tunneld_address: TunneldAddress) -> bool:
     """Whether connections should be bridged through ``/connect`` when the caller didn't say:
     yes iff the tunneld host is non-loopback (its tunnel interface cannot be reachable locally).
     A loopback tunneld is local, where dialing the tunnel interface directly is faster; pass
     ``bridge=True`` explicitly for a local address that actually forwards to a remote tunneld
     (e.g. an SSH port-forward)."""
-    host = tunneld_address[0]
-    try:
-        return not ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return host.lower() != "localhost"
+    return not is_loopback(tunneld_address[0])
 
 
 async def get_tunneld_devices(

@@ -13,7 +13,12 @@ import pytest
 import requests
 
 from pymobiledevice3.tunneld.api import TunneldConnectDialer
-from pymobiledevice3.tunneld.server import WS_CLOSE_CONNECT_FAILED, WS_CLOSE_NO_TUNNEL, normalize_upstream_url
+from pymobiledevice3.tunneld.server import (
+    WS_CLOSE_CONNECT_FAILED,
+    WS_CLOSE_NO_TUNNEL,
+    _sent_by_foreign_page,
+    normalize_upstream_url,
+)
 from pymobiledevice3.tunneld.ws_bridge import connect as ws_connect
 
 UDID_A = "00008120-000000000000000A"
@@ -383,3 +388,38 @@ def test_hung_upstream_does_not_hide_the_tunneld_behind_it(aggregator: tuple[int
             f"http://127.0.0.1:{port_b}/upstream", json={"url": f"127.0.0.1:{hung.getsockname()[1]}"}, timeout=10
         )
         assert set(_list_tunnels(port_a)) == {UDID_B}
+
+
+@pytest.mark.parametrize(
+    "server,headers,foreign",
+    [
+        # clients outside a browser, by whatever name or address routes here
+        ("127.0.0.1", {"host": "127.0.0.1:49151"}, False),
+        ("127.0.0.1", {"host": "lab.example.com"}, False),
+        ("10.1.0.5", {"host": "10.1.0.5:49151"}, False),
+        ("10.1.0.5", {"host": "front.lab.example.com:49151"}, False),
+        # a page tunneld served, and an address typed into the browser
+        ("10.1.0.5", {"host": "front:49151", "origin": "http://front:49151"}, False),
+        ("127.0.0.1", {"host": "localhost:49151", "origin": "http://localhost:49151"}, False),
+        ("127.0.0.1", {"host": "localhost:49151", "sec-fetch-site": "none"}, False),
+        # other pages
+        ("127.0.0.1", {"host": "127.0.0.1:49151", "origin": "http://evil.example"}, True),
+        ("10.1.0.5", {"host": "front:49151", "origin": "http://evil.example"}, True),
+        ("127.0.0.1", {"host": "127.0.0.1:49151", "origin": "null"}, True),
+        ("127.0.0.1", {"host": "127.0.0.1:49151", "origin": "http://["}, True),
+        ("127.0.0.1", {"host": "127.0.0.1:49151", "sec-fetch-site": "cross-site"}, True),
+        # DNS rebinding
+        ("127.0.0.1", {"host": "evil.example:49151", "origin": "http://evil.example:49151"}, True),
+    ],
+)
+def test_sent_by_foreign_page(server: str, headers: dict[str, str], foreign: bool) -> None:
+    raw = [(name.encode(), value.encode()) for name, value in headers.items()]
+    assert _sent_by_foreign_page({"server": (server, 49151), "headers": raw}) is foreign
+
+
+async def test_foreign_page_is_refused(aggregator: tuple[int, int]) -> None:
+    port_a, _ = aggregator
+    resp = requests.get(f"http://127.0.0.1:{port_a}", headers={"Origin": "http://evil.example"}, timeout=10)
+    assert resp.status_code == 403
+    with pytest.raises(ConnectionError, match="HTTP 403"):
+        await ws_connect("127.0.0.1", port_a, UDID_B, extra_headers=[(b"Origin", b"http://evil.example")])

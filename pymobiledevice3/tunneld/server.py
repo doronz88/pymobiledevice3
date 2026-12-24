@@ -62,7 +62,7 @@ from pymobiledevice3.remote.tunnel_service import (
     get_remote_pairing_tunnel_services,
 )
 from pymobiledevice3.remote.utils import get_rsds, stop_remoted
-from pymobiledevice3.tunneld.api import TUNNELD_DEFAULT_ADDRESS
+from pymobiledevice3.tunneld.api import TUNNELD_DEFAULT_ADDRESS, is_loopback
 from pymobiledevice3.utils import asyncio_print_traceback
 from pymobiledevice3.utils import current_task_name as _current_task_name
 
@@ -170,6 +170,48 @@ async def _fetch_upstream(url: str, hops_remaining: int) -> dict[str, Any]:
 
     # requests' timeout does not cover the name lookup, which takes 5s for a powered-off .local host
     return await asyncio.wait_for(asyncio.to_thread(fetch), timeout)
+
+
+def _sent_by_foreign_page(scope: Any) -> bool:
+    """Whether a browser sent this request on behalf of a web page tunneld did not serve.
+
+    Browsers let any page open a websocket to, or fire a GET at, any address they can reach.
+    Requests without browser headers always pass: tunneld is reached by whatever name or address
+    routes to it, so the Host alone proves nothing.
+    """
+    headers: dict[bytes, str] = {name: value.decode("latin-1").lower() for name, value in scope["headers"]}
+    if headers.get(b"sec-fetch-site") in ("cross-site", "same-site"):
+        return True
+    origin = headers.get(b"origin")
+    if origin is None:
+        return False
+    host = headers.get(b"host", "")
+    try:
+        if urllib.parse.urlsplit(origin).netloc != host:
+            return True
+        hostname = urllib.parse.urlsplit(f"//{host}").hostname or ""
+    except ValueError:
+        return True
+    # DNS rebinding: a page whose own name was pointed at this machine's loopback matches its Host
+    server = scope.get("server")
+    return server is not None and is_loopback(server[0]) and not is_loopback(hostname)
+
+
+class _ForeignPageCheck:
+    """ASGI middleware refusing HTTP requests and websocket handshakes sent by foreign web pages."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] in ("http", "websocket") and _sent_by_foreign_page(scope):
+            logger.warning(f"refusing {scope['path']} request sent by a foreign web page")
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+            else:
+                await fastapi.Response(status_code=403)(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 async def _close_quietly(websocket: fastapi.WebSocket, code: int = 1000, reason: Optional[str] = None) -> None:
@@ -835,6 +877,7 @@ class TunneldRunner:
         # udid -> (expiry, upstream url), see _find_upstream_owner
         self._upstream_owners: dict[str, tuple[float, str]] = {}
         self._app = FastAPI(lifespan=lifespan)
+        self._app.add_middleware(_ForeignPageCheck)
         self._tunneld_core = TunneldCore(
             protocol=protocol,
             wifi_monitor=wifi_monitor,

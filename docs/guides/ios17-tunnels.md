@@ -165,7 +165,8 @@ as `ssh -L 49151:127.0.0.1:49151 lab-mac`, where the `@` form does the same on t
 !!! warning
     Like the rest of the `tunneld` HTTP API, `/connect` is unauthenticated — anyone able to reach
     the listener gains access to the services exposed over the tunnel, so only bind non-loopback
-    addresses on trusted networks.
+    addresses on trusted networks. Requests a browser sends on behalf of another website are refused,
+    but that does not replace a trusted network.
 
 ### Federation: fronting several hosts with one tunneld
 
