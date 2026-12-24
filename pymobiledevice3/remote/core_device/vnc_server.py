@@ -478,6 +478,7 @@ class VncStreamServer:
         self._motion_active = False
         self._motion_ended_t: float = 0.0
         self._last_refresh_t: float = 0.0
+        self._pli_retry_delay = 1.0
         # While True, stop feeding deltas and rebuild the transcoder on the
         # next IDR (so no more state accumulates while waiting for it).
         self._refresh_pending = False
@@ -670,7 +671,19 @@ class VncStreamServer:
                     # Motion signal: track AU sizes in a 1 s window so
                     # the refresh loop can detect motion start/end.
                     au_bytes = sum(len(n) for n in current_au)
-                    self._au_byte_window.append((loop.time(), au_bytes))
+                    now = loop.time()
+                    self._au_byte_window.append((now, au_bytes))
+                    # A lost PLI or damaged IDR can keep the decoder gated forever.
+                    # Retry only on incoming non-key AUs, never on a quiet screen.
+                    if (
+                        self._refresh_pending
+                        and not au_is_key
+                        and self._clients
+                        and not self._pli_tasks
+                        and now - self._last_refresh_t >= self._pli_retry_delay
+                    ):
+                        self._pli_retry_delay = min(2 * self._pli_retry_delay, 8.0)
+                        self._queue_pli(now, reason="waiting-for-IDR")
                     # Decoder rebuild on a fresh IDR -- the previous
                     # transcoder's LTRP table is suspected stale, so we
                     # close it and let the bootstrap branch below build
@@ -820,6 +833,10 @@ class VncStreamServer:
         if self._refresh_pending:
             return  # already armed; let the IDR land first
         self._refresh_pending = True
+        self._pli_retry_delay = 1.0
+        self._queue_pli(now, reason=reason)
+
+    def _queue_pli(self, now: float, *, reason: str) -> None:
         pli_task = asyncio.create_task(self._send_rtcp_pli())
         self._pli_tasks.add(pli_task)
         pli_task.add_done_callback(self._pli_tasks.discard)
