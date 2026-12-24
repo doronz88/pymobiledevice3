@@ -5160,10 +5160,10 @@ Query a running `tunneld` instance over HTTP for all active tunnels and connect 
 
 Parameters:
 
-| Name              | Type             | Description                                                                                                                                                                                                                                                                                                                                        | Default                   |
-| ----------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| `tunneld_address` | `TunneldAddress` | (host, port) of the tunneld HTTP server.                                                                                                                                                                                                                                                                                                           | `TUNNELD_DEFAULT_ADDRESS` |
-| `bridge`          | `Optional[bool]` | bridge connections through tunneld's WS /connect endpoint instead of dialing the tunnel interface directly — required when that interface is unreachable from this process (tunneld on another host, a different docker network stack, or behind an SSH port-forward). None bridges automatically when tunneld_address is a non-loopback TCP host. | `None`                    |
+| Name              | Type             | Description                                                                                                                                                                                                                                                                                                                                                                                            | Default                   |
+| ----------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| `tunneld_address` | `TunneldAddress` | (host, port) of the tunneld HTTP server.                                                                                                                                                                                                                                                                                                                                                               | `TUNNELD_DEFAULT_ADDRESS` |
+| `bridge`          | `Optional[bool]` | bridge connections through tunneld's WS /connect endpoint instead of dialing the tunnel interface directly — required when that interface is unreachable from this process (tunneld on another host, a different docker network stack, or behind an SSH port-forward). None bridges automatically when tunneld_address is a non-loopback TCP host, and for tunnels federated from an upstream tunneld. | `None`                    |
 
 Returns:
 
@@ -5191,7 +5191,7 @@ async def get_tunneld_devices(
         the tunnel interface directly — required when that interface is unreachable from this
         process (tunneld on another host, a different docker network stack, or behind an SSH
         port-forward). ``None`` bridges automatically when ``tunneld_address`` is a non-loopback
-        TCP host.
+        TCP host, and for tunnels federated from an upstream tunneld.
     :returns: a connected `RemoteServiceDiscoveryService`
         for every tunnel that could be reached; tunnels that fail to connect are skipped.
     :raises TunneldConnectionError: if the ``tunneld`` instance cannot be reached.
