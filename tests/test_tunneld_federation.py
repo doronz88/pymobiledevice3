@@ -1,4 +1,5 @@
 import asyncio
+import http.server
 import socket
 import socketserver
 import subprocess
@@ -423,3 +424,37 @@ async def test_foreign_page_is_refused(aggregator: tuple[int, int]) -> None:
     assert resp.status_code == 403
     with pytest.raises(ConnectionError, match="HTTP 403"):
         await ws_connect("127.0.0.1", port_a, UDID_B, extra_headers=[(b"Origin", b"http://evil.example")])
+
+
+def test_failing_upstream_is_skipped_until_it_answers() -> None:
+    """Requests must not keep waiting for a powered-off host, nor need a restart once it is back."""
+    healthy = False
+    requested = 0
+
+    class Upstream(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            nonlocal requested
+            requested += 1
+            self.send_response(200 if healthy else 500)
+            self.end_headers()
+            self.wfile.write(b'{"BACK": [{"tunnel-address": "fd00::1", "tunnel-port": 1, "interface": "x"}]}')
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Upstream) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        proc, port = _spawn_tunneld(UDID_A, upstreams=[f"127.0.0.1:{server.server_address[1]}"])
+        try:
+            for _ in range(4):
+                assert set(_list_tunnels(port)) == {UDID_A}
+            assert requested == 2
+            healthy = True
+            deadline = time.monotonic() + 20
+            while set(_list_tunnels(port)) != {UDID_A, "BACK"}:
+                assert time.monotonic() < deadline, "the upstream answers again but is still left out"
+                time.sleep(0.2)
+        finally:
+            proc.kill()
+            proc.wait(timeout=10)
+            server.shutdown()

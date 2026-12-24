@@ -231,9 +231,10 @@ the relay and address it directly, which saves a hop.
 #### Managing upstreams at runtime
 
 ```shell
-curl http://front:49151/upstream                                             # list
-curl -X POST http://front:49151/upstream --json '{"url": "lab-3:49151"}'     # add
-curl -X DELETE http://front:49151/upstream --json '{"url": "lab-3:49151"}'   # remove
+# list, add, remove
+curl http://front:49151/upstream
+curl -X POST http://front:49151/upstream --json '{"url": "lab-3:49151"}'
+curl -X DELETE http://front:49151/upstream --json '{"url": "lab-3:49151"}'
 ```
 
 Upstreams added this way are forgotten when `tunneld` restarts; use `--upstream` for permanent ones.
@@ -243,8 +244,9 @@ Only the listing and `/connect` are federated: `/start-tunnel`, `/cancel`, `/cle
 #### Troubleshooting federation
 
 - **A device is missing from the front's listing.** An upstream that does not answer in time
-  (4 seconds, less for each further hop) is left out, logged only at debug level. From the front
-  host, run `curl http://lab-1:49151/` to check that the upstream is reachable and lists the device.
+  (4 seconds, less for each further hop) is left out. After two failures in a row the front logs a
+  warning, stops waiting for it, and checks it every few seconds until it answers again. From the
+  front host, run `curl http://lab-1:49151/` to check that it is reachable and lists the device.
 - **`/connect` closes with `4404`.** No tunnel for that device was found, locally or on any upstream.
 - **`/connect` closes with `4502`.** The tunnel or the upstream was found, but connecting to it
   failed; the close reason names the address.
