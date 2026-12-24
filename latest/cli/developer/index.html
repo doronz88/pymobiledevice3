@@ -6649,6 +6649,7 @@
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="dvt-netstat"><code>dvt netstat</code><a class="headerlink" href="#dvt-netstat" title="Permanent link">&para;</a></h2>
 <p>Stream new network connections as they are detected, until interrupted (Ctrl+C).</p>
+<p>In JSON output, "pid" is -2 unless the connection belongs to a debuggable app; use <code>pcap</code> for other processes.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>pymobiledevice3 developer dvt netstat [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
