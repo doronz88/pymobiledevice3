@@ -218,7 +218,7 @@ Only the listing and `/connect` are federated: `/start-tunnel`, `/cancel`, `/cle
 #### Troubleshooting federation
 
 - **A device is missing from the front's listing.** An upstream that does not answer within 2 seconds
-  is left out, logged only at debug level. From the front host, run `curl http://lab-1:49151/` to
+  (less for each further hop) is left out, logged only at debug level. From the front host, run `curl http://lab-1:49151/` to
   check that the upstream is reachable and lists the device.
 - **`/connect` closes with `4404`.** No tunnel for that device was found, locally or on any upstream.
 - **`/connect` closes with `4502`.** The tunnel or the upstream was found, but connecting to it

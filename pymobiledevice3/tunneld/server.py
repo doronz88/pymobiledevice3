@@ -100,6 +100,8 @@ WS_CLOSE_CONNECT_FAILED = 4502
 WS_CLOSE_UNSUPPORTED_DATA = 1003
 WS_CLOSE_TRY_AGAIN_LATER = 1013
 
+# Total time the first tunneld of a federation gives an upstream to answer; each further hop gets
+# proportionally less, so a tunneld gives up on a dead upstream before its own caller gives up on it.
 _UPSTREAM_FETCH_TIMEOUT = 2.0
 
 # Every federated listing request carries the number of upstream hops it may still traverse.
@@ -154,13 +156,20 @@ def _tunnel_entry_key(entry: dict[str, Any]) -> tuple[Any, Any, Any]:
     return entry.get("tunnel-address"), entry.get("tunnel-port"), entry.get("interface")
 
 
-def _fetch_upstream(url: str, hops_remaining: int) -> dict[str, Any]:
-    """Fetch a tunneld listing from an upstream URL. Called in a worker thread
-    via asyncio.to_thread; raises on any error so the caller can skip the
-    upstream silently."""
-    resp = requests.get(url, timeout=_UPSTREAM_FETCH_TIMEOUT, headers={UPSTREAM_HOPS_HEADER: str(hops_remaining)})
-    resp.raise_for_status()
-    return resp.json()
+async def _fetch_upstream(url: str, hops_remaining: int) -> dict[str, Any]:
+    """Fetch a tunneld listing from an upstream URL, spending one of the ``hops_remaining`` this
+    instance was given. Raises on any error so the caller can skip the upstream silently."""
+    # clamped, as the budget comes from a request header
+    hops_remaining = min(hops_remaining, UPSTREAM_MAX_HOPS)
+    timeout = _UPSTREAM_FETCH_TIMEOUT * hops_remaining / UPSTREAM_MAX_HOPS
+
+    def fetch() -> dict[str, Any]:
+        resp = requests.get(url, timeout=timeout, headers={UPSTREAM_HOPS_HEADER: str(hops_remaining - 1)})
+        resp.raise_for_status()
+        return resp.json()
+
+    # requests' timeout does not cover the name lookup, which takes 5s for a powered-off .local host
+    return await asyncio.wait_for(asyncio.to_thread(fetch), timeout)
 
 
 async def _close_quietly(websocket: fastapi.WebSocket, code: int = 1000, reason: Optional[str] = None) -> None:
@@ -862,7 +871,7 @@ class TunneldRunner:
             upstream_urls = list(self._tunneld_core.upstream_urls)
             if upstream_urls and hops_remaining > 0:
                 results = await asyncio.gather(
-                    *(asyncio.to_thread(_fetch_upstream, url, hops_remaining - 1) for url in upstream_urls),
+                    *(_fetch_upstream(url, hops_remaining) for url in upstream_urls),
                     return_exceptions=True,
                 )
                 for url, result in zip(upstream_urls, results):
@@ -1142,7 +1151,7 @@ class TunneldRunner:
         if cached is not None and cached[0] > now:
             return cached[1]
         results = await asyncio.gather(
-            *(asyncio.to_thread(_fetch_upstream, url, hops_remaining - 1) for url in urls),
+            *(_fetch_upstream(url, hops_remaining) for url in urls),
             return_exceptions=True,
         )
         # Linux usbmuxd may report a UDID without its dashes (see TunneldCore.get_tunnel)

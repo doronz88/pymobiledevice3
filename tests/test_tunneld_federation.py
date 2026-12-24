@@ -373,3 +373,13 @@ async def test_connect_still_serves_its_own_tunnel_by_address(echo_port: int) ->
         for proc in procs:
             proc.kill()
             proc.wait(timeout=10)
+
+
+def test_hung_upstream_does_not_hide_the_tunneld_behind_it(aggregator: tuple[int, int]) -> None:
+    """The aggregator must outwait its upstream's own wait for a host that never answers."""
+    port_a, port_b = aggregator
+    with socket.create_server(("127.0.0.1", 0)) as hung:
+        requests.post(
+            f"http://127.0.0.1:{port_b}/upstream", json={"url": f"127.0.0.1:{hung.getsockname()[1]}"}, timeout=10
+        )
+        assert set(_list_tunnels(port_a)) == {UDID_B}
