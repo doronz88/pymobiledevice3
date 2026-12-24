@@ -102,7 +102,9 @@ WS_CLOSE_TRY_AGAIN_LATER = 1013
 
 # Total time the first tunneld of a federation gives an upstream to answer; each further hop gets
 # proportionally less, so a tunneld gives up on a dead upstream before its own caller gives up on it.
-_UPSTREAM_FETCH_TIMEOUT = 2.0
+# Half of it is for connecting, so a powered-off host is given up on sooner than a slow one. Must stay
+# below the client's own LIST_TUNNELS_TIMEOUT.
+_UPSTREAM_FETCH_TIMEOUT = 4.0
 
 # Every federated listing request carries the number of upstream hops it may still traverse.
 # Without it, tunnelds that register each other (A -> B -> A) recurse until the fetch timeouts
@@ -164,7 +166,9 @@ async def _fetch_upstream(url: str, hops_remaining: int) -> dict[str, Any]:
     timeout = _UPSTREAM_FETCH_TIMEOUT * hops_remaining / UPSTREAM_MAX_HOPS
 
     def fetch() -> dict[str, Any]:
-        resp = requests.get(url, timeout=timeout, headers={UPSTREAM_HOPS_HEADER: str(hops_remaining - 1)})
+        resp = requests.get(
+            url, timeout=(timeout / 2, timeout), headers={UPSTREAM_HOPS_HEADER: str(hops_remaining - 1)}
+        )
         resp.raise_for_status()
         return resp.json()
 
