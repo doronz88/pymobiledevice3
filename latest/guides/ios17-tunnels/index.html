@@ -806,6 +806,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#status-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Status page
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#from-a-virtual-machine-tart" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2813,6 +2824,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#status-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Status page
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#from-a-virtual-machine-tart" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3140,16 +3162,45 @@ the listener gains access to the services exposed over the tunnel, so only bind 
 addresses on trusted networks. Requests a browser sends on behalf of another website are refused,
 but that does not replace a trusted network.</p>
 </div>
+<h3 id="status-page">Status page<a class="headerlink" href="#status-page" title="Permanent link">&para;</a></h3>
+<p><img alt="The tunneld status page, showing devices of two hosts with their state and a button to copy the connection option" src="../../assets/screenshots/tunneld-status.webp" /></p>
+<p>Open <code>http://HOST:49151/status</code> in a browser to see every device <code>tunneld</code> holds a tunnel to: its
+model and version, whether Developer Mode is on and a DDI is mounted, whether it answers, and a
+button that copies the <code>--tunnel</code> option to reach it with. It uses the address the page was opened
+at, so it also fits a page opened from another host or through an SSH port-forward. On the front of
+a <a href="#federation-fronting-several-hosts-with-one-tunneld">federation</a> it covers the devices of all
+hosts, and names the hosts that do not answer.</p>
+<p>The details come from connecting to each device through its tunnel, which <code>tunneld</code> only does while
+the page is open: at first, and then once a minute to ask whether a DDI is mounted. A device that
+does not answer keeps its tunnel, is shown as not responding, and is tried again. Every entry of the
+<code>GET /</code> listing carries the outcome as <code>device-info</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="p">{</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"responding"</span><span class="p">,</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">    </span><span class="nt">"checked-seconds-ago"</span><span class="p">:</span><span class="w"> </span><span class="mi">12</span><span class="p">,</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">    </span><span class="nt">"udid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"00008120-000000000000000A"</span><span class="p">,</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">    </span><span class="nt">"display-name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"iPhone 14 Pro Max"</span><span class="p">,</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">    </span><span class="nt">"product-type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"iPhone15,3"</span><span class="p">,</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="w">    </span><span class="nt">"product-version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"18.6"</span><span class="p">,</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">    </span><span class="nt">"build-version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"22G86"</span><span class="p">,</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">    </span><span class="nt">"developer-mode"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">    </span><span class="nt">"ddi-mounted"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="p">}</span>
+</code></pre></div>
+<p><code>status</code> is <code>unchecked</code>, <code>checking</code>, <code>responding</code> or <code>not-responding</code>, and a value that could not be
+read is <code>null</code>. A <code>tunneld</code> that predates <code>device-info</code> leaves it out of its entries, and its devices
+are shown without details.</p>
+<p><code>GET /</code> itself never connects to a device. <code>GET /?refresh=true</code>, which the page uses, has the devices
+due for a check checked in the background, so its outcome is in a later listing.</p>
 <h3 id="from-a-virtual-machine-tart">From a virtual machine (Tart)<a class="headerlink" href="#from-a-virtual-machine-tart" title="Permanent link">&para;</a></h3>
 <p>A macOS or Linux guest, such as a <a href="https://tart.run">Tart</a> VM running CI jobs, can use the devices
 attached to its host with no USB passthrough: <code>tunneld</code> runs on the host, and the guest needs only
 <code>pymobiledevice3</code>, with no root, <code>usbmuxd</code> or pair record of its own.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># on the host</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>tunneld<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="c1"># in the guest: with Tart's default NAT network, the host is the default gateway</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="nb">export</span><span class="w"> </span><span class="nv">PYMOBILEDEVICE3_TUNNEL</span><span class="o">=</span><span class="s2">"UDID@</span><span class="k">$(</span>netstat<span class="w"> </span>-nr<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span><span class="s1">'/default/{print $2; exit}'</span><span class="k">)</span><span class="s2">"</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># on the host</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>tunneld<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="c1"># in the guest: with Tart's default NAT network, the host is the default gateway</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="nb">export</span><span class="w"> </span><span class="nv">PYMOBILEDEVICE3_TUNNEL</span><span class="o">=</span><span class="s2">"UDID@</span><span class="k">$(</span>netstat<span class="w"> </span>-nr<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span><span class="s1">'/default/{print $2; exit}'</span><span class="k">)</span><span class="s2">"</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/
 </code></pre></div>
 <p><code>--net-softnet</code> isolates the guest from the host, so <code>tunneld</code> cannot be reached that way. The
 variable applies to every command that takes <code>--tunnel</code>; commands that only speak to <code>usbmuxd</code>, such
@@ -3163,18 +3214,18 @@ leave that to the CI scheduler.</p>
 Their devices appear in its <code>GET /</code> listing, and a <code>/connect</code> for a device it does not serve itself
 is relayed to the upstream that owns it — so a client needs a route to the front <code>tunneld</code> alone,
 with no VPN and no route to each host's tunnel interface:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># on every host with devices attached</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>tunneld<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="c1"># on the one host clients can reach. Disable the monitors if devices are attached here too,</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="c1"># unless you want this instance to serve them itself: otherwise it builds its own tunnels</span>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="c1"># alongside the ones it federates, and each such device is then listed twice</span>
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>tunneld<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">    </span>--no-usb<span class="w"> </span>--no-wifi<span class="w"> </span>--no-usbmux<span class="w"> </span>--no-mobdev2<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="w">    </span>--upstream<span class="w"> </span>http://lab-1:49151<span class="w"> </span>--upstream<span class="w"> </span>http://lab-2:49151
-<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>
-<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a><span class="c1"># from anywhere: any device in the lab, addressed through the front tunneld</span>
-<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/<span class="w"> </span>--tunnel<span class="w"> </span><span class="s1">'UDID@front:49151'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1"># on every host with devices attached</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>tunneld<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="c1"># on the one host clients can reach. Disable the monitors if devices are attached here too,</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="c1"># unless you want this instance to serve them itself: otherwise it builds its own tunnels</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="c1"># alongside the ones it federates, and each such device is then listed twice</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>tunneld<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="w">    </span>--no-usb<span class="w"> </span>--no-wifi<span class="w"> </span>--no-usbmux<span class="w"> </span>--no-mobdev2<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="w">    </span>--upstream<span class="w"> </span>http://lab-1:49151<span class="w"> </span>--upstream<span class="w"> </span>http://lab-2:49151
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>
+<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="c1"># from anywhere: any device in the lab, addressed through the front tunneld</span>
+<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/<span class="w"> </span>--tunnel<span class="w"> </span><span class="s1">'UDID@front:49151'</span>
 </code></pre></div>
 <p>Upstreams are addressed as <code>HOST</code>, <code>HOST:PORT</code> or <code>http://HOST[:PORT]</code> (IPv6 in brackets), all
 stored canonically as <code>http://HOST:PORT</code> with tunneld's default port filled in. <code>https://</code> is
@@ -3190,10 +3241,11 @@ paths is listed once. Relaying costs an extra hop through the front instance's e
 negligible for control traffic, measurable on bulk transfers such as DDI mounts.</p>
 </div>
 <h4 id="managing-upstreams-at-runtime">Managing upstreams at runtime<a class="headerlink" href="#managing-upstreams-at-runtime" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1"># list, add, remove</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>curl<span class="w"> </span>http://front:49151/upstream
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://front:49151/upstream<span class="w"> </span>--json<span class="w"> </span><span class="s1">'{"url": "lab-3:49151"}'</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>curl<span class="w"> </span>-X<span class="w"> </span>DELETE<span class="w"> </span>http://front:49151/upstream<span class="w"> </span>--json<span class="w"> </span><span class="s1">'{"url": "lab-3:49151"}'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="c1"># list, add, remove</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>curl<span class="w"> </span>http://front:49151/upstream
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>curl<span class="w"> </span>http://front:49151/upstream/status<span class="w">  </span><span class="c1"># whether each one answered the latest listings</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://front:49151/upstream<span class="w"> </span>--json<span class="w"> </span><span class="s1">'{"url": "lab-3:49151"}'</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>curl<span class="w"> </span>-X<span class="w"> </span>DELETE<span class="w"> </span>http://front:49151/upstream<span class="w"> </span>--json<span class="w"> </span><span class="s1">'{"url": "lab-3:49151"}'</span>
 </code></pre></div>
 <p>Upstreams added this way are forgotten when <code>tunneld</code> restarts; use <code>--upstream</code> for permanent ones.
 Only the listing and <code>/connect</code> are federated: <code>/start-tunnel</code>, <code>/cancel</code>, <code>/clear_tunnels</code> and
@@ -3213,30 +3265,30 @@ Only the listing and <code>/connect</code> are federated: <code>/start-tunnel</c
 the cases in <a href="#when-you-still-need-a-privileged-tunneld">When you still need a privileged <code>tunneld</code></a>,
 and if you need it for more than one command, prefer running <code>tunneld</code>. A manual tunnel prints an
 <code>--rsd HOST PORT</code> option to pass to later commands.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="c1"># Optional for remote-pairing devices.</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>pair
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="c1"># iOS 17.4+ (lockdown tunnel, over USB)</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>lockdown<span class="w"> </span>start-tunnel
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>
-<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="c1"># Optional: allow Wi-Fi connections over lockdown</span>
-<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>pymobiledevice3<span class="w"> </span>lockdown<span class="w"> </span>wifi-connections<span class="w"> </span>on
-<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>
-<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="c1"># RemotePairing tunnel: the only manual option for iOS 17.0-17.3.</span>
-<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="c1"># Add `-t wifi` to tunnel over Wi-Fi instead of USB.</span>
-<a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>start-tunnel
-<a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a>
-<a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a><span class="c1"># macOS, no sudo: publishes Apple's own remoted tunnel instead of creating one.</span>
-<a id="__codelineno-10-15" name="__codelineno-10-15" href="#__codelineno-10-15"></a><span class="c1"># It competes with remoted for the device; see "Native remoted tunnel" in the</span>
-<a id="__codelineno-10-16" name="__codelineno-10-16" href="#__codelineno-10-16"></a><span class="c1"># network stacks guide.</span>
-<a id="__codelineno-10-17" name="__codelineno-10-17" href="#__codelineno-10-17"></a>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>start-tunnel<span class="w"> </span>--native
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="c1"># Optional for remote-pairing devices.</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>pair
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="c1"># iOS 17.4+ (lockdown tunnel, over USB)</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>lockdown<span class="w"> </span>start-tunnel
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="c1"># Optional: allow Wi-Fi connections over lockdown</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a>pymobiledevice3<span class="w"> </span>lockdown<span class="w"> </span>wifi-connections<span class="w"> </span>on
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a>
+<a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="c1"># RemotePairing tunnel: the only manual option for iOS 17.0-17.3.</span>
+<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="c1"># Add `-t wifi` to tunnel over Wi-Fi instead of USB.</span>
+<a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a>sudo<span class="w"> </span>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>start-tunnel
+<a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a>
+<a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="c1"># macOS, no sudo: publishes Apple's own remoted tunnel instead of creating one.</span>
+<a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="c1"># It competes with remoted for the device; see "Native remoted tunnel" in the</span>
+<a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="c1"># network stacks guide.</span>
+<a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a>pymobiledevice3<span class="w"> </span>remote<span class="w"> </span>start-tunnel<span class="w"> </span>--native
 </code></pre></div>
 <p>Example output:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>Interface: utun6
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>RSD Address: fd7b:e5b:6f53::1
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>RSD Port: 64337
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>Use the following connection option:
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>--rsd fd7b:e5b:6f53::1 64337
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>Interface: utun6
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>RSD Address: fd7b:e5b:6f53::1
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>RSD Port: 64337
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>Use the following connection option:
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a>--rsd fd7b:e5b:6f53::1 64337
 </code></pre></div>
 <p>The classic tunnel creation command must run with elevated privileges because it creates a virtual
 network interface (a TUN device, shown as <code>utunN</code> on macOS). The native path (<code>--native</code>, macOS) is the exception: it rides Apple's
@@ -3251,7 +3303,7 @@ needs root to suspend <code>remoted</code>).</p>
 <p class="admonition-title">Bootstrap the RemotePairing record over USB (no Trust dialog)</p>
 <p><code>remote start-tunnel</code> (the RSD/Wi-Fi path) needs a RemotePairing pair record. You can create it
 over USB, promptlessly, via the <code>com.apple.dt.remotepairingdeviced.lockdown</code> control channel:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>pymobiledevice3<span class="w"> </span>lockdown<span class="w"> </span>remotepairing<span class="w"> </span>--pair
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>pymobiledevice3<span class="w"> </span>lockdown<span class="w"> </span>remotepairing<span class="w"> </span>--pair
 </code></pre></div>
 <p>Because this runs over the already-trusted lockdownd (USB) transport, pairing is promptless (no
 on-device Trust dialog) and writes the same pair record <code>remote start-tunnel</code> / <code>remote pair</code> use.
@@ -3273,7 +3325,7 @@ See <a href="../../internals/remotexpc/#wi-fi">RemoteXPC: Wi-Fi</a> for how the 
 explicitly to <strong>force</strong> the no-root in-process tunnel and skip the automatic native/<code>tunneld</code>
 fallback (iOS 17.0-17.3) — any establishment failure is then surfaced as an error rather than
 masked:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/<span class="w"> </span>--userspace
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/<span class="w"> </span>--userspace
 </code></pre></div>
 <p>Requirements:</p>
 <ul>
@@ -3290,12 +3342,12 @@ masked:</p>
   It is never tried implicitly: a device <code>usbmuxd</code> cannot see still fails at once without
   <code>--remotepairing</code>.</li>
 </ul>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>screenshot<span class="w"> </span>--remotepairing<span class="w"> </span>--udid<span class="w"> </span>&lt;RECORD-ID&gt;<span class="w"> </span>screen.png
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>screenshot<span class="w"> </span>--remotepairing<span class="w"> </span>--udid<span class="w"> </span>&lt;RECORD-ID&gt;<span class="w"> </span>screen.png
 </code></pre></div>
 <p>Where bonjour does not reach the device, e.g. over a VPN, <code>--remotepairing-host HOST[:PORT]</code>
   (or <code>PYMOBILEDEVICE3_REMOTEPAIRING_HOST</code>) connects to it at that address instead. PORT defaults
   to 49152.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>screenshot<span class="w"> </span>--remotepairing-host<span class="w"> </span><span class="m">192</span>.0.2.1<span class="w"> </span>screen.png
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>screenshot<span class="w"> </span>--remotepairing-host<span class="w"> </span><span class="m">192</span>.0.2.1<span class="w"> </span>screen.png
 </code></pre></div>
 <p>What works over the userspace tunnel: the host-initiated developer services (<code>dvt</code>, <code>fetch-symbols</code>,
 <code>core-device …</code>), and the device-initiated AV/HID paths — <code>display serve-web</code>, <code>display serve-vnc</code>,
@@ -3318,45 +3370,45 @@ limitation above applies equally to the Python API.</p>
 <p>Bonjour only finds a network-paired device on the same local network. To reach one at an address you
 already know, for example over a VPN, give <code>UserspaceRsdTunnel</code> that address (the library side of
 <code>--remotepairing-host</code>):</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pymobiledevice3.remote.userspace_tunnel</span><span class="w"> </span><span class="kn">import</span> <span class="n">UserspaceRsdTunnel</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="k">async</span> <span class="k">with</span> <span class="n">UserspaceRsdTunnel</span><span class="p">(</span><span class="n">serial</span><span class="o">=</span><span class="n">udid</span><span class="p">,</span> <span class="n">remotepairing_address</span><span class="o">=</span><span class="p">(</span><span class="s2">"192.0.2.1"</span><span class="p">,</span> <span class="mi">49152</span><span class="p">))</span> <span class="k">as</span> <span class="n">rsd</span><span class="p">:</span>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>    <span class="o">...</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pymobiledevice3.remote.userspace_tunnel</span><span class="w"> </span><span class="kn">import</span> <span class="n">UserspaceRsdTunnel</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="k">async</span> <span class="k">with</span> <span class="n">UserspaceRsdTunnel</span><span class="p">(</span><span class="n">serial</span><span class="o">=</span><span class="n">udid</span><span class="p">,</span> <span class="n">remotepairing_address</span><span class="o">=</span><span class="p">(</span><span class="s2">"192.0.2.1"</span><span class="p">,</span> <span class="mi">49152</span><span class="p">))</span> <span class="k">as</span> <span class="n">rsd</span><span class="p">:</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>    <span class="o">...</span>
 </code></pre></div>
 <p>The device must already be paired for the network (<code>pymobiledevice3 lockdown remotepairing --pair</code> over
 USB), and its RemotePairing port is the one bonjour advertises on the local network (<code>49152</code> is common,
 not guaranteed). <code>serial</code> names the RemotePairing record, as with <code>--udid</code>.</p>
 <p>The connection must open within 5 seconds. For a slower link, pass a <code>provider_factory</code> that connects with
 a longer timeout instead; with it set, <code>serial</code>, <code>autopair</code> and <code>remotepairing_fallback</code> are ignored:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pymobiledevice3.remote.tunnel_service</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_core_device_tunnel_service_using_remotepairing</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pymobiledevice3.remote.userspace_tunnel</span><span class="w"> </span><span class="kn">import</span> <span class="n">TunnelProvider</span><span class="p">,</span> <span class="n">UserspaceRsdTunnel</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">provider</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">TunnelProvider</span><span class="p">:</span>
-<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>    <span class="n">service</span> <span class="o">=</span> <span class="k">await</span> <span class="n">create_core_device_tunnel_service_using_remotepairing</span><span class="p">(</span>
-<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>        <span class="n">udid</span><span class="p">,</span> <span class="s2">"192.0.2.1"</span><span class="p">,</span> <span class="mi">49152</span><span class="p">,</span> <span class="n">connect_timeout</span><span class="o">=</span><span class="mi">10</span>
-<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>    <span class="p">)</span>
-<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a>    <span class="k">return</span> <span class="n">TunnelProvider</span><span class="p">(</span><span class="n">service</span><span class="p">)</span>
-<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a>
-<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a>
-<a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a><span class="k">async</span> <span class="k">with</span> <span class="n">UserspaceRsdTunnel</span><span class="p">(</span><span class="n">provider_factory</span><span class="o">=</span><span class="n">provider</span><span class="p">)</span> <span class="k">as</span> <span class="n">rsd</span><span class="p">:</span>
-<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a>    <span class="o">...</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pymobiledevice3.remote.tunnel_service</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_core_device_tunnel_service_using_remotepairing</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pymobiledevice3.remote.userspace_tunnel</span><span class="w"> </span><span class="kn">import</span> <span class="n">TunnelProvider</span><span class="p">,</span> <span class="n">UserspaceRsdTunnel</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">provider</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">TunnelProvider</span><span class="p">:</span>
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>    <span class="n">service</span> <span class="o">=</span> <span class="k">await</span> <span class="n">create_core_device_tunnel_service_using_remotepairing</span><span class="p">(</span>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a>        <span class="n">udid</span><span class="p">,</span> <span class="s2">"192.0.2.1"</span><span class="p">,</span> <span class="mi">49152</span><span class="p">,</span> <span class="n">connect_timeout</span><span class="o">=</span><span class="mi">10</span>
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a>    <span class="p">)</span>
+<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a>    <span class="k">return</span> <span class="n">TunnelProvider</span><span class="p">(</span><span class="n">service</span><span class="p">)</span>
+<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a>
+<a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a>
+<a id="__codelineno-18-12" name="__codelineno-18-12" href="#__codelineno-18-12"></a><span class="k">async</span> <span class="k">with</span> <span class="n">UserspaceRsdTunnel</span><span class="p">(</span><span class="n">provider_factory</span><span class="o">=</span><span class="n">provider</span><span class="p">)</span> <span class="k">as</span> <span class="n">rsd</span><span class="p">:</span>
+<a id="__codelineno-18-13" name="__codelineno-18-13" href="#__codelineno-18-13"></a>    <span class="o">...</span>
 </code></pre></div>
 <h2 id="use-tunnel-details-in-commands">Use tunnel details in commands<a class="headerlink" href="#use-tunnel-details-in-commands" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="c1"># Default: no flag, no root — an in-process userspace tunnel is established automatically</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="c1"># Force the no-root tunnel (skip the automatic tunneld fallback)</span>
-<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/<span class="w"> </span>--userspace
-<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>
-<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="c1"># Use a running tunneld ('' = pick automatically, or pass a UDID)</span>
-<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/<span class="w"> </span>--tunnel<span class="w"> </span><span class="s1">''</span>
-<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a>
-<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a><span class="c1"># Use manual RSD connection details (from `start-tunnel`)</span>
-<a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/<span class="w"> </span>--rsd<span class="w"> </span>fd7b:e5b:6f53::1<span class="w"> </span><span class="m">64337</span>
-<a id="__codelineno-18-12" name="__codelineno-18-12" href="#__codelineno-18-12"></a>
-<a id="__codelineno-18-13" name="__codelineno-18-13" href="#__codelineno-18-13"></a><span class="c1"># Non-developer command over a running tunneld</span>
-<a id="__codelineno-18-14" name="__codelineno-18-14" href="#__codelineno-18-14"></a>pymobiledevice3<span class="w"> </span>syslog<span class="w"> </span>live<span class="w"> </span>--tunnel<span class="w"> </span><span class="s1">''</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="c1"># Default: no flag, no root — an in-process userspace tunnel is established automatically</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="c1"># Force the no-root tunnel (skip the automatic tunneld fallback)</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/<span class="w"> </span>--userspace
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="c1"># Use a running tunneld ('' = pick automatically, or pass a UDID)</span>
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/<span class="w"> </span>--tunnel<span class="w"> </span><span class="s1">''</span>
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a>
+<a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a><span class="c1"># Use manual RSD connection details (from `start-tunnel`)</span>
+<a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a>pymobiledevice3<span class="w"> </span>developer<span class="w"> </span>dvt<span class="w"> </span>ls<span class="w"> </span>/<span class="w"> </span>--rsd<span class="w"> </span>fd7b:e5b:6f53::1<span class="w"> </span><span class="m">64337</span>
+<a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a>
+<a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a><span class="c1"># Non-developer command over a running tunneld</span>
+<a id="__codelineno-19-14" name="__codelineno-19-14" href="#__codelineno-19-14"></a>pymobiledevice3<span class="w"> </span>syslog<span class="w"> </span>live<span class="w"> </span>--tunnel<span class="w"> </span><span class="s1">''</span>
 </code></pre></div>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <ul>
