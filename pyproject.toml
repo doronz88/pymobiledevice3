@@ -146,6 +146,7 @@ package-data = { "pymobiledevice3" = [
     "resources/serve_web/viewer.html",
     "resources/serve_web/viewer.css",
     "resources/serve_web/viewer.js",
+    "resources/tunneld/status.html",
 ] }
 
 [tool.setuptools.packages.find]

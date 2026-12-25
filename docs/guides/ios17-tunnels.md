@@ -168,6 +168,43 @@ as `ssh -L 49151:127.0.0.1:49151 lab-mac`, where the `@` form does the same on t
     addresses on trusted networks. Requests a browser sends on behalf of another website are refused,
     but that does not replace a trusted network.
 
+### Status page
+
+![The tunneld status page, showing devices of two hosts with their state and a button to copy the connection option](../assets/screenshots/tunneld-status.webp)
+
+Open `http://HOST:49151/status` in a browser to see every device `tunneld` holds a tunnel to: its
+model and version, whether Developer Mode is on and a DDI is mounted, whether it answers, and a
+button that copies the `--tunnel` option to reach it with. It uses the address the page was opened
+at, so it also fits a page opened from another host or through an SSH port-forward. On the front of
+a [federation](#federation-fronting-several-hosts-with-one-tunneld) it covers the devices of all
+hosts, and names the hosts that do not answer.
+
+The details come from connecting to each device through its tunnel, which `tunneld` only does while
+the page is open: at first, and then once a minute to ask whether a DDI is mounted. A device that
+does not answer keeps its tunnel, is shown as not responding, and is tried again. Every entry of the
+`GET /` listing carries the outcome as `device-info`:
+
+```json
+{
+    "status": "responding",
+    "checked-seconds-ago": 12,
+    "udid": "00008120-000000000000000A",
+    "display-name": "iPhone 14 Pro Max",
+    "product-type": "iPhone15,3",
+    "product-version": "18.6",
+    "build-version": "22G86",
+    "developer-mode": true,
+    "ddi-mounted": false
+}
+```
+
+`status` is `unchecked`, `checking`, `responding` or `not-responding`, and a value that could not be
+read is `null`. A `tunneld` that predates `device-info` leaves it out of its entries, and its devices
+are shown without details.
+
+`GET /` itself never connects to a device. `GET /?refresh=true`, which the page uses, has the devices
+due for a check checked in the background, so its outcome is in a later listing.
+
 ### From a virtual machine (Tart)
 
 A macOS or Linux guest, such as a [Tart](https://tart.run) VM running CI jobs, can use the devices
@@ -233,6 +270,7 @@ the relay and address it directly, which saves a hop.
 ```shell
 # list, add, remove
 curl http://front:49151/upstream
+curl http://front:49151/upstream/status  # whether each one answered the latest listings
 curl -X POST http://front:49151/upstream --json '{"url": "lab-3:49151"}'
 curl -X DELETE http://front:49151/upstream --json '{"url": "lab-3:49151"}'
 ```

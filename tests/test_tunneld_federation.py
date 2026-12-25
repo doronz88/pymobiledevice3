@@ -32,14 +32,19 @@ TUNNELD_SCRIPT = (
     "from typing import Any, cast\n"
     "from pymobiledevice3.remote.common import TunnelProtocol\n"
     "from pymobiledevice3.remote.tunnel_service import TunnelResult\n"
+    "from pymobiledevice3.tunneld.device_probe import DeviceProbe\n"
     "from pymobiledevice3.tunneld.server import TunneldRunner, TunnelTask\n"
+    "class FakeProbe(DeviceProbe):\n"
+    "    refreshes = 0\n"
+    "    def request_refresh(self): self.refreshes += 1\n"
+    "    def as_dict(self): return {'status': 'responding', 'refreshes': self.refreshes}\n"
     "port, udid, tunnel_port, upstreams = int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4]\n"
     "tunnel_address = sys.argv[5]\n"
     "runner = TunneldRunner('127.0.0.1', port, usb_monitor=False, wifi_monitor=False, "
     "usbmux_monitor=False, mobdev2_monitor=False, upstreams=[u for u in upstreams.split(',') if u])\n"
     "if udid:\n"
     "    runner._tunneld_core.tunnel_tasks[f'fake-{udid}'] = TunnelTask(\n"
-    "        task=cast(Any, None), udid=udid,\n"
+    "        task=cast(Any, None), udid=udid, probe=FakeProbe(tunnel_address, tunnel_port),\n"
     "        tunnel=TunnelResult(interface=f'fake-{udid}', address=tunnel_address, port=tunnel_port,\n"
     "                            protocol=TunnelProtocol.TCP, client=cast(Any, None)))\n"
     "runner._run_app()\n"
@@ -189,6 +194,20 @@ def test_local_entries_report_no_origin(federated_pair: tuple[int, int]) -> None
     """An instance's own tunnels carry a null origin: its /connect reaches them directly."""
     port_a, _ = federated_pair
     assert _list_tunnels(port_a)[UDID_A][0]["origin"] is None
+
+
+def test_device_info_comes_from_the_host_holding_the_tunnel(aggregator: tuple[int, int]) -> None:
+    """Only that host can reach the device; the ones in front pass on what it found."""
+    port_a, _ = aggregator
+    assert _list_tunnels(port_a)[UDID_B][0]["device-info"] == {"status": "responding", "refreshes": 0}
+
+
+def test_only_a_refresh_has_devices_checked_again(aggregator: tuple[int, int]) -> None:
+    """Commands list the tunnels all the time, and must not cause traffic to every device."""
+    port_a, _ = aggregator
+    resp = requests.get(f"http://127.0.0.1:{port_a}/?refresh=true", timeout=30)
+    assert resp.json()[UDID_B][0]["device-info"]["refreshes"] == 1
+    assert _list_tunnels(port_a)[UDID_B][0]["device-info"]["refreshes"] == 1
 
 
 async def _close_writer(writer: asyncio.StreamWriter, dialer: TunneldConnectDialer) -> None:
@@ -424,6 +443,39 @@ async def test_foreign_page_is_refused(aggregator: tuple[int, int]) -> None:
     assert resp.status_code == 403
     with pytest.raises(ConnectionError, match="HTTP 403"):
         await ws_connect("127.0.0.1", port_a, UDID_B, extra_headers=[(b"Origin", b"http://evil.example")])
+
+
+def test_status_page_can_be_linked_to(aggregator: tuple[int, int]) -> None:
+    """Unlike everything else tunneld serves, as it is a static file."""
+    port_a, _ = aggregator
+    linked = {"Sec-Fetch-Site": "cross-site"}
+    resp = requests.get(f"http://127.0.0.1:{port_a}/status", headers=linked, timeout=10)
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/html")
+    assert requests.get(f"http://127.0.0.1:{port_a}", headers=linked, timeout=10).status_code == 403
+
+
+def test_status_page_carries_the_project_logo(aggregator: tuple[int, int]) -> None:
+    port_a, _ = aggregator
+    html = requests.get(f"http://127.0.0.1:{port_a}/status", timeout=10).text
+    assert '<link rel="icon" type="image/png" href="/logo.png">' in html
+    assert '<img class="logo" src="/logo.png" alt="">' in html
+    logo = requests.get(f"http://127.0.0.1:{port_a}/logo.png", timeout=10)
+    assert logo.headers["content-type"] == "image/png"
+    assert logo.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_upstream_status_tells_the_one_that_is_down(aggregator: tuple[int, int]) -> None:
+    port_a, port_b = aggregator
+    down = f"http://127.0.0.1:{_unused_port()}"
+    requests.post(f"http://127.0.0.1:{port_a}/upstream", json={"url": down}, timeout=10)
+    for _ in range(2):
+        _list_tunnels(port_a)
+    statuses = requests.get(f"http://127.0.0.1:{port_a}/upstream/status", timeout=10).json()
+    assert {status["url"]: status["answering"] for status in statuses} == {
+        f"http://127.0.0.1:{port_b}": True,
+        down: False,
+    }
 
 
 def test_failing_upstream_is_skipped_until_it_answers() -> None:
