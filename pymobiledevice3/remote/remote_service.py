@@ -15,7 +15,7 @@ from pymobiledevice3.services.mobile_image_mounter import LATEST_DDI_BUILD_ID, P
 DDI_MOUNT_PATH = "/System/Developer"
 
 
-async def _mounted_ddi_build(rsd: RemoteServiceDiscoveryService) -> Optional[str]:
+async def mounted_ddi_build(rsd: RemoteServiceDiscoveryService) -> Optional[str]:
     """Build id of the mounted DeveloperDiskImage: ``None`` if none is mounted, ``""`` if unreported."""
     async with PersonalizedImageMounter(lockdown=rsd) as mounter:
         images = await mounter.copy_devices()
@@ -34,7 +34,7 @@ async def _explain_missing_service(
         return error
     first_build, last_build = DDI_SERVICES[service_name]
     try:
-        mounted_build = await _mounted_ddi_build(rsd)
+        mounted_build = await mounted_ddi_build(rsd)
     except (PyMobileDevice3Exception, OSError):
         # Could not tell what is mounted: the plain error is still true
         return error

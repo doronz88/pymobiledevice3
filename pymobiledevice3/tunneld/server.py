@@ -63,6 +63,7 @@ from pymobiledevice3.remote.tunnel_service import (
 )
 from pymobiledevice3.remote.utils import get_rsds, stop_remoted
 from pymobiledevice3.tunneld.api import TUNNELD_DEFAULT_ADDRESS, is_loopback
+from pymobiledevice3.tunneld.device_probe import DeviceProbe
 from pymobiledevice3.utils import asyncio_print_traceback
 from pymobiledevice3.utils import current_task_name as _current_task_name
 
@@ -163,7 +164,7 @@ def _tunnel_entry_key(entry: dict[str, Any]) -> tuple[Any, Any, Any]:
     return entry.get("tunnel-address"), entry.get("tunnel-port"), entry.get("interface")
 
 
-async def _fetch_upstream(url: str, hops_remaining: int) -> dict[str, Any]:
+async def _fetch_upstream(url: str, hops_remaining: int, refresh: bool = False) -> dict[str, Any]:
     """Fetch a tunneld listing from an upstream URL, spending one of the ``hops_remaining`` this
     instance was given. Raises on any error, for the caller to skip the upstream."""
     # clamped, as the budget comes from a request header
@@ -172,7 +173,10 @@ async def _fetch_upstream(url: str, hops_remaining: int) -> dict[str, Any]:
 
     def fetch() -> dict[str, Any]:
         resp = requests.get(
-            url, timeout=(timeout / 2, timeout), headers={UPSTREAM_HOPS_HEADER: str(hops_remaining - 1)}
+            url,
+            params={"refresh": "true"} if refresh else None,
+            timeout=(timeout / 2, timeout),
+            headers={UPSTREAM_HOPS_HEADER: str(hops_remaining - 1)},
         )
         resp.raise_for_status()
         return resp.json()
@@ -287,6 +291,7 @@ class TunnelTask:
     task: asyncio.Task[None]
     udid: Optional[str] = None
     tunnel: Optional[TunnelResult] = None
+    probe: Optional[DeviceProbe] = None
 
 
 class TunneldCore:
@@ -680,7 +685,13 @@ class TunneldCore:
                         # avoid sending another message if succeeded
                         queue = None
                     logger.info(f"[{_current_task_name()}] Created tunnel --rsd {tun.address} {tun.port}")
-                    await tun.client.wait_closed()
+                    probe = entry.probe = DeviceProbe(tun.address, tun.port)
+                    try:
+                        await tun.client.wait_closed()
+                    finally:
+                        # first, so that no request starts another check
+                        entry.probe = None
+                        await probe.close()
                 else:
                     bailed_out = True
                     logger.debug(
@@ -906,29 +917,37 @@ class TunneldRunner:
         @self._app.get("/")
         async def list_tunnels(
             hops_remaining: int = fastapi.Header(default=UPSTREAM_MAX_HOPS, alias=UPSTREAM_HOPS_HEADER),
+            refresh: bool = False,
         ) -> dict[str, list[dict[str, Any]]]:
             """Retrieve the available tunnels and format them as {UUID: TUNNEL_ADDRESS}.
             Listings from any registered upstream tunnelds (see POST /upstream) are
             fetched in parallel and merged into the response, up to ``hops_remaining``
-            levels of federation (see UPSTREAM_HOPS_HEADER)."""
+            levels of federation (see UPSTREAM_HOPS_HEADER).
+
+            Never waits for a device: ``device-info`` is what its last check found. Devices are only
+            checked upon ``refresh``, in the background, for a later request to report."""
             tunnels: dict[str, list[dict[str, Any]]] = {}
             for ip, active_tunnel in self._tunneld_core.tunnel_tasks.items():
                 if (active_tunnel.udid is None) or (active_tunnel.tunnel is None):
                     continue
                 if active_tunnel.udid not in tunnels:
                     tunnels[active_tunnel.udid] = []
+                probe = active_tunnel.probe
+                if refresh and probe is not None:
+                    probe.request_refresh()
                 tunnels[active_tunnel.udid].append({
                     "tunnel-address": active_tunnel.tunnel.address,
                     "tunnel-port": active_tunnel.tunnel.port,
                     "interface": ip,
                     "auxiliary-metadata": active_tunnel.tunnel.auxiliary_metadata,
+                    "device-info": None if probe is None else probe.as_dict(),
                     # served by this instance: its /connect reaches the device directly
                     "origin": None,
                 })
 
             now = time.monotonic()
             self._upstream_owners = {key: owner for key, owner in self._upstream_owners.items() if owner[0] > now}
-            for url, listing in await self._query_upstreams(hops_remaining):
+            for url, listing in await self._query_upstreams(hops_remaining, refresh):
                 for udid, entries in listing.items():
                     merged = tunnels.setdefault(udid, [])
                     # a cycle (or two upstreams federating a third) reports the same tunnel
@@ -1186,7 +1205,7 @@ class TunneldRunner:
                 await writer.wait_closed()
             await _close_quietly(websocket)
 
-    async def _query_upstreams(self, hops_remaining: int) -> list[tuple[str, dict[str, Any]]]:
+    async def _query_upstreams(self, hops_remaining: int, refresh: bool = False) -> list[tuple[str, dict[str, Any]]]:
         """The listing of every registered upstream that answers, skipping those known to be down."""
         hops_remaining = min(hops_remaining, UPSTREAM_MAX_HOPS)
         if hops_remaining <= 0:
@@ -1196,7 +1215,9 @@ class TunneldRunner:
             for url in sorted(self._tunneld_core.upstream_urls)
             if (url, hops_remaining) not in self._upstream_probes
         ]
-        results = await asyncio.gather(*(_fetch_upstream(url, hops_remaining) for url in urls), return_exceptions=True)
+        results = await asyncio.gather(
+            *(_fetch_upstream(url, hops_remaining, refresh) for url in urls), return_exceptions=True
+        )
         listings: list[tuple[str, dict[str, Any]]] = []
         for url, result in zip(urls, results):
             key = (url, hops_remaining)

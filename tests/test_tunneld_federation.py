@@ -32,14 +32,19 @@ TUNNELD_SCRIPT = (
     "from typing import Any, cast\n"
     "from pymobiledevice3.remote.common import TunnelProtocol\n"
     "from pymobiledevice3.remote.tunnel_service import TunnelResult\n"
+    "from pymobiledevice3.tunneld.device_probe import DeviceProbe\n"
     "from pymobiledevice3.tunneld.server import TunneldRunner, TunnelTask\n"
+    "class FakeProbe(DeviceProbe):\n"
+    "    refreshes = 0\n"
+    "    def request_refresh(self): self.refreshes += 1\n"
+    "    def as_dict(self): return {'status': 'responding', 'refreshes': self.refreshes}\n"
     "port, udid, tunnel_port, upstreams = int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4]\n"
     "tunnel_address = sys.argv[5]\n"
     "runner = TunneldRunner('127.0.0.1', port, usb_monitor=False, wifi_monitor=False, "
     "usbmux_monitor=False, mobdev2_monitor=False, upstreams=[u for u in upstreams.split(',') if u])\n"
     "if udid:\n"
     "    runner._tunneld_core.tunnel_tasks[f'fake-{udid}'] = TunnelTask(\n"
-    "        task=cast(Any, None), udid=udid,\n"
+    "        task=cast(Any, None), udid=udid, probe=FakeProbe(tunnel_address, tunnel_port),\n"
     "        tunnel=TunnelResult(interface=f'fake-{udid}', address=tunnel_address, port=tunnel_port,\n"
     "                            protocol=TunnelProtocol.TCP, client=cast(Any, None)))\n"
     "runner._run_app()\n"
@@ -189,6 +194,20 @@ def test_local_entries_report_no_origin(federated_pair: tuple[int, int]) -> None
     """An instance's own tunnels carry a null origin: its /connect reaches them directly."""
     port_a, _ = federated_pair
     assert _list_tunnels(port_a)[UDID_A][0]["origin"] is None
+
+
+def test_device_info_comes_from_the_host_holding_the_tunnel(aggregator: tuple[int, int]) -> None:
+    """Only that host can reach the device; the ones in front pass on what it found."""
+    port_a, _ = aggregator
+    assert _list_tunnels(port_a)[UDID_B][0]["device-info"] == {"status": "responding", "refreshes": 0}
+
+
+def test_only_a_refresh_has_devices_checked_again(aggregator: tuple[int, int]) -> None:
+    """Commands list the tunnels all the time, and must not cause traffic to every device."""
+    port_a, _ = aggregator
+    resp = requests.get(f"http://127.0.0.1:{port_a}/?refresh=true", timeout=30)
+    assert resp.json()[UDID_B][0]["device-info"]["refreshes"] == 1
+    assert _list_tunnels(port_a)[UDID_B][0]["device-info"]["refreshes"] == 1
 
 
 async def _close_writer(writer: asyncio.StreamWriter, dialer: TunneldConnectDialer) -> None:
