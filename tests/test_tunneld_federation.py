@@ -445,6 +445,39 @@ async def test_foreign_page_is_refused(aggregator: tuple[int, int]) -> None:
         await ws_connect("127.0.0.1", port_a, UDID_B, extra_headers=[(b"Origin", b"http://evil.example")])
 
 
+def test_status_page_can_be_linked_to(aggregator: tuple[int, int]) -> None:
+    """Unlike everything else tunneld serves, as it is a static file."""
+    port_a, _ = aggregator
+    linked = {"Sec-Fetch-Site": "cross-site"}
+    resp = requests.get(f"http://127.0.0.1:{port_a}/status", headers=linked, timeout=10)
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/html")
+    assert requests.get(f"http://127.0.0.1:{port_a}", headers=linked, timeout=10).status_code == 403
+
+
+def test_status_page_carries_the_project_logo(aggregator: tuple[int, int]) -> None:
+    port_a, _ = aggregator
+    html = requests.get(f"http://127.0.0.1:{port_a}/status", timeout=10).text
+    assert '<link rel="icon" type="image/png" href="/logo.png">' in html
+    assert '<img class="logo" src="/logo.png" alt="">' in html
+    logo = requests.get(f"http://127.0.0.1:{port_a}/logo.png", timeout=10)
+    assert logo.headers["content-type"] == "image/png"
+    assert logo.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_upstream_status_tells_the_one_that_is_down(aggregator: tuple[int, int]) -> None:
+    port_a, port_b = aggregator
+    down = f"http://127.0.0.1:{_unused_port()}"
+    requests.post(f"http://127.0.0.1:{port_a}/upstream", json={"url": down}, timeout=10)
+    for _ in range(2):
+        _list_tunnels(port_a)
+    statuses = requests.get(f"http://127.0.0.1:{port_a}/upstream/status", timeout=10).json()
+    assert {status["url"]: status["answering"] for status in statuses} == {
+        f"http://127.0.0.1:{port_b}": True,
+        down: False,
+    }
+
+
 def test_failing_upstream_is_skipped_until_it_answers() -> None:
     """Requests must not keep waiting for a powered-off host, nor need a restart once it is back."""
     healthy = False

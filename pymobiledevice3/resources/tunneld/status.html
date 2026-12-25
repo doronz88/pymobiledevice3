@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>pymobiledevice3 tunneld</title>
+<meta name="viewport" content="width=device-width">
+<link rel="icon" type="image/png" href="/logo.png">
+<style>
+:root {
+  color-scheme: light dark;
+  --ground: #f1f1ef; --card: #fff; --ink: #0a0a0a; --paper: #fff; --dim: #55555a; --line: #d9d9d9;
+  --good: #0b7a46; --good-bg: #dcf5e6; --warn: #8a4b00; --warn-bg: #ffecc9;
+  --bad: #b3261e; --bad-bg: #fde2df; --off: #55555a; --off-bg: #e6e6e6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #111; --card: #1d1d1f; --ink: #f2f2f2; --paper: #0b0b0b; --dim: #a9a9a9; --line: #333;
+    --good: #5fd99a; --good-bg: #123322; --warn: #ffc164; --warn-bg: #3a2806;
+    --bad: #ff8f85; --bad-bg: #3d1512; --off: #b4b4b8; --off-bg: #2e2e30;
+  }
+}
+* { box-sizing: border-box; min-width: 0; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 1240px; margin: auto; padding: clamp(18px, 3vw, 40px) max(16px, 3vw); }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+[hidden] { display: none !important; }
+header { display: flex; align-items: center; gap: 16px; }
+.logo { flex: none; height: 64px; width: auto; }
+h1 { font-size: clamp(26px, 3.4vw, 34px); line-height: 1.1; margin: 0; letter-spacing: -.01em; }
+.how { margin: 6px 0 0; color: var(--dim); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+#hosts { display: flex; flex-wrap: wrap; gap: 8px; }
+#hosts button {
+  min-height: 44px; padding: 6px 14px; border-radius: 22px; border: 1px solid var(--line);
+  background: var(--card); cursor: pointer; font-size: 15px; overflow-wrap: anywhere;
+}
+#hosts b { font-weight: 500; color: var(--dim); margin-left: 5px; }
+#hosts [aria-pressed=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+#hosts [aria-pressed=true] b { color: inherit; }
+#filter {
+  flex: 1 1 200px; max-width: 320px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line);
+  border-radius: 22px; background: var(--card);
+}
+.alert {
+  margin-top: 14px; padding: 12px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn);
+  font-size: 15px; overflow-wrap: anywhere;
+}
+#devices {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px;
+  margin-top: 18px; align-items: start;
+}
+.card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.head { display: flex; gap: 16px; align-items: center; }
+.picture { flex: none; width: 58px; --from: #d4d4d6; --to: #8e8e93; }
+.picture svg { display: block; width: 100%; height: auto; }
+.good .picture { --from: #7be0a8; --to: #0b7a46; }
+.warn .picture { --from: #ffd487; --to: #d98200; }
+.bad .picture { --from: #ffaea6; --to: #b3261e; }
+.badge {
+  display: inline-block; font-size: 13px; font-weight: 650; padding: 3px 10px; border-radius: 12px;
+  margin-bottom: 6px; background: var(--off-bg); color: var(--off);
+}
+.good .badge { background: var(--good-bg); color: var(--good); }
+.warn .badge { background: var(--warn-bg); color: var(--warn); }
+.bad .badge { background: var(--bad-bg); color: var(--bad); }
+h2 { font-size: 20px; line-height: 1.2; margin: 0; overflow-wrap: anywhere; }
+.sub { color: var(--dim); font-size: 15px; margin: 3px 0 0; overflow-wrap: anywhere; }
+.udid { font: 12px ui-monospace, Menlo, Consolas, monospace; color: var(--dim); margin: 4px 0 0; overflow-wrap: anywhere; }
+.age { font-size: 14px; color: var(--good); margin: 4px 0 0; }
+.bad .age { color: var(--bad); }
+.facts { display: flex; gap: 10px; }
+.facts div { flex: 1 1 0; padding: 9px 12px; border-radius: 12px; background: var(--ground); font-size: 13px; color: var(--dim); }
+.facts b { display: block; font-size: 16px; font-weight: 650; color: var(--off); }
+.facts .yes { color: var(--good); }
+.facts .no { color: var(--warn); }
+.hint { margin: 0; font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
+.actions { display: grid; gap: 8px; }
+.copy {
+  min-height: 48px; border: 1.5px solid var(--ink); border-radius: 12px; background: var(--ink); color: var(--paper);
+  font-weight: 650; cursor: pointer;
+}
+.copy.quiet { background: none; border-color: var(--line); color: var(--ink); }
+.copy.done { background: var(--good); border-color: var(--good); color: var(--card); }
+details { font-size: 14px; }
+summary { cursor: pointer; padding: 5px 0; color: var(--dim); }
+dl { margin: 0; }
+dt { font-size: 13px; color: var(--dim); margin-top: 8px; }
+dd { margin: 0; font: 13px ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+#empty { text-align: center; padding: 48px 12px; }
+#empty .picture { width: 84px; margin: 0 auto 18px; }
+#empty p { margin: 6px 0 0; color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img class="logo" src="/logo.png" alt="">
+    <div>
+      <h1 id="count">Looking for devices</h1>
+      <p class="how" id="how" hidden>Copy a connection and paste it after any pymobiledevice3 command.</p>
+    </div>
+  </header>
+  <div class="tools" id="tools" hidden>
+    <div id="hosts" role="group" aria-label="Host"></div>
+    <input id="filter" type="search" placeholder="Search devices" aria-label="Search devices">
+  </div>
+  <div id="alerts" role="status"></div>
+  <div id="devices"></div>
+  <div id="empty" hidden></div>
+</main>
+
+<template id="phone"><div class="picture" aria-hidden="true"><svg viewBox="0 0 58 104">
+  <rect x="1" y="28" width="3" height="12" rx="1.5" fill="#77777c"/><rect x="54" y="34" width="3" height="18" rx="1.5" fill="#77777c"/>
+  <rect x="3" width="52" height="104" rx="12" fill="#2b2b2e"/><rect class="screen" x="6" y="3" width="46" height="98" rx="9.5"/>
+  <rect x="21" y="8" width="16" height="5" rx="2.5" fill="#1a1a1c"/><rect x="20" y="95" width="18" height="2" rx="1" fill="#fff" opacity=".8"/>
+</svg></div></template>
+<template id="tablet"><div class="picture" aria-hidden="true"><svg viewBox="0 0 58 104">
+  <rect y="12" width="58" height="80" rx="7" fill="#2b2b2e"/><rect class="screen" x="4" y="16" width="50" height="72" rx="4"/>
+  <rect x="20" y="83" width="18" height="2" rx="1" fill="#fff" opacity=".8"/>
+</svg></div></template>
+
+<script>
+"use strict";
+// Whatever tunneld lists may come from other hosts and from devices: it is only ever shown as text.
+const REFRESH_INTERVAL = 5000;
+const CHECKING_INTERVAL = 1000; // while a device is being checked for the first time
+const $ = (id) => document.getElementById(id);
+const element = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+
+// The address this page was opened at, which is by definition one that reaches tunneld
+const tunneld = `${location.hostname}:${location.port || 80}`;
+const cards = new Map(); // UDID -> {node, signature}
+let devices = [];
+let upstreams = [];
+let selectedHost = null; // null for all of them, otherwise an origin ("" for this host)
+
+const hostName = (origin) => {
+  if (!origin) return "this host";
+  try {
+    const { hostname, host } = new URL(origin);
+    // several tunnelds on one host are told apart by their port
+    return upstreams.filter(({ url }) => new URL(url).hostname === hostname).length > 1 ? host : hostname;
+  } catch {
+    return String(origin);
+  }
+};
+
+function connectionType(name) {
+  if (/^usbmux-.*-USB$/.test(name)) return "USB";
+  if (/^usbmux-.*-Network$/.test(name) || /^mobdev2-/.test(name)) return "Wi-Fi";
+  return ""; // named after an address, which does not tell
+}
+
+function osName(productType) {
+  const names = [[/^iPad/, "iPadOS"], [/^(AppleTV|AudioAccessory)/, "tvOS"], [/^Watch/, "watchOS"], [/^RealityDevice/, "visionOS"], [/Mac/, "macOS"]];
+  return names.find(([pattern]) => pattern.test(productType))?.[1] || "iOS";
+}
+
+function age(seconds) {
+  if (seconds < 60) return `${seconds} s ago`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  return `${Math.floor(seconds / 3600)} h ago`;
+}
+
+function picture(tablet) {
+  const node = $(tablet ? "tablet" : "phone").content.firstElementChild.cloneNode(true);
+  const svg = node.querySelector("svg");
+  const id = `screen-${picture.count = (picture.count || 0) + 1}`;
+  const gradient = document.createElementNS(svg.namespaceURI, "linearGradient");
+  gradient.id = id;
+  gradient.setAttribute("x2", 1);
+  gradient.setAttribute("y2", 1);
+  for (const [offset, color] of [[0, "--from"], [1, "--to"]]) {
+    const stop = document.createElementNS(svg.namespaceURI, "stop");
+    stop.setAttribute("offset", offset);
+    stop.style.stopColor = `var(${color})`;
+    gradient.append(stop);
+  }
+  svg.prepend(gradient);
+  svg.querySelector(".screen").setAttribute("fill", `url(#${id})`);
+  return node;
+}
+
+// navigator.clipboard is missing on plain http:// addresses other than loopback ones
+async function copyText(text) {
+  if (navigator.clipboard) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch { /* fall through */ }
+  }
+  const area = element("textarea");
+  area.value = text;
+  area.readOnly = true;
+  area.style.cssText = "position:fixed;top:0;opacity:0";
+  document.body.append(area);
+  area.select();
+  try { return document.execCommand("copy"); } catch { return false; } finally { area.remove(); }
+}
+
+function copyButton(label, text, copied, quiet) {
+  const button = element("button", quiet ? "copy quiet" : "copy", label);
+  let timer;
+  button.onclick = async () => {
+    const ok = await copyText(text);
+    button.textContent = ok ? copied : "Couldn't copy, select it under Details";
+    button.classList.toggle("done", ok);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      button.textContent = label;
+      button.classList.remove("done");
+    }, 2500);
+    button.focus();
+  };
+  return button;
+}
+
+/** One device per UDID: --tunnel names a device, not one of its tunnels. */
+function parseListing(listing) {
+  return Object.entries(listing).filter(([, entries]) => entries.length).map(([udid, entries]) => {
+    const answering = entries.find((entry) => entry["device-info"]?.status === "responding");
+    const entry = answering || entries[0];
+    return { udid, entries, origin: entry.origin || "", info: entry["device-info"] || null, name: String(entry.interface) };
+  });
+}
+
+function state({ info }) {
+  if (!info) return ["none", "No details"];
+  if (info.status === "not-responding") return ["bad", "Not responding"];
+  if (info.status !== "responding") return ["none", "Checking"];
+  if (info["developer-mode"] === false || info["ddi-mounted"] === false) return ["warn", "Needs setup"];
+  if (info["developer-mode"] && info["ddi-mounted"]) return ["good", "Ready"];
+  return ["none", "Partly checked"];
+}
+
+function hint({ info, origin }) {
+  if (!info) return `The tunneld on ${hostName(origin)} doesn't report details. Updating pymobiledevice3 there adds them.`;
+  if (info.status === "not-responding") {
+    return "The tunnel is up, but the device isn't answering through it. Unlocking or reconnecting it may help.";
+  }
+  if (info.status !== "responding") return "";
+  if (info["developer-mode"] === false) return "Turn on Developer Mode in Settings, Privacy & Security.";
+  if (info["ddi-mounted"] === false) return "Some developer commands need the DDI mounted first.";
+  if (info["developer-mode"] === null) return "Couldn't read Developer Mode. Unlocking the device may help.";
+  if (info["ddi-mounted"] === null) return "Couldn't read the DDI state. Unlocking the device may help.";
+  return "";
+}
+
+function fact(label, value, yes, no) {
+  const node = element("div", "", label);
+  node.append(element("b", value === true ? "yes" : value === false ? "no" : "", value === true ? yes : value === false ? no : "Unknown"));
+  return node;
+}
+
+function buildCard(device) {
+  const { udid, entries, origin, info, name } = device;
+  const [kind, label] = state(device);
+  const type = info?.["product-type"] || "";
+  const version = info?.["product-version"];
+  const card = element("article", `card ${kind}`);
+
+  const head = element("div", "head");
+  const title = element("div");
+  title.append(element("span", "badge", label));
+  const heading = info?.["display-name"] || type || `Device on ${hostName(origin)}`;
+  card.setAttribute("aria-label", heading);
+  title.append(element("h2", "", heading));
+  const sub = [version && `${osName(type)} ${version}`, connectionType(name), upstreams.length && type && hostName(origin)];
+  title.append(element("p", "sub", sub.filter(Boolean).join(", ")));
+  title.append(element("p", "udid", info?.udid || udid));
+  if (info && info.status !== "checking") title.append(element("p", "age"));
+  head.append(picture(/^iPad/.test(type)), title);
+  card.append(head);
+
+  if (type) {
+    const facts = element("div", "facts");
+    facts.append(fact("Developer Mode", info["developer-mode"], "On", "Off"));
+    facts.append(fact("DDI", info["ddi-mounted"], "Mounted", "Not mounted"));
+    card.append(facts);
+  }
+  const text = hint(device);
+  if (text) card.append(element("p", "hint", text));
+
+  const actions = element("div", "actions");
+  // It is pasted into a shell, and a UDID is letters, digits and dashes
+  const option = /^[0-9A-Za-z-]+$/.test(udid) ? `--tunnel '${udid}@${tunneld}'` : null;
+  if (option) {
+    actions.append(copyButton("Copy connection", option, "Copied, now paste it after a command", kind === "bad"));
+  }
+  const details = element("details");
+  const list = element("dl");
+  const rows = [
+    ["Connection option", option],
+    ["For a whole terminal session", option && `export PYMOBILEDEVICE3_TUNNEL='${udid}@${tunneld}'`],
+    ["Listed as", info?.udid && info.udid !== udid && udid],
+    ["Model", type],
+    ["Build", info?.["build-version"]],
+    ...entries.map((entry) => ["Tunnel", `[${entry["tunnel-address"]}]:${entry["tunnel-port"]}, ${entry.interface}`]),
+  ];
+  for (const [term, value] of rows) {
+    if (value) list.append(element("dt", "", term), element("dd", "", value));
+  }
+  details.append(element("summary", "", "Details"), list);
+  actions.append(details);
+  card.append(actions);
+  return card;
+}
+
+/** The card of a device, rebuilt only when it changed so that an open one or a selection survives a refresh. */
+function cardOf(device) {
+  const { "checked-seconds-ago": seconds, ...info } = device.info || {};
+  const entries = device.entries.map(({ "device-info": _, ...entry }) => entry);
+  const signature = JSON.stringify([info, Boolean(device.info), entries, upstreams.length > 0]);
+  let card = cards.get(device.udid);
+  if (card?.signature !== signature) {
+    const node = buildCard(device);
+    node.querySelector("details").open = card?.node.querySelector("details").open || false;
+    card = { node, signature };
+    cards.set(device.udid, card);
+  }
+  const line = card.node.querySelector(".age");
+  if (line) line.textContent = `${info.status === "responding" ? "Answered" : "Last tried"} ${age(seconds)}`;
+  return card.node;
+}
+
+/** Put exactly these children in a node, leaving alone the ones that are already in place. */
+function place(parent, children) {
+  children.forEach((child, i) => {
+    if (parent.children[i] !== child) parent.insertBefore(child, parent.children[i] || null);
+  });
+  while (parent.children.length > children.length) parent.lastElementChild.remove();
+}
+
+function drawHosts() {
+  const origins = [...new Set(devices.map(({ origin }) => origin))].sort();
+  if (selectedHost !== null && !origins.includes(selectedHost)) selectedHost = null;
+  const options = [[null, "All", devices.length]];
+  for (const origin of origins) {
+    options.push([origin, hostName(origin), devices.filter((device) => device.origin === origin).length]);
+  }
+  const signature = JSON.stringify([options, selectedHost]);
+  if ($("hosts").dataset.signature === signature) return;
+  $("hosts").dataset.signature = signature;
+  $("hosts").replaceChildren(...options.map(([origin, label, count]) => {
+    const button = element("button", "", label);
+    button.append(element("b", "", count));
+    button.setAttribute("aria-pressed", origin === selectedHost);
+    button.onclick = () => { selectedHost = origin; draw(); };
+    return button;
+  }));
+}
+
+function draw() {
+  const count = devices.length;
+  $("count").textContent = count ? `${count} device${count > 1 ? "s" : ""} connected` : "No devices connected";
+  $("how").hidden = !count;
+  $("tools").hidden = !upstreams.length && count < 5;
+  drawHosts();
+
+  const query = $("filter").value.trim().toLowerCase();
+  const matches = ({ udid, origin, info, name }) => {
+    const text = [udid, hostName(origin), connectionType(name), info?.udid, info?.["display-name"], info?.["product-type"],
+      info?.["product-version"] && `${osName(info["product-type"])} ${info["product-version"]}`];
+    return text.filter(Boolean).join(" ").toLowerCase().includes(query);
+  };
+  const shown = devices.filter((device) => (selectedHost === null || device.origin === selectedHost) && matches(device));
+  for (const udid of cards.keys()) {
+    if (!devices.some((device) => device.udid === udid)) cards.delete(udid);
+  }
+  place($("devices"), shown.map(cardOf));
+
+  $("empty").hidden = shown.length > 0;
+  if (!shown.length) {
+    $("empty").replaceChildren(
+      picture(false),
+      element("h2", "", count ? "Nothing matches" : "Plug in an iPhone or iPad"),
+      element("p", "", count ? "Try another name, version or UDID." : "Unlock it and tap Trust if it asks. It shows up here by itself."),
+    );
+  }
+}
+
+function alerts(messages) {
+  if ($("alerts").textContent === messages.join("")) return;
+  $("alerts").replaceChildren(...messages.map((message) => element("div", "alert", message)));
+}
+
+async function getJson(path) {
+  const response = await fetch(path, { cache: "no-store" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+async function refresh() {
+  try {
+    const listing = await getJson("/?refresh=true");
+    upstreams = await getJson("/upstream/status");
+    devices = parseListing(listing);
+    draw();
+    alerts(upstreams.filter(({ answering }) => !answering).map(({ url }) =>
+      `${hostName(url)} isn't answering. Its devices will come back here by themselves when it does.`));
+  } catch {
+    alerts(["Can't reach tunneld. What you see may be out of date; trying again."]);
+  }
+}
+
+let timer;
+async function poll() {
+  clearTimeout(timer);
+  // a hidden page asks nothing of tunneld nor of the devices
+  if (document.hidden) return;
+  await refresh();
+  clearTimeout(timer);
+  const checking = devices.some(({ info }) => info?.status === "checking");
+  timer = setTimeout(poll, checking ? CHECKING_INTERVAL : REFRESH_INTERVAL);
+}
+document.addEventListener("visibilitychange", poll);
+$("filter").oninput = draw;
+poll();
+</script>
+</body>
+</html>

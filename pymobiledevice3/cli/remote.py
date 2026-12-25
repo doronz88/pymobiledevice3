@@ -140,6 +140,8 @@ def cli_tunneld(
     Rarely needed: commands build their own no-root tunnel. Use it to share
     tunnels across processes or with other tools, then pass `--tunnel` to
     commands. Runs until Ctrl+C (or in the background with --daemonize).
+
+    Open http://HOST:PORT/status in a browser to see the devices and their state.
     """
     if not verify_tunnel_imports():
         return

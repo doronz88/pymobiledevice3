@@ -1,5 +1,6 @@
 import asyncio
 import dataclasses
+import importlib.resources
 import json
 import logging
 import os
@@ -29,6 +30,7 @@ from bytestruct import BinaryParseError, TruncatedDataError
 from fastapi import FastAPI
 from packaging.version import Version
 
+import pymobiledevice3.resources
 from pymobiledevice3 import usbmux
 from pymobiledevice3.exceptions import (
     ConnectionFailedError,
@@ -124,6 +126,11 @@ _UPSTREAM_OWNER_TTL = 5.0
 _UPSTREAM_MAX_FAILURES = 2
 _UPSTREAM_PROBE_INTERVAL = 5.0
 
+# The status page: a static file, which reads everything it shows from the HTTP API
+STATUS_PATH = "/status"
+STATUS_HTML = (importlib.resources.files(pymobiledevice3.resources) / "tunneld" / "status.html").read_bytes()
+LOGO_PNG = (importlib.resources.files(pymobiledevice3.resources) / "webinspector" / "logo.png").read_bytes()
+
 
 def normalize_upstream_url(url: str) -> str:
     """Canonicalize an upstream tunneld address to ``http://HOST:PORT``.
@@ -217,7 +224,9 @@ class _ForeignPageCheck:
         self.app = app
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] in ("http", "websocket") and _sent_by_foreign_page(scope):
+        # The status page holds no data of its own, so another site may link to it
+        is_status_page = scope["type"] == "http" and scope["path"] == STATUS_PATH
+        if scope["type"] in ("http", "websocket") and not is_status_page and _sent_by_foreign_page(scope):
             logger.warning(f"refusing {scope['path']} request sent by a foreign web page")
             if scope["type"] == "websocket":
                 await send({"type": "websocket.close", "code": 1008})
@@ -970,6 +979,22 @@ class TunneldRunner:
         @self._app.get("/upstream")
         async def list_upstreams() -> list[str]:
             return sorted(self._tunneld_core.upstream_urls)
+
+        @self._app.get("/upstream/status")
+        async def list_upstream_statuses() -> list[dict[str, Any]]:
+            """Whether each upstream answered the latest listings requested from this instance."""
+            return [
+                {"url": url, "answering": (url, UPSTREAM_MAX_HOPS) not in self._upstream_probes}
+                for url in sorted(self._tunneld_core.upstream_urls)
+            ]
+
+        @self._app.get(STATUS_PATH)
+        async def status_page() -> fastapi.Response:
+            return fastapi.Response(content=STATUS_HTML, media_type="text/html")
+
+        @self._app.get("/logo.png")
+        async def serve_logo() -> fastapi.Response:
+            return fastapi.Response(content=LOGO_PNG, media_type="image/png")
 
         @self._app.post("/upstream")
         async def add_upstream(url: str = fastapi.Body(embed=True)) -> fastapi.Response:
