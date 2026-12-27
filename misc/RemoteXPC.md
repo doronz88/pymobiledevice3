@@ -972,6 +972,17 @@ The client now has a much wider list of services he is able to connect to:
 
 </details>
 
+The response above is from an iOS 18 beta (`22A5297f`). An iPhone 16 Plus (`iPhone17,4`) on iOS 27.3.1 (`24C101`), with no
+DeveloperDiskImage mounted, also offers these services:
+
+| Service | Entitlement | `UsesRemoteXPC` |
+| --- | --- | --- |
+| `com.apple.accessibility.axAuditDaemon.remoteAXService` | `AppleInternal` | yes |
+| `com.apple.internal.ptdremoted` | `com.apple.private.ptdremoteaccess` | yes |
+| `com.apple.modelmanager.remote` | `AppleInternal` | yes |
+| `com.apple.private.siriappintentsd.orchestrator` | `AppleInternal` | yes |
+| `com.apple.timed.remote` | `com.apple.timed.remote` | yes |
+
 Now let's divide them into two main groups:
 
 - Lockdown services
