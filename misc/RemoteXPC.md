@@ -976,7 +976,7 @@ The response above is from an iOS 18 beta (`22A5297f`). An iPhone 16 Plus (`iPho
 DeveloperDiskImage mounted, also offers these services:
 
 | Service | Entitlement | `UsesRemoteXPC` |
-|---|---|---|
+| --- | --- | --- |
 | `com.apple.accessibility.axAuditDaemon.remoteAXService` | `AppleInternal` | yes |
 | `com.apple.internal.ptdremoted` | `com.apple.private.ptdremoteaccess` | yes |
 | `com.apple.modelmanager.remote` | `AppleInternal` | yes |
