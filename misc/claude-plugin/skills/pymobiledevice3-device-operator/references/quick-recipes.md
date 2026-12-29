@@ -47,6 +47,9 @@ uvx --from . pymobiledevice3 syslog live -m <term>
 uvx --from . pymobiledevice3 syslog live --match-insensitive <term>
 uvx --from . pymobiledevice3 syslog live --process-name <name>
 uvx --from . pymobiledevice3 syslog live --pid <pid>
+
+# Stop by itself: at the first match, or after 30 seconds (exit code 124 when nothing matched)
+uvx --from . pymobiledevice3 syslog live -m <term> --count 1 --timeout 30
 ```
 
 Structured os_log (with subsystem/category metadata) via developer services:
@@ -120,10 +123,12 @@ uvx --from . pymobiledevice3 apps query <bundle-id>
 ```shell
 uvx --from . pymobiledevice3 afc ls /
 uvx --from . pymobiledevice3 afc pull <device-path> <local-path>
+uvx --from . pymobiledevice3 afc pull <device-path> -  # print a single file to stdout
 uvx --from . pymobiledevice3 afc push <local-path> <device-path>
 ```
 
-App containers go through the `apps` group / `house_arrest` service instead of plain AFC.
+App containers go through the `apps` group / `house_arrest` service instead of plain AFC
+(`apps pull <bundle-id> <path> <local-path>`, where `-` is stdout too).
 
 ## Device Info And Processes
 
