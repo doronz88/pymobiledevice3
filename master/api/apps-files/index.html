@@ -3616,8 +3616,8 @@ calling <code>send_command</code> (or via the <code>create</code> factory) with 
 bundle id; <code>documents_only</code> controls whether the whole container or only its
 <code>Documents</code> subtree is exposed.</p>
 <p>Being an <code>AfcService</code>, instances may be used as an async context manager::</p>
-<div class="highlight"><pre><span></span><code>async with await HouseArrestService.create(lockdown, bundle_id) as house_arrest:
-    ...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with await HouseArrestService.create(lockdown, bundle_id) as house_arrest:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    ...
 </code></pre></div>
 
 
@@ -4261,8 +4261,8 @@ supervision and cloud-configuration state, and erase the device. Some operations
 require supervised/silent installation, which is unlocked by <code>escalate</code> using a
 supervision identity (a PEM keybag holding both certificate and private key).</p>
 <p>Being a <code>LockdownService</code>, instances may be used as an async context manager::</p>
-<div class="highlight"><pre><span></span><code>async with MobileConfigService(lockdown) as mc:
-    profiles = await mc.get_profile_list()
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with MobileConfigService(lockdown) as mc:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    profiles = await mc.get_profile_list()
 </code></pre></div>
 
 
@@ -8612,8 +8612,8 @@ otherwise install with a user prompt.</p>
 <p>Wraps the <code>com.apple.misagent</code> lockdown service to install, remove and enumerate
 provisioning profiles. Being a <code>LockdownService</code>, instances may be used as an async
 context manager::</p>
-<div class="highlight"><pre><span></span><code>async with MisagentService(lockdown) as misagent:
-    profiles = await misagent.copy_all()
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with MisagentService(lockdown) as misagent:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    profiles = await misagent.copy_all()
 </code></pre></div>
 
 
@@ -9182,8 +9182,8 @@ read in full and sent to the device.</p>
 named data sources (see <code>SRCFILES</code> for known source names) into a single gzip-compressed
 CPIO archive returned by <code>request_sources</code>.</p>
 <p>Being a <code>LockdownService</code>, instances may be used as an async context manager::</p>
-<div class="highlight"><pre><span></span><code>async with FileRelayService(lockdown) as file_relay:
-    archive = await file_relay.request_sources(["UserDatabases"])
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with FileRelayService(lockdown) as file_relay:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    archive = await file_relay.request_sources(["UserDatabases"])
 </code></pre></div>
 
 

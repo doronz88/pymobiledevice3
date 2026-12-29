@@ -4095,8 +4095,8 @@ info, screenshot, etc.).</p>
 </ul>
 <p>The provider is meant to be used as an async context manager, which connects
 the DTX transport on entry and closes it on exit::</p>
-<div class="highlight"><pre><span></span><code>async with DvtProvider(lockdown) as provider:
-    ...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with DvtProvider(lockdown) as provider:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    ...
 </code></pre></div>
 <p>It additionally advertises the process-control <code>terminationCallback</code>
 capability so that the device reports process termination events.</p>

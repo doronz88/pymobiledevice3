@@ -11365,7 +11365,7 @@ look up the device's pixel dimensions and current rotation
 <p>Drag several fingers together, each from its (X1, Y1) to its (X2, Y2).</p>
 <p>Fingers moving apart zoom in, towards each other pinch, in parallel make a
 multi-finger swipe. E.g. zoom in around the center::</p>
-<div class="highlight"><pre><span></span><code>multi-drag -- 28000 32768 12000 32768  37536 32768 53536 32768
+<div class="highlight"><pre><span></span><code><a id="__codelineno-135-1" name="__codelineno-135-1" href="#__codelineno-135-1"></a>multi-drag -- 28000 32768 12000 32768  37536 32768 53536 32768
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-113-1" name="__codelineno-113-1" href="#__codelineno-113-1"></a>pymobiledevice3 developer core-device universal-hid-service multi-drag [OPTIONS] {coordinates}...
 </code></pre></div>
@@ -11492,15 +11492,15 @@ multi-finger swipe. E.g. zoom in around the center::</p>
 <p>Avoids stream-churn timeouts when firing many tap/drag calls back-to-back —
 the stream is opened once for the whole batch.</p>
 <p>Recognised commands (whitespace-separated; <code>#</code> and blank lines ignored)::</p>
-<div class="highlight"><pre><span></span><code>tap   X Y                              # CONTACT + RELEASE
-drag  X1 Y1 X2 Y2 [STEPS [DURATION]]   # continuous contact with motion
-swipe X1 Y1 X2 Y2 [STEPS [DURATION]]   # pure pointer motion (no contact)
-move  X Y                              # one gesture-surface sample
-sleep SECONDS
+<div class="highlight"><pre><span></span><code><a id="__codelineno-136-1" name="__codelineno-136-1" href="#__codelineno-136-1"></a>tap   X Y                              # CONTACT + RELEASE
+<a id="__codelineno-136-2" name="__codelineno-136-2" href="#__codelineno-136-2"></a>drag  X1 Y1 X2 Y2 [STEPS [DURATION]]   # continuous contact with motion
+<a id="__codelineno-136-3" name="__codelineno-136-3" href="#__codelineno-136-3"></a>swipe X1 Y1 X2 Y2 [STEPS [DURATION]]   # pure pointer motion (no contact)
+<a id="__codelineno-136-4" name="__codelineno-136-4" href="#__codelineno-136-4"></a>move  X Y                              # one gesture-surface sample
+<a id="__codelineno-136-5" name="__codelineno-136-5" href="#__codelineno-136-5"></a>sleep SECONDS
 </code></pre></div>
 <p>Example::</p>
-<div class="highlight"><pre><span></span><code>printf 'tap 30000 40000\nsleep 0.3\ndrag 30000 8000 30000 60000\n' | \
-    pymobiledevice3 developer core-device universal-hid-service session
+<div class="highlight"><pre><span></span><code><a id="__codelineno-137-1" name="__codelineno-137-1" href="#__codelineno-137-1"></a>printf 'tap 30000 40000\nsleep 0.3\ndrag 30000 8000 30000 60000\n' | \
+<a id="__codelineno-137-2" name="__codelineno-137-2" href="#__codelineno-137-2"></a>    pymobiledevice3 developer core-device universal-hid-service session
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-115-1" name="__codelineno-115-1" href="#__codelineno-115-1"></a>pymobiledevice3 developer core-device universal-hid-service session [OPTIONS]
 </code></pre></div>
@@ -11823,8 +11823,8 @@ browser playback.</p>
 <h2 id="core-device-display-serve-web"><code>core-device display serve-web</code><a class="headerlink" href="#core-device-display-serve-web" title="Permanent link">&para;</a></h2>
 <p>Serve the device's screen via HTTP — view in any modern browser (iOS 27+), until Ctrl+C.</p>
 <p>Pipeline (no external executables):</p>
-<div class="highlight"><pre><span></span><code>device → asyncio UDP receive → RFC 7798 RTP/HEVC depacketize
-       → HTTP chunked stream → browser WebCodecs decoder → canvas
+<div class="highlight"><pre><span></span><code><a id="__codelineno-138-1" name="__codelineno-138-1" href="#__codelineno-138-1"></a>device → asyncio UDP receive → RFC 7798 RTP/HEVC depacketize
+<a id="__codelineno-138-2" name="__codelineno-138-2" href="#__codelineno-138-2"></a>       → HTTP chunked stream → browser WebCodecs decoder → canvas
 </code></pre></div>
 <p>Open <code>http://&lt;bind&gt;:&lt;http_port&gt;/</code> in Safari or Chrome (macOS Chrome needs
 HEVC support — recent versions enable it by default if the OS supports it).

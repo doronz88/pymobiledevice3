@@ -3887,6 +3887,44 @@ than by the device - see
 
 </details>
 
+<p>The response above is from an iOS 18 beta (<code>22A5297f</code>). An iPhone 16 Plus (<code>iPhone17,4</code>) on iOS 27.3.1 (<code>24C101</code>), with no
+DeveloperDiskImage mounted, also offers these services:</p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Entitlement</th>
+<th><code>UsesRemoteXPC</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>com.apple.accessibility.axAuditDaemon.remoteAXService</code></td>
+<td><code>AppleInternal</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>com.apple.internal.ptdremoted</code></td>
+<td><code>com.apple.private.ptdremoteaccess</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>com.apple.modelmanager.remote</code></td>
+<td><code>AppleInternal</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>com.apple.private.siriappintentsd.orchestrator</code></td>
+<td><code>AppleInternal</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>com.apple.timed.remote</code></td>
+<td><code>com.apple.timed.remote</code></td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
 <p>Now let's divide them into two main groups:</p>
 <ul>
 <li>Lockdown services</li>

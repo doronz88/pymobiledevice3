@@ -2718,7 +2718,9 @@
 </table>
 <p>Accepts the <a href="../#connection-options">connection options</a>: <code>--rsd</code>, <code>--tunnel</code>, <code>--userspace</code>, <code>--mobdev2</code>, <code>--usbmux</code>, <code>--udid</code>.</p>
 <h2 id="live"><code>live</code><a class="headerlink" href="#live" title="Permanent link">&para;</a></h2>
-<p>Stream the device's live system log with filtering and coloring; runs until Ctrl+C.</p>
+<p>Stream the device's live system log with filtering and coloring, until --count, --timeout or Ctrl+C.</p>
+<p>With --reconnect, both limits start over after each reconnection, and the wait for the device to come back
+has no limit.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pymobiledevice3 syslog live [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
@@ -2829,6 +2831,14 @@
 <tr>
 <td><code>--symbol-server &lt;str&gt;</code></td>
 <td>URL of a symbolicator server (https://github.com/netanelc305/symbolicator-server), e.g. http://localhost:3993, for --symbolicate to use when this host has no symbols of the device. [env var: PYCRASHREPORT_SERVER]</td>
+</tr>
+<tr>
+<td><code>-n, --count &lt;int range&gt;</code></td>
+<td>Stop after printing this many entries, e.g. 1 to wait for the first match. Omit for no limit. [x&gt;=1]</td>
+</tr>
+<tr>
+<td><code>-t, --timeout &lt;float range&gt;</code></td>
+<td>Stop after this many seconds, even if no entry arrives. Exits with 124 if fewer than --count entries (without --count: none) were printed by then. Omit for no limit. [x&gt;=0]</td>
 </tr>
 </tbody>
 </table>
