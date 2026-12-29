@@ -52,6 +52,10 @@ pymobiledevice3 syslog live -m SpringBoard
 # Exclude syslog lines
 pymobiledevice3 syslog live -v unwanted_log
 
+# Wait up to 30 seconds for the first matching line, then stop. Exits with 0 once it is printed, and with
+# 124 if the time runs out first. Without --count, --timeout prints what arrives until then
+pymobiledevice3 syslog live -m 'probe started' --count 1 --timeout 30
+
 # Also stream the activities (os_activity) the messages are logged in, and end every line with the id of
 # its activity, to follow one across processes:
 #   locationd{locationd}[81] <ACTIVITY_CREATE>: CL: Incoming message [activity 0x800000000005045b]

@@ -1,3 +1,4 @@
+import asyncio
 import dataclasses
 import json
 import re
@@ -8,6 +9,7 @@ from typing import Optional, cast
 from uuid import UUID
 
 import pytest
+import typer
 
 from pymobiledevice3.cli import syslog as syslog_module
 from pymobiledevice3.lockdown_service_provider import LockdownServiceProvider
@@ -29,9 +31,11 @@ class _FakeOsTraceService:
     last_pid = None
     last_stream_flags = None
     last_message_filter = None
+    closed = False
 
-    def __init__(self, entries):
+    def __init__(self, entries, silent_after=False):
         self._entries = entries
+        self._silent_after = silent_after
 
     async def syslog(self, pid=-1, stream_flags=OS_TRACE_RELAY_STREAM_FLAGS_DEFAULT, **_kwargs):
         type(self).last_pid = pid
@@ -39,6 +43,11 @@ class _FakeOsTraceService:
         type(self).last_message_filter = _kwargs.get("message_filter")
         for entry in self._entries:
             yield entry
+        if self._silent_after:
+            await asyncio.Event().wait()
+
+    async def close(self):
+        type(self).closed = True
 
 
 def _create_syslog_entry(message: str) -> SyslogEntry:
@@ -64,9 +73,14 @@ def _create_syslog_entries(messages: list[str]) -> list[SyslogEntry]:
 
 
 async def _run_syslog_live(
-    monkeypatch, capsys, entries: list[SyslogEntry], color: bool = False, **syslog_live_kwargs
+    monkeypatch,
+    capsys,
+    entries: list[SyslogEntry],
+    color: bool = False,
+    silent_after: bool = False,
+    **syslog_live_kwargs,
 ) -> tuple[list[str], str]:
-    monkeypatch.setattr(syslog_module, "OsTraceService", lambda lockdown: _FakeOsTraceService(entries))
+    monkeypatch.setattr(syslog_module, "OsTraceService", lambda lockdown: _FakeOsTraceService(entries, silent_after))
     monkeypatch.setattr(syslog_module, "user_requested_colored_output", lambda: color)
 
     out = syslog_live_kwargs.pop("out", None)
@@ -720,6 +734,108 @@ async def test_syslog_live_subsystem_filter_json(monkeypatch, capsys):
     obj = json.loads(printed_lines[0])
     assert obj["message"] == "keep"
     assert obj["label"]["subsystem"] == "com.apple.WebKit.Network"
+
+
+async def test_syslog_live_count_stops_after_the_printed_entries(monkeypatch, capsys):
+    monkeypatch.setattr(_FakeOsTraceService, "closed", False)
+    out = StringIO()
+    printed_lines, saved = await _run_syslog_live(
+        monkeypatch,
+        capsys,
+        _create_syslog_entries(["skip", "keep 1", "skip", "keep 2", "keep 3"]),
+        silent_after=True,
+        match=["keep"],
+        output_format=syslog_module.SyslogFormat.JSON,
+        out=out,
+        count=2,
+    )
+
+    assert [json.loads(line)["message"] for line in printed_lines] == ["keep 1", "keep 2"]
+    assert saved.splitlines() == printed_lines
+    assert _FakeOsTraceService.closed
+
+
+@pytest.mark.parametrize(
+    ("messages", "count", "exit_code"),
+    [
+        ([], None, 124),
+        (["other"], None, 124),
+        (["keep"], None, 0),
+        (["keep"], 1, 0),
+        (["keep"], 2, 124),
+    ],
+)
+async def test_syslog_live_timeout_ends_a_silent_stream(monkeypatch, capsys, messages, count, exit_code):
+    monkeypatch.setattr(_FakeOsTraceService, "closed", False)
+    run = _run_syslog_live(
+        monkeypatch,
+        capsys,
+        _create_syslog_entries(messages),
+        silent_after=True,
+        match=["keep"],
+        count=count,
+        timeout=0.05,
+    )
+    if exit_code:
+        with pytest.raises(typer.Exit) as exc_info:
+            await run
+        assert exc_info.value.exit_code == exit_code
+    else:
+        printed_lines, _ = await run
+        assert len(printed_lines) == 1
+    assert _FakeOsTraceService.closed
+
+
+async def test_syslog_live_timeout_does_not_hide_that_the_connection_timed_out(monkeypatch, capsys):
+    class _Unreachable(_FakeOsTraceService):
+        async def syslog(self, *_args, **_kwargs):
+            raise asyncio.TimeoutError()
+            yield
+
+    monkeypatch.setattr(syslog_module, "OsTraceService", lambda lockdown: _Unreachable([]))
+    with pytest.raises(asyncio.TimeoutError):
+        await syslog_module.syslog_live(
+            _FAKE_SERVICE_PROVIDER, None, -1, None, [], [], [], [], False, [], [], [], [], timeout=60
+        )
+
+
+async def test_syslog_live_timeout_ends_a_stream_which_never_pauses(monkeypatch, capsys):
+    class _Chatty(_FakeOsTraceService):
+        async def syslog(self, *_args, **_kwargs):
+            while True:
+                yield _create_syslog_entry("other")
+
+    monkeypatch.setattr(syslog_module, "OsTraceService", lambda lockdown: _Chatty([]))
+    with pytest.raises(typer.Exit) as exc_info:
+        await syslog_module.syslog_live(
+            _FAKE_SERVICE_PROVIDER, None, -1, None, ["keep"], [], [], [], False, [], [], [], [], timeout=0.05
+        )
+    assert exc_info.value.exit_code == 124
+
+
+@pytest.mark.parametrize("ticks", range(6))
+async def test_syslog_live_timeout_does_not_lose_a_cancel_which_comes_with_an_entry(ticks):
+    queue: asyncio.Queue[SyslogEntry] = asyncio.Queue()
+
+    async def stream():
+        while True:
+            yield await queue.get()
+
+    async def consume():
+        async for _ in syslog_module._entries_until_timeout(stream(), 60):
+            pass
+
+    task = asyncio.create_task(consume())
+    for _ in range(5):
+        await asyncio.sleep(0)
+    queue.put_nowait(_create_syslog_entry("entry"))
+    for _ in range(ticks):
+        await asyncio.sleep(0)
+    task.cancel()
+    await asyncio.wait({task}, timeout=1)
+    cancelled = task.cancelled()
+    task.cancel()  # so that a lost cancel fails the test instead of leaving the task behind
+    assert cancelled
 
 
 def test_cli_syslog_live_out_file_is_utf8_regardless_of_locale(monkeypatch, tmp_path):

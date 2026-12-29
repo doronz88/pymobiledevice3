@@ -6,6 +6,8 @@ import logging
 import os
 import posixpath
 import re
+import time
+from collections.abc import AsyncGenerator
 from contextlib import nullcontext
 from enum import Enum
 from pathlib import Path
@@ -60,6 +62,9 @@ class SyslogFormat(str, Enum):
 
 
 Symbol = tuple[str, int]  # a function and an offset in it
+
+# What timeout(1) exits with, so that running out of time is told apart from an error
+TIMEOUT_EXIT_CODE = 124
 
 
 def logging_function(symbols: UserlandSymbolSource, syslog_entry: SyslogEntry) -> Optional[Symbol]:
@@ -276,6 +281,32 @@ def _emit_line(line: str, out: Optional[TextIO]) -> None:
         print(line, file=out, flush=True)
 
 
+async def _entries_until_timeout(
+    entries: AsyncGenerator[SyslogEntry, None], timeout: float
+) -> AsyncGenerator[SyslogEntry, None]:
+    """Yield ``entries`` until ``timeout`` seconds have passed, also when none arrives."""
+    deadline = time.monotonic() + timeout
+    try:
+        while (remaining := deadline - time.monotonic()) > 0:
+            next_entry = asyncio.ensure_future(entries.__anext__())
+            try:
+                # Not wait_for(): before Python 3.12 it loses a Ctrl-C which comes together with an entry
+                await asyncio.wait({next_entry}, timeout=remaining)
+            finally:
+                if not next_entry.done():
+                    next_entry.cancel()
+                    await asyncio.wait({next_entry})
+            if next_entry.cancelled():
+                return
+            try:
+                entry = next_entry.result()
+            except StopAsyncIteration:
+                return
+            yield entry
+    finally:
+        await entries.aclose()
+
+
 async def syslog_live(
     service_provider: LockdownServiceProvider,
     out: Optional[TextIO],
@@ -299,6 +330,8 @@ async def syslog_live(
     symbols: Optional[Path] = None,
     symbol_server: Optional[str] = None,
     activities: bool = False,
+    count: Optional[int] = None,
+    timeout: Optional[float] = None,
 ) -> None:
     match_regex = [re.compile(r, re.DOTALL) for r in regex]
     match_regex += [re.compile(r, re.IGNORECASE | re.DOTALL) for r in insensitive_regex]
@@ -323,9 +356,12 @@ async def syslog_live(
     if activities:
         message_filter |= OS_TRACE_RELAY_MESSAGE_FILTER_ACTIVITY
 
-    async for syslog_entry in OsTraceService(lockdown=service_provider).syslog(
-        pid=pid, message_filter=message_filter, stream_flags=stream_flags
-    ):
+    printed = 0
+    service = OsTraceService(lockdown=service_provider)
+    entries = service.syslog(pid=pid, message_filter=message_filter, stream_flags=stream_flags)
+    if timeout is not None:
+        entries = _entries_until_timeout(entries, timeout)
+    async for syslog_entry in entries:
         if process_name and posixpath.basename(syslog_entry.filename) != process_name:
             continue
 
@@ -402,6 +438,15 @@ async def syslog_live(
 
         else:
             assert_never(output_format)
+
+        printed += 1
+        if printed == count:
+            break
+
+    await entries.aclose()
+    await service.close()
+    if timeout is not None and printed < (count or 1):
+        raise typer.Exit(TIMEOUT_EXIT_CODE)
 
 
 @cli.command("live")
@@ -580,8 +625,31 @@ async def cli_syslog_live(
             "http://localhost:3993, for --symbolicate to use when this host has no symbols of the device.",
         ),
     ] = None,
+    count: Annotated[
+        Optional[int],
+        typer.Option(
+            "--count",
+            "-n",
+            min=1,
+            help="Stop after printing this many entries, e.g. 1 to wait for the first match. Omit for no limit.",
+        ),
+    ] = None,
+    timeout: Annotated[
+        Optional[float],
+        typer.Option(
+            "--timeout",
+            "-t",
+            min=0,
+            help="Stop after this many seconds, even if no entry arrives. Exits with 124 if fewer than --count "
+            "entries (without --count: none) were printed by then. Omit for no limit.",
+        ),
+    ] = None,
 ) -> None:
-    """Stream the device's live system log with filtering and coloring; runs until Ctrl+C."""
+    """Stream the device's live system log with filtering and coloring, until --count, --timeout or Ctrl+C.
+
+    With --reconnect, both limits start over after each reconnection, and the wait for the device to come back
+    has no limit.
+    """
 
     with out.open("wt", encoding="utf-8") if out else nullcontext() as out_file:
         await syslog_live(
@@ -607,6 +675,8 @@ async def cli_syslog_live(
             symbols,
             symbol_server,
             activities,
+            count,
+            timeout,
         )
 
 

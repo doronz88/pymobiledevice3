@@ -6,6 +6,7 @@ import typer
 from typer_injector import InjectingTyper
 
 from pymobiledevice3.cli.cli_common import (
+    PULL_DESTINATION_HELP,
     RSDServiceProviderDep,
     ServiceProviderDep,
     ShellHostToolsOption,
@@ -17,6 +18,7 @@ from pymobiledevice3.cli.cli_common import (
     async_command,
     cli_loop,
     print_json,
+    pull_afc_file,
     run_afc_webdav_cli,
 )
 from pymobiledevice3.services.house_arrest import HouseArrestService
@@ -169,14 +171,14 @@ async def pull(
     service_provider: ServiceProviderDep,
     bundle_id: BundleIdArgument,
     remote_file: Annotated[str, typer.Argument(help="File or directory inside the app container.")],
-    local_file: Annotated[Path, typer.Argument(help="Local destination path.")],
+    local_file: Annotated[Path, typer.Argument(help=PULL_DESTINATION_HELP)],
     documents: DocumentsOption = False,
 ) -> None:
     """Download a file or directory (recursively) from an app's container."""
     async with await HouseArrestService.create(
         lockdown=service_provider, bundle_id=bundle_id, documents_only=documents
     ) as service:
-        await service.pull(remote_file, str(local_file))
+        await pull_afc_file(service, remote_file, local_file)
 
 
 @cli.command("push")
