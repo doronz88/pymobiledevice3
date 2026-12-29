@@ -5,7 +5,8 @@ import os
 import re
 import subprocess
 import sys
-from typing import Optional
+from collections.abc import Iterator
+from typing import Any, Optional
 
 import pytest
 import typer
@@ -758,6 +759,53 @@ def test_optional_argument_is_positional(command, option):
     output = " ".join(ANSI_ESCAPE.sub("", result.output).replace("│", " ").split())
     assert "Arguments" in output
     assert option not in output
+
+
+def _all_commands(command: Any, path: tuple[str, ...]) -> Iterator[tuple[tuple[str, ...], Any]]:
+    yield path, command
+    for name, subcommand in getattr(command, "commands", {}).items():
+        yield from _all_commands(subcommand, (*path, name))
+
+
+@pytest.mark.parametrize("group", __main__.CLI_GROUPS.keys())
+def test_help_off_a_terminal_is_plain_and_names_every_option(monkeypatch, group):
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    root = typer.main.get_command(__main__.app)
+    assert isinstance(root, TyperGroup)
+    for path, command in _all_commands(root.get_command(None, group), (group,)):  # pyright: ignore[reportArgumentType]
+        result = CliRunner().invoke(__main__.app, [*path, "--help"])
+
+        assert result.exit_code == 0
+        assert "│" not in result.output
+        words = set(re.split(r"[\s,]+", result.output))
+        for param in command.params:
+            if param.param_type_name == "option" and not param.hidden:
+                assert words.issuperset([*param.opts, *param.secondary_opts]), path
+
+
+def test_help_off_a_terminal_keeps_whole_summaries_and_sections(monkeypatch):
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    result = CliRunner().invoke(__main__.app, ["--help"])
+    assert 'companion        List paired "companion" devices (e.g. an Apple Watch).\n' in result.output
+
+    sections = re.findall(r"^(\S.*):$", CliRunner().invoke(__main__.app, ["apps", "pull", "--help"]).output, re.M)
+    assert sections == ["Arguments", "Options", "Device Options"]
+
+
+def test_help_for_lack_of_arguments_off_a_terminal_is_on_stdout(monkeypatch):
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    result = CliRunner().invoke(__main__.app, ["syslog"])
+    assert result.stdout.startswith("Usage: ")
+
+
+@pytest.mark.parametrize("on_terminal", [True, False])
+def test_help_is_rich_on_a_terminal_or_when_forced(monkeypatch, on_terminal):
+    monkeypatch.setattr(__main__, "isatty", lambda: on_terminal)
+    if on_terminal:
+        monkeypatch.delenv("FORCE_COLOR", raising=False)
+    else:
+        monkeypatch.setenv("FORCE_COLOR", "1")
+    assert "│" in CliRunner().invoke(__main__.app, ["syslog", "live", "--help"]).output
 
 
 class _FakeLockdown:

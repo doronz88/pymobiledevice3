@@ -75,7 +75,7 @@ export PYMOBILEDEVICE3_DEFAULT_FALLBACK=native
 | Variable | Value | Effect |
 | --- | --- | --- |
 | `NO_COLOR` | any non-empty value | Disables colored output and logs, like `--no-color` (see [no-color.org](https://no-color.org)). |
-| `FORCE_COLOR` | any non-empty value | Colors the logs and the `--help` output even when they do not go to a terminal. `NO_COLOR` wins over it for the logs. |
+| `FORCE_COLOR` | any non-empty value | Colors the logs and the `--help` output even when they do not go to a terminal, where the help is plain text otherwise. `NO_COLOR` wins over it for the logs. |
 
 ## Network
 

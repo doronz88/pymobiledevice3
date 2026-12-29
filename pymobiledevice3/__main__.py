@@ -1,7 +1,9 @@
 import asyncio
 import difflib
 import enum
+import functools
 import importlib
+import inspect
 import logging
 import os
 import re
@@ -17,7 +19,7 @@ import typer_injector
 from packaging.version import Version
 from rich.console import Console
 from rich.traceback import Traceback
-from typer.core import TyperGroup
+from typer.core import TyperCommand, TyperGroup
 from typer_injector import InjectingTyper
 
 try:
@@ -172,6 +174,55 @@ def _patch_xonsh_completion_detection() -> None:
 
 
 _patch_xonsh_completion_detection()
+
+
+def _write_plain_help(command: Any, ctx: Any) -> None:
+    """Print what the rich help tells, in its order, with neither panels nor padding."""
+    ctx.terminal_width = ctx.max_content_width  # wide enough for most options to take one line
+    formatter = ctx.make_formatter()
+    command.format_usage(ctx, formatter)
+    command.format_help_text(ctx, formatter)
+
+    sections: dict[str, list[tuple[str, str]]] = {"Arguments": [], "Options": []}
+    for param in command.get_params(ctx):
+        record = param.get_help_record(ctx)
+        if record is not None:  # a hidden option has none
+            panel = getattr(param, "rich_help_panel", None)  # which --help itself may lack
+            default_panel = "Arguments" if param.param_type_name == "argument" else "Options"
+            sections.setdefault(panel or default_panel, []).append(record)
+    if isinstance(command, TyperGroup):
+        for name in command.list_commands(ctx):
+            subcommand = command.get_command(ctx, name)
+            if subcommand is not None and not subcommand.hidden:
+                # The whole first paragraph: Typer's plain help stops at the first period, even that of "e.g."
+                summary = inspect.cleandoc(subcommand.short_help or subcommand.help or "").split("\n\n")[0]
+                sections.setdefault("Commands", []).append((name, " ".join(summary.split())))
+    for title, records in sections.items():
+        if records:
+            with formatter.section(title):
+                formatter.write_dl(records)
+
+    command.format_epilog(ctx, formatter)
+    typer.echo(formatter.getvalue().rstrip("\n"))
+
+
+def _plain_unless_terminal(rich_format_help: Callable[[Any, Any, Any], None]) -> Callable[[Any, Any, Any], None]:
+    @functools.wraps(rich_format_help)
+    def format_help(self: Any, ctx: Any, formatter: Any) -> None:
+        if isatty() or os.environ.get("FORCE_COLOR"):
+            rich_format_help(self, ctx, formatter)
+        else:
+            # Printed instead of given to the formatter, as the rich help is: Typer shows nothing of what the
+            # formatter got when the help is for lack of arguments
+            _write_plain_help(self, ctx)
+
+    return format_help
+
+
+# Off a terminal the rich help is mostly borders and padding, which cost scripts and AI agents that read it.
+# Every command is one of these two classes, so no command has to name a class of ours.
+for _command_class in (TyperCommand, TyperGroup):
+    _command_class.format_help = _plain_unless_terminal(_command_class.format_help)  # pyright: ignore[reportAttributeAccessIssue]
 
 
 class Pmd3TyperGroup(TyperGroup):
