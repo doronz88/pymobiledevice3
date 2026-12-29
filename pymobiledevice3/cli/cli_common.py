@@ -13,6 +13,7 @@ from collections.abc import Coroutine, Sequence
 from contextlib import suppress
 from enum import Enum
 from functools import wraps
+from pathlib import Path
 from textwrap import dedent
 from typing import Annotated, Any, Callable, Optional, TypeVar, cast
 
@@ -333,6 +334,18 @@ async def run_afc_webdav_cli(
         typer.secho("WebDAV support requires Python >= 3.10", fg="red", err=True)
         raise typer.Exit(1) from e
     await run_afc_webdav(afc, path=path, mount=mount, host=host, port=bind_port, readonly=readonly, label=label)
+
+
+PULL_DESTINATION_HELP = "Local destination path, or - to write a single file to stdout."
+
+
+async def pull_afc_file(afc: Any, remote_file: str, local_file: Path, ignore_errors: bool = False) -> None:
+    """Pull from an open AFC service to ``local_file``; ``-`` writes a single file to stdout, byte for byte."""
+    if str(local_file) != "-":
+        await afc.pull(remote_file, str(local_file), ignore_errors=ignore_errors)
+        return
+    sys.stdout.buffer.write(await afc.get_file_contents(remote_file))
+    sys.stdout.buffer.flush()
 
 
 # Shared options for the `webdav` subcommands across the AFC-backed CLI groups.

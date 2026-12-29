@@ -5,6 +5,7 @@ import typer
 from typer_injector import InjectingTyper
 
 from pymobiledevice3.cli.cli_common import (
+    PULL_DESTINATION_HELP,
     ServiceProviderDep,
     ShellHostToolsOption,
     WebDavBindPortOption,
@@ -13,6 +14,7 @@ from pymobiledevice3.cli.cli_common import (
     WebDavPathArgument,
     WebDavReadonlyOption,
     async_command,
+    pull_afc_file,
     run_afc_webdav_cli,
 )
 from pymobiledevice3.services.afc import AfcService, AfcShell
@@ -55,7 +57,7 @@ async def afc_webdav(
 async def afc_pull(
     service_provider: ServiceProviderDep,
     remote_file: Annotated[str, typer.Argument(help="File or directory on the device, relative to /var/mobile/Media.")],
-    local_file: Annotated[Path, typer.Argument(help="Local destination path.")],
+    local_file: Annotated[Path, typer.Argument(help=PULL_DESTINATION_HELP)],
     ignore_errors: Annotated[
         bool,
         typer.Option(
@@ -67,7 +69,7 @@ async def afc_pull(
 ) -> None:
     """Download a file or directory (recursively) from /var/mobile/Media."""
     async with AfcService(lockdown=service_provider) as afc:
-        await afc.pull(remote_file, str(local_file), ignore_errors=ignore_errors)
+        await pull_afc_file(afc, remote_file, local_file, ignore_errors)
 
 
 @cli.command("push")
