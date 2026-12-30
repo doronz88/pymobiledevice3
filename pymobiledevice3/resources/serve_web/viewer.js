@@ -964,6 +964,32 @@ function applyDisplayRotation(f) {
     const want = frameLandscape === nativeLandscape ? displayRotation : 0;
     if (want !== visualRotation) setVisualRotation(want);
 }
+// Edge on Windows gives every frame the 1280x720 that Chromium assumes for a
+// decoder configured without a size, whatever the stream holds (#2315). The
+// stream has square pixels, so a display size of another shape than the coded
+// one is wrong: give the frame the size of its picture back.
+let frameSizeFixLogged = false;
+function fixDisplaySize(frame) {
+    const sameShape = (w, h) => Math.abs(Math.log((w / h) / (frame.codedWidth / frame.codedHeight))) < 0.1;
+    if (!frame.displayHeight || !frame.codedHeight || sameShape(frame.displayWidth, frame.displayHeight)) return frame;
+    const v = frame.visibleRect;
+    const rect = (v && v.height && sameShape(v.width, v.height))
+        ? {x: v.x, y: v.y, width: v.width, height: v.height}
+        : {x: 0, y: 0, width: frame.codedWidth, height: frame.codedHeight};
+    try {
+        const fixed = new VideoFrame(frame, {visibleRect: rect, displayWidth: rect.width, displayHeight: rect.height});
+        if (!frameSizeFixLogged) {
+            frameSizeFixLogged = true;
+            log('frame display size ' + frame.displayWidth + 'x' + frame.displayHeight +
+                ' -> ' + fixed.displayWidth + 'x' + fixed.displayHeight);
+        }
+        frame.close();
+        return fixed;
+    } catch (e) {
+        if (!frameSizeFixLogged) { frameSizeFixLogged = true; log('frame display size fix failed: ' + e.message); }
+        return frame;
+    }
+}
 function contentSize(fw, fh) {
     if (!displaySize) return [fw, fh];
     const scale = Math.min(1, fw / displaySize.width);
@@ -1515,7 +1541,7 @@ async function run() {
             if (pendingFrame) {
                 try { pendingFrame.close(); } catch (e) {}
             }
-            pendingFrame = frame;
+            pendingFrame = fixDisplaySize(frame);
             if (!rafScheduled) {
                 rafScheduled = true;
                 requestAnimationFrame(drawPending);
