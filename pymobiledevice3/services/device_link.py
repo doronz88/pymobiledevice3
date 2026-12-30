@@ -440,12 +440,30 @@ class DeviceLink:
                 continue
             dest = resolve_device_path(self.root_path, dst)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(source, dest)
+            self._move_path(source, dest)
             # the source is gone after the move; the destination mirrors its kind
             self._move_discarded_files(Path(src), Path(dst), is_dir=dest.is_dir())
             if self.post_file_receive is not None:
                 self.post_file_receive(dst, src)
         await self.status_response(0)
+
+    @staticmethod
+    def _move_path(source: Path, dest: Path) -> None:
+        """Move like ``shutil.move``, but replace an existing file without copying the new one.
+
+        An incremental backup moves new files over their previous versions. On Windows ``os.rename``
+        refuses to overwrite, so ``shutil.move`` falls back to copying the whole file. For a file of
+        many gigabytes that takes minutes, during which the device gets no answer and may disconnect.
+        """
+        if not dest.is_dir():  # `shutil.move` moves into an existing directory
+            try:
+                os.replace(source, dest)
+            except OSError:
+                # e.g. another file system: let `shutil.move` copy, or raise the actual error
+                pass
+            else:
+                return
+        shutil.move(source, dest)
 
     async def copy_item(self, message: DLMessage) -> None:
         src = resolve_device_path(self.root_path, cast(str, message[1]))

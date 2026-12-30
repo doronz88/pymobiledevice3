@@ -66,6 +66,27 @@ async def test_valid_operations(tmp_path):
     assert not (tmp_path / "device/moved").exists()
 
 
+@pytest.mark.asyncio
+async def test_move_replaces_existing_file_without_copying(tmp_path):
+    (tmp_path / "new").write_bytes(b"new version")
+    (tmp_path / "current").write_bytes(b"old")
+    inode = (tmp_path / "new").stat().st_ino
+    await DeviceLink(AsyncMock(), tmp_path).move_items(["", {"new": "current"}])
+    assert not (tmp_path / "new").exists()
+    assert (tmp_path / "current").read_bytes() == b"new version"
+    assert (tmp_path / "current").stat().st_ino == inode  # a copy would keep the old file's
+
+
+@pytest.mark.asyncio
+async def test_move_falls_back_when_replace_fails(tmp_path, monkeypatch):
+    (tmp_path / "new").write_bytes(b"new version")
+    (tmp_path / "current").write_bytes(b"old")
+    monkeypatch.setattr(os, "replace", Mock(side_effect=OSError(errno.EXDEV, os.strerror(errno.EXDEV))))
+    await DeviceLink(AsyncMock(), tmp_path).move_items(["", {"new": "current"}])
+    assert not (tmp_path / "new").exists()
+    assert (tmp_path / "current").read_bytes() == b"new version"
+
+
 def test_backup_rejects_device_identifier():
     service = object.__new__(Mobilebackup2Service)
     service.lockdown = Mock(udid="../outside")
