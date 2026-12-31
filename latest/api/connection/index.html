@@ -4883,9 +4883,9 @@ found over bonjour is used. The device is offered the pair records this host kno
 one of them; pair it first over USB or with <code>LockdownClient.pair_cu</code>. Close the client (or use it as
 an async context manager) when done with its services:</p>
 <p>.. code-block:: python</p>
-<div class="highlight"><pre><span></span><code>async with await create_using_mobdev2("192.168.0.2") as lockdown:
-    async with AfcService(lockdown) as afc:
-        ...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with await create_using_mobdev2("192.168.0.2") as lockdown:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    async with AfcService(lockdown) as afc:
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>        ...
 </code></pre></div>
 <p>To enumerate the devices on the network use <code>get_mobdev2_lockdowns</code>, and to connect with one given
 pair record, or to a device that is not paired yet, <code>create_using_tcp</code>.</p>
@@ -11550,9 +11550,9 @@ hostname; service connections are opened with <code>create_using_tcp</code>.</p>
 answers it in the background from the first service it starts until it is closed. Keep the client
 open for as long as its services are in use:</p>
 <p>.. code-block:: python</p>
-<div class="highlight"><pre><span></span><code>async with await create_using_mobdev2("192.168.0.2") as lockdown:
-    async with AfcService(lockdown) as afc:
-        ...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with await create_using_mobdev2("192.168.0.2") as lockdown:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    async with AfcService(lockdown) as afc:
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>        ...
 </code></pre></div>
 <p>The device keeps one verdict per host: when any heartbeat connection of this host closes, it drops
 the services of all of this host's clients within seconds. So use one client per device for services,
@@ -16195,8 +16195,8 @@ other two select one explicitly.</p>
 
         <p>A no-root iOS 17+ RSD tunnel that selects the best available transport for the host.</p>
 <p>Async context manager (closes automatically)::</p>
-<div class="highlight"><pre><span></span><code>async with PreferredRsdTunnel(serial=udid) as rsd:
-    ...  # rsd is a connected RemoteServiceDiscoveryService
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with PreferredRsdTunnel(serial=udid) as rsd:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    ...  # rsd is a connected RemoteServiceDiscoveryService
 </code></pre></div>
 <p>Or open/close explicitly with :meth:<code>aopen</code> / :meth:<code>aclose</code>. <code>serial</code> selects the device
 (<code>None</code> =&gt; first/only device). The userspace tunnel is used, falling back on macOS to the native
@@ -16409,16 +16409,16 @@ unavailable.</p>
 <p>Replaces the kernel <code>utun</code> (which needs root/admin) with a pure-Python PyTCP stack, so the
 tunnel and every host-initiated developer service run as a normal user. Use it either way:</p>
 <p>Async context manager (closes automatically)::</p>
-<div class="highlight"><pre><span></span><code>async with UserspaceRsdTunnel(serial=udid) as rsd:
-    ...  # rsd is a connected RemoteServiceDiscoveryService
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with UserspaceRsdTunnel(serial=udid) as rsd:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    ...  # rsd is a connected RemoteServiceDiscoveryService
 </code></pre></div>
 <p>Open / close handle::</p>
-<div class="highlight"><pre><span></span><code>tunnel = UserspaceRsdTunnel(serial=udid)
-rsd = await tunnel.aopen()
-try:
-    ...
-finally:
-    await tunnel.aclose()
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>tunnel = UserspaceRsdTunnel(serial=udid)
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>rsd = await tunnel.aopen()
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>try:
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    ...
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>finally:
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    await tunnel.aclose()
 </code></pre></div>
 <p><code>serial</code> selects the target device (<code>None</code> =&gt; first USB device); <code>autopair</code> sets up the
 pairing on the fly if the device is not yet paired. Device selection (e.g. the CLI <code>--udid</code> /
@@ -17217,8 +17217,8 @@ given (see :class:<code>UserspaceRsdTunnel</code>).</p>
 
         <p>A no-root macOS RSD obtained by piggybacking <code>remoted</code>'s tunnel via <code>remotepairingd</code>.</p>
 <p>Async context manager (closes automatically)::</p>
-<div class="highlight"><pre><span></span><code>async with NativeRemotedTunnel(serial=udid) as rsd:
-    ...  # rsd is a connected RemoteServiceDiscoveryService
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with NativeRemotedTunnel(serial=udid) as rsd:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    ...  # rsd is a connected RemoteServiceDiscoveryService
 </code></pre></div>
 <p>Or open/close explicitly with :meth:<code>aopen</code> / :meth:<code>aclose</code>. <code>serial</code> selects the device by
 UDID (<code>None</code> -&gt; the single device <code>remotepairingd</code> reports). The RSD address is

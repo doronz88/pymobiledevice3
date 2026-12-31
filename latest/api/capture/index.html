@@ -5716,8 +5716,8 @@ Behavior differs across iOS versions (the iOS 15+ branch uses audit <em>types</e
 audit <em>case IDs</em>).</p>
 <p>Use as an async context manager to establish the connection and flush the daemon's initial
 messages on entry and tear it down on exit::</p>
-<div class="highlight"><pre><span></span><code>async with AccessibilityAudit(lockdown) as audit:
-    issues = await audit.run_audit(await audit.supported_audits_types())
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with AccessibilityAudit(lockdown) as audit:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    issues = await audit.run_audit(await audit.supported_audits_types())
 </code></pre></div>
 
 

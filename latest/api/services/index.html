@@ -5890,8 +5890,8 @@ or an RSD/tunnel provider) that knows how to reach the device. The underlying se
 connection is established lazily: it is opened on first use, on an explicit <code>connect</code>
 call, or on entering the async context manager, and is closed on <code>close</code> or on exit.</p>
 <p>Instances are intended to be used as async context managers::</p>
-<div class="highlight"><pre><span></span><code>async with SomeService(lockdown) as service:
-    ...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>async with SomeService(lockdown) as service:
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    ...
 </code></pre></div>
 
 
@@ -8574,8 +8574,7 @@ service connection and stream back progress and status responses.</p>
     <div class="doc doc-contents ">
 
         <p>Send a command that targets an installed app by its bundle identifier and wait for completion.</p>
-<p>Sends a plist of the form <code>{"Command": cmd, "ApplicationIdentifier": bundle_identifier,
-"ClientOptions": options}</code> to the service, then consumes progress/status responses until
+<p>Sends a plist of the form <code>{"Command": cmd, "ApplicationIdentifier": bundle_identifier, "ClientOptions": options}</code> to the service, then consumes progress/status responses until
 the operation completes. Used to back <code>restore</code> and <code>uninstall</code>.</p>
 
 

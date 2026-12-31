@@ -3098,8 +3098,7 @@ interface is what needs root/Administrator.</p>
 not reachable from any other process on your machine. Use a kernel-routable tunnel (the sections
 below) when:</p>
 <ul>
-<li><strong>An external tool must reach the device</strong> — <code>developer debugserver lldb</code>, or <code>developer
-  debugserver start-server</code> without <code>--local-port</code>, drive an external <code>lldb</code> and therefore refuse
+<li><strong>An external tool must reach the device</strong> — <code>developer debugserver lldb</code>, or <code>developer debugserver start-server</code> without <code>--local-port</code>, drive an external <code>lldb</code> and therefore refuse
   over the userspace tunnel. Pass <code>--tunnel</code> (or <code>--native</code> on macOS, or <code>--local-port</code> for
   <code>start-server</code>, which forwards to a local port and <em>does</em> work over the userspace tunnel).</li>
 <li><strong>You want one shared/persistent tunnel</strong> reused across many invocations instead of rebuilding it
