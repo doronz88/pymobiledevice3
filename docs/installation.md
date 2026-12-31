@@ -54,6 +54,14 @@ To try a command without installing anything, use `uvx --managed-python pymobile
 PyPI is the only official distribution channel. Distribution packages such as the AUR's
 `python-pymobiledevice3` are not maintained by this project and may be outdated.
 
+### Supported Python versions
+
+Python 3.9 and later. 3.9 and 3.10 stay supported at least until Python 3.12 reaches its end of life;
+after that, versions no longer supported upstream may be dropped. An install on an older Python then
+keeps getting the last release that supports it. See the
+[discussion](https://github.com/doronz88/pymobiledevice3/discussions/2320) for the reasons, and to say
+that you depend on one of them.
+
 ### Running with `sudo`
 
 Most commands need no root. For the few that do (for example a privileged `remote tunneld`), note that
