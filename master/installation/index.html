@@ -560,6 +560,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#supported-python-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported Python versions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#running-with-sudo" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2680,6 +2691,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#supported-python-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported Python versions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#running-with-sudo" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2816,6 +2838,12 @@ avoids both.</p>
 </ul>
 <p>PyPI is the only official distribution channel. Distribution packages such as the AUR's
 <code>python-pymobiledevice3</code> are not maintained by this project and may be outdated.</p>
+<h3 id="supported-python-versions">Supported Python versions<a class="headerlink" href="#supported-python-versions" title="Permanent link">&para;</a></h3>
+<p>Python 3.9 and later. 3.9 and 3.10 stay supported at least until Python 3.12 reaches its end of life;
+after that, versions no longer supported upstream may be dropped. An install on an older Python then
+keeps getting the last release that supports it. See the
+<a href="https://github.com/doronz88/pymobiledevice3/discussions/2320">discussion</a> for the reasons, and to say
+that you depend on one of them.</p>
 <h3 id="running-with-sudo">Running with <code>sudo</code><a class="headerlink" href="#running-with-sudo" title="Permanent link">&para;</a></h3>
 <p>Most commands need no root. For the few that do (for example a privileged <code>remote tunneld</code>), note that
 Linux <code>sudo</code> resets PATH and won't find a per-user install. Pass the full path instead:</p>
