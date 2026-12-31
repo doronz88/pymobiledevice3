@@ -12,7 +12,13 @@ from typing import IO, Annotated, Any, Optional, cast
 import typer
 from typer_injector import InjectingTyper
 
-from pymobiledevice3.cli.cli_common import RSDServiceProviderDep, async_command, print_json, print_json_line
+from pymobiledevice3.cli.cli_common import (
+    RSDServiceProviderDep,
+    async_command,
+    number_range,
+    print_json,
+    print_json_line,
+)
 from pymobiledevice3.exceptions import MuxException
 from pymobiledevice3.lockdown import create_using_usbmux
 from pymobiledevice3.lockdown_service_provider import LockdownServiceProvider
@@ -440,10 +446,10 @@ async def core_device_monitor_motion_state(service_provider: RSDServiceProviderD
 
 
 MotionThresholdOption = Annotated[
-    float, typer.Option("--threshold", min=0, help="Report only a change of at least this many degrees.")
+    float, typer.Option("--threshold", **number_range(ge=0), help="Report only a change of at least this many degrees.")
 ]
 MotionIntervalOption = Annotated[
-    float, typer.Option("--interval", min=0, help="Seconds between the samples the device takes.")
+    float, typer.Option("--interval", **number_range(ge=0), help="Seconds between the samples the device takes.")
 ]
 
 
@@ -874,8 +880,12 @@ TARGET_HELP = "Display to touch: 0 for the main screen, or a display ID from get
 @async_command
 async def core_device_hid_tap(
     service_provider: RSDServiceProviderDep,
-    x: Annotated[float, typer.Argument(min=0, max=1, help="X (0..1, 0=left, 1=right, native orientation)")],
-    y: Annotated[float, typer.Argument(min=0, max=1, help="Y (0..1, 0=top, 1=bottom, native orientation)")],
+    x: Annotated[
+        float, typer.Argument(**number_range(ge=0, le=1), help="X (0..1, 0=left, 1=right, native orientation)")
+    ],
+    y: Annotated[
+        float, typer.Argument(**number_range(ge=0, le=1), help="Y (0..1, 0=top, 1=bottom, native orientation)")
+    ],
     hold: Annotated[float, typer.Option("--hold", help="Seconds the finger stays down")] = 0.05,
     target: Annotated[int, typer.Option("--target", help=TARGET_HELP)] = DIGITIZER_TARGET_MAIN_SCREEN,
 ) -> None:
@@ -892,18 +902,18 @@ async def core_device_hid_tap(
 @async_command
 async def core_device_hid_drag(
     service_provider: RSDServiceProviderDep,
-    x1: Annotated[float, typer.Argument(min=0, max=1, help="Start X (0..1, native orientation)")],
-    y1: Annotated[float, typer.Argument(min=0, max=1, help="Start Y (0..1, native orientation)")],
-    x2: Annotated[float, typer.Argument(min=0, max=1, help="End X (0..1, native orientation)")],
-    y2: Annotated[float, typer.Argument(min=0, max=1, help="End Y (0..1, native orientation)")],
-    steps: Annotated[int, typer.Option("--steps", min=1, help="Interpolated moves")] = 20,
+    x1: Annotated[float, typer.Argument(**number_range(ge=0, le=1), help="Start X (0..1, native orientation)")],
+    y1: Annotated[float, typer.Argument(**number_range(ge=0, le=1), help="Start Y (0..1, native orientation)")],
+    x2: Annotated[float, typer.Argument(**number_range(ge=0, le=1), help="End X (0..1, native orientation)")],
+    y2: Annotated[float, typer.Argument(**number_range(ge=0, le=1), help="End Y (0..1, native orientation)")],
+    steps: Annotated[int, typer.Option("--steps", **number_range(ge=1), help="Interpolated moves")] = 20,
     duration: Annotated[float, typer.Option("--duration", help="Drag time, seconds")] = 0.3,
     edge: Annotated[
         DigitizerEdge, typer.Option("--edge", help="Start from a screen edge, e.g. bottom to go home")
     ] = DigitizerEdge.NONE,
     second: Annotated[
         Optional[tuple[float, float, float, float]],
-        typer.Option("--second", min=0, max=1, help="X1 Y1 X2 Y2 of a second finger, e.g. for a pinch"),
+        typer.Option("--second", **number_range(ge=0, le=1), help="X1 Y1 X2 Y2 of a second finger, e.g. for a pinch"),
     ] = None,
     target: Annotated[int, typer.Option("--target", help=TARGET_HELP)] = DIGITIZER_TARGET_MAIN_SCREEN,
 ) -> None:
@@ -1305,7 +1315,7 @@ _NAMED_KEYS: dict[KeyName, int] = {
 async def core_device_universal_hid_service_key(
     service_provider: RSDServiceProviderDep,
     name: Annotated[KeyName, typer.Argument(help="Named key (backspace, enter, left, ...)")],
-    count: Annotated[int, typer.Option("--count", min=1, help="How many times to press it")] = 1,
+    count: Annotated[int, typer.Option("--count", **number_range(ge=1), help="How many times to press it")] = 1,
     char_delay: Annotated[
         float,
         typer.Option("--char-delay", help="Seconds between key down and key up"),

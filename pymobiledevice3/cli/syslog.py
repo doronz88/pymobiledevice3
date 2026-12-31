@@ -26,6 +26,7 @@ from typing_extensions import assert_never
 from pymobiledevice3.cli.cli_common import (
     ServiceProviderDep,
     async_command,
+    number_range,
     user_requested_colored_output,
 )
 from pymobiledevice3.cli.developer.dvt.core_profile_session import load_live_symbols
@@ -630,7 +631,7 @@ async def cli_syslog_live(
         typer.Option(
             "--count",
             "-n",
-            min=1,
+            **number_range(ge=1),
             help="Stop after printing this many entries, e.g. 1 to wait for the first match. Omit for no limit.",
         ),
     ] = None,
@@ -639,7 +640,7 @@ async def cli_syslog_live(
         typer.Option(
             "--timeout",
             "-t",
-            min=0,
+            **number_range(ge=0),
             help="Stop after this many seconds, even if no entry arrives. Exits with 124 if fewer than --count "
             "entries (without --count: none) were printed by then. Omit for no limit.",
         ),

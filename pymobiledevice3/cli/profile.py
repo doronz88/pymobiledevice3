@@ -8,7 +8,7 @@ import typer
 from typer_injector import InjectingTyper
 
 from pymobiledevice3.ca import create_keybag_file
-from pymobiledevice3.cli.cli_common import ServiceProviderDep, async_command, print_json
+from pymobiledevice3.cli.cli_common import ServiceProviderDep, async_command, number_range, print_json
 from pymobiledevice3.services.mobile_activation import MobileActivationService
 from pymobiledevice3.services.mobile_config import MobileConfigService, WallpaperScreen
 
@@ -247,7 +247,7 @@ async def profile_install_http_proxy(
     server: Annotated[str, typer.Argument(help="Proxy server host name or address.")],
     port: Annotated[
         int,
-        typer.Argument(min=1, max=0xFFFF, help="Proxy server port."),
+        typer.Argument(**number_range(ge=1, le=0xFFFF), help="Proxy server port."),
     ],
     keybag: Annotated[
         Optional[Path],
@@ -289,7 +289,7 @@ async def profile_install_restrictions_profile(
     ] = None,
     enforced_software_update_delay: Annotated[
         int,
-        typer.Option(min=0, max=90, help="Days to delay software updates from showing up (0-90)."),
+        typer.Option(**number_range(ge=0, le=90), help="Days to delay software updates from showing up (0-90)."),
     ] = 0,
 ) -> None:
     """Install a restrictions profile, e.g. to delay software (OTA) updates."""

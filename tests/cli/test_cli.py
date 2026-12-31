@@ -996,3 +996,10 @@ def test_shell_tool_option_rejects_a_missing_host_tool_before_connecting(command
     assert result.exit_code == 2, result.output
     assert "pymobiledevice3-no-such-tool: no such host tool" in ANSI_ESCAPE.sub("", result.output)
     assert "Traceback" not in result.output
+
+
+def test_number_range_limits_a_parameter() -> None:
+    result = CliRunner().invoke(__main__.app, ["usbmux", "forward", "0", "1"])
+    assert result.exit_code == 2
+    assert "Invalid value for" in result.output  # worded differently before and after Typer 0.34
+    assert cli_common.number_range(ge=0) == {cli_common._RANGE_NAMES[0]: 0}
