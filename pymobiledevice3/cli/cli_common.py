@@ -1,6 +1,7 @@
 import asyncio
 import atexit
 import datetime
+import inspect
 import io
 import json
 import logging
@@ -334,6 +335,19 @@ async def run_afc_webdav_cli(
         typer.secho("WebDAV support requires Python >= 3.10", fg="red", err=True)
         raise typer.Exit(1) from e
     await run_afc_webdav(afc, path=path, mount=mount, host=host, port=bind_port, readonly=readonly, label=label)
+
+
+# Typer 0.34 renamed the bounds of a numeric parameter from min/max to ge/le and deprecated the old names.
+# Typer 0.34 needs Python 3.11, so Python 3.9 and 3.10 only get a Typer that knows the old ones.
+_RANGE_NAMES = ("ge", "le") if "ge" in inspect.signature(typer.Option).parameters else ("min", "max")
+
+
+def number_range(ge: Optional[float] = None, le: Optional[float] = None) -> dict[str, Any]:
+    """The bounds of a numeric ``typer.Option`` or ``typer.Argument``, under the names the installed Typer has.
+
+    ``typer.Option("--count", **number_range(ge=1), help=...)``
+    """
+    return {name: value for name, value in zip(_RANGE_NAMES, (ge, le)) if value is not None}
 
 
 PULL_DESTINATION_HELP = "Local destination path, or - to write a single file to stdout."

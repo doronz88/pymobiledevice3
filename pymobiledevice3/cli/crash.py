@@ -18,6 +18,7 @@ from pymobiledevice3.cli.cli_common import (
     WebDavPathArgument,
     WebDavReadonlyOption,
     async_command,
+    number_range,
     print_json_line,
     run_afc_webdav_cli,
 )
@@ -198,7 +199,7 @@ async def crash_parse_latest(
         typer.Option(
             "--count",
             "-n",
-            min=1,
+            **number_range(ge=1),
             help="Maximum number of latest reports to parse.",
         ),
     ] = 1,

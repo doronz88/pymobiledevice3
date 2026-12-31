@@ -12,6 +12,7 @@ from pymobiledevice3.cli.cli_common import (
     USBMUX_ENV_VARS,
     USBMUX_OPTION_HELP,
     async_command,
+    number_range,
     print_json,
     prompt_device_list,
 )
@@ -45,11 +46,11 @@ async def _resolve_forward_serial(serial: Optional[str], usbmux_address: Optiona
 async def usbmux_forward(
     src_port: Annotated[
         int,
-        typer.Argument(min=1, max=0xFFFF, help="Local TCP port to listen on."),
+        typer.Argument(**number_range(ge=1, le=0xFFFF), help="Local TCP port to listen on."),
     ],
     dst_port: Annotated[
         int,
-        typer.Argument(min=1, max=0xFFFF, help="TCP port on the device to connect each connection to."),
+        typer.Argument(**number_range(ge=1, le=0xFFFF), help="TCP port on the device to connect each connection to."),
     ],
     *,
     usbmux_address: Annotated[
